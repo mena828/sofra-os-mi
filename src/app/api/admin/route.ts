@@ -336,6 +336,28 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (body.action === "test-email") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const targetEmail = (body.email || cfg.alertEmail || "").trim();
+      if (!targetEmail) {
+        return NextResponse.json({ ok: false, error: "أدخل الإيميل أولاً" }, { status: 400 });
+      }
+      if (!process.env.RESEND_API_KEY) {
+        return NextResponse.json(
+          { ok: false, error: "أضف RESEND_API_KEY في Vercel أولاً لتفعيل الإرسال الفعلي" },
+          { status: 400 }
+        );
+      }
+      const sent = await sendSecurityEmail(
+        targetEmail,
+        "✅ تجربة تنبيهات الأمان — SofraOS",
+        `<div dir="rtl" style="font-family:sans-serif;padding:18px;background:#09090b;color:#fff;border-radius:12px"><h2>تم ربط تنبيهات الأمان بنجاح 🎉</h2><p>أهلاً مينا، هذا إيميل تجريبي من لوحة تحكم المطور في SofraOS للتأكد من وصول التنبيهات إلى <b>${targetEmail}</b>.</p></div>`
+      );
+      return NextResponse.json({ ok: sent, error: sent ? undefined : "فشل الإرسال — تأكد من صحة RESEND_API_KEY" });
+    }
+
     if (body.action === "cleanup-db") {
       if (!(await isAuthorized(req))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

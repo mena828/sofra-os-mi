@@ -1608,6 +1608,7 @@ export default function SuperAdminPage() {
                           <label className="text-xs font-bold text-zinc-300 block mb-1.5">اسم المستخدم الجديد</label>
                           <input
                             type="text"
+                            autoComplete="off"
                             value={editUser}
                             onChange={(e) => setEditUser(e.target.value)}
                             dir="ltr"
@@ -1620,6 +1621,7 @@ export default function SuperAdminPage() {
                           </label>
                           <input
                             type="password"
+                            autoComplete="new-password"
                             value={editPass}
                             onChange={(e) => setEditPass(e.target.value)}
                             placeholder="اتركها فارغة لعدم التغيير"
@@ -1633,6 +1635,7 @@ export default function SuperAdminPage() {
                           </label>
                           <input
                             type="password"
+                            autoComplete="new-password"
                             inputMode="numeric"
                             maxLength={4}
                             value={editNewPin}
@@ -1699,6 +1702,7 @@ export default function SuperAdminPage() {
                             </label>
                             <input
                               type="text"
+                              autoComplete="off"
                               dir="ltr"
                               value={editInstapay}
                               onChange={(e) => setEditInstapay(e.target.value)}
@@ -1743,14 +1747,36 @@ export default function SuperAdminPage() {
                             {notifyOnLogin ? "إشعار مع كل دخول ✓" : "تنبيه الفشل فقط"}
                           </button>
                         </div>
-                        <input
-                          type="email"
-                          value={editAlertEmail}
-                          onChange={(e) => setEditAlertEmail(e.target.value)}
-                          placeholder="mena.emad@example.com"
-                          dir="ltr"
-                          className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-xs sm:text-sm text-white outline-none focus:border-amber-400"
-                        />
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="email"
+                            autoComplete="off"
+                            value={editAlertEmail}
+                            onChange={(e) => setEditAlertEmail(e.target.value)}
+                            placeholder="mena.emad@example.com"
+                            dir="ltr"
+                            className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-xs sm:text-sm text-white outline-none focus:border-amber-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch("/api/admin", {
+                                method: "POST",
+                                headers: {
+                                  "Content-Type": "application/json",
+                                  "x-admin-user": username,
+                                  "x-admin-pass": password,
+                                },
+                                body: JSON.stringify({ action: "test-email", email: editAlertEmail.trim() }),
+                              });
+                              const data = await res.json();
+                              showToast(data.ok ? "تم إرسال إيميل تجريبي لبريدك ✓" : data.error || "تعذر الإرسال");
+                            }}
+                            className="shrink-0 rounded-xl border border-amber-400/35 bg-amber-500/15 px-4 py-2.5 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                          >
+                            إرسال تجربة الآن
+                          </button>
+                        </div>
                         {!health?.emailAlertsConfigured && (
                           <p className="text-[11px] text-amber-300/90">
                             💡 لإرسال الإيميل الفعلي أضف <code className="font-mono">RESEND_API_KEY</code> في إعدادات Vercel (مجاني 3,000 إيميل شهرياً).
