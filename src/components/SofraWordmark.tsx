@@ -221,29 +221,29 @@ export function SofraWordmark({
       {/* Integrated "أسوان": starts flush with "س" start and stretches up to just before "ر" */}
       <span
         aria-hidden="true"
-        style={{ right: "3%", width: "51%", bottom: "-0.05em" }}
+        style={{ right: "2%", width: "52%", bottom: "0em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.24em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.245em", lineHeight: 1.45 }}
           className={
             isDesign2
               ? "inline-block pb-[0.14em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
               : "inline-block pb-[0.14em] font-black text-white whitespace-nowrap tracking-normal"
           }
         >
-          أســــــوان
+          أســــوان
         </span>
       </span>
 
       {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "-0.05em" }}
+        style={{ left: "0%", width: "21%", bottom: "0em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.24em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.245em", lineHeight: 1.45 }}
           className={
             isDesign2
               ? "inline-block pb-[0.14em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
