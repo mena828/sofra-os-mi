@@ -45,15 +45,18 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 
 async function getAdminConfig(): Promise<AdminConfig> {
   const defaults: AdminConfig = {
-    username: process.env.ADMIN_DEFAULT_USER || "mena.admin",
-    password: process.env.ADMIN_DEFAULT_PASS || "SofraMaster2026",
+    username: process.env.ADMIN_DEFAULT_USER || "Mena_828",
+    password: process.env.ADMIN_DEFAULT_PASS || "Sofa_Mina2026",
     gpsLockEnabled: false,
     recoveryRadiusMeters: 150,
     updatedAt: Date.now(),
   };
   const remote = await fetchTenantState<AdminConfig>(ADMIN_ROW_SLUG);
   if (remote?.state?.username && remote?.state?.password) {
-    return { ...defaults, ...remote.state };
+    const merged = { ...defaults, ...remote.state };
+    if (merged.username === "mena.admin") merged.username = defaults.username;
+    if (merged.password === "SofraMaster2026") merged.password = defaults.password;
+    return merged;
   }
   return defaults;
 }

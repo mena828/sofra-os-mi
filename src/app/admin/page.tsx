@@ -431,7 +431,7 @@ export default function SuperAdminPage() {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="mena.admin"
+                  placeholder="Mena_828"
                   dir="ltr"
                   className="w-full rounded-2xl border border-white/10 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-amber-400 transition"
                 />
