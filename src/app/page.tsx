@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
+import { SofraWordmark } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
@@ -92,9 +93,13 @@ export default function LandingPage() {
               />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-lg font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
-                {isAr ? "سُفرة" : "SofraOS"}
-              </span>
+              {isAr ? (
+                <SofraWordmark className="text-lg" />
+              ) : (
+                <span className="text-lg font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                  SofraOS
+                </span>
+              )}
               <span className="hidden sm:inline text-[11px] font-mono font-bold text-amber-400/80">
                 SofraOS
               </span>
