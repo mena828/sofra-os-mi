@@ -46,6 +46,65 @@ import {
 
 type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr" | "promos" | "delivery";
 
+function NumericInput({
+  value,
+  onCommit,
+  fallback = 0,
+  step,
+  min,
+  disabled,
+  className,
+  placeholder,
+}: {
+  value: number;
+  onCommit: (num: number) => void;
+  fallback?: number;
+  step?: string;
+  min?: number;
+  disabled?: boolean;
+  className?: string;
+  placeholder?: string;
+}) {
+  const [draft, setDraft] = React.useState(String(value));
+
+  React.useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  return (
+    <input
+      type="number"
+      step={step}
+      min={min}
+      disabled={disabled}
+      placeholder={placeholder}
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (raw.trim() !== "") {
+          const parsed = Number(raw);
+          if (!Number.isNaN(parsed)) {
+            onCommit(parsed);
+          }
+        }
+      }}
+      onBlur={() => {
+        if (draft.trim() === "" || Number.isNaN(Number(draft))) {
+          setDraft(String(fallback));
+          onCommit(fallback);
+        } else {
+          const parsed = Number(draft);
+          const finalVal = min !== undefined ? Math.max(min, parsed) : parsed;
+          setDraft(String(finalVal));
+          onCommit(finalVal);
+        }
+      }}
+      className={className}
+    />
+  );
+}
+
 export default function OwnerDashboardPage() {
   const {
     restaurant,
@@ -1459,11 +1518,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       {restaurant.vatEnabled !== false ? "مفعل ✓" : "معطل"}
                     </button>
                   </div>
-                  <input
-                    type="number"
+                  <NumericInput
                     disabled={restaurant.vatEnabled === false}
                     value={restaurant.vatRate}
-                    onChange={(e) => updateRestaurant({ vatRate: Number(e.target.value) })}
+                    fallback={0}
+                    min={0}
+                    onCommit={(num) => updateRestaurant({ vatRate: num })}
                     className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white disabled:opacity-40"
                   />
                 </div>
@@ -1483,11 +1543,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       {restaurant.serviceEnabled !== false ? "مفعل ✓" : "معطل"}
                     </button>
                   </div>
-                  <input
-                    type="number"
+                  <NumericInput
                     disabled={restaurant.serviceEnabled === false}
                     value={restaurant.serviceRate}
-                    onChange={(e) => updateRestaurant({ serviceRate: Number(e.target.value) })}
+                    fallback={0}
+                    min={0}
+                    onCommit={(num) => updateRestaurant({ serviceRate: num })}
                     className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white disabled:opacity-40"
                   />
                 </div>
@@ -1822,13 +1883,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] text-zinc-400 mb-1">الحد الأدنى للهدية (ج.م)</label>
-                      <input
-                        type="number"
+                      <NumericInput
                         min={50}
+                        fallback={300}
                         value={restaurant.freeGiftThreshold ?? 300}
-                        onChange={(e) =>
-                          updateRestaurant({ freeGiftThreshold: Number(e.target.value) || 300 })
-                        }
+                        onCommit={(num) => updateRestaurant({ freeGiftThreshold: num })}
                         className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
                       />
                     </div>
@@ -3057,31 +3116,48 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </button>
               </div>
 
-              {/* Per-KM Estimated Delivery Pricing (Customer Estimate Only) */}
-              <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 text-xs space-y-2">
-                <label className="block text-[11px] font-bold text-zinc-300">
-                  سعر الكيلومتر الواحد (ج.م / كم) — لحساب السعر التقريبي للعميل فقط
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.5"
-                    value={restaurant.deliveryPricePerKm ?? 3}
-                    onChange={(e) =>
-                      updateRestaurant({ deliveryPricePerKm: Number(e.target.value) || 0 })
+              {/* Per-KM Estimated Delivery Pricing + Invoice Toggle */}
+              <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 text-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                      سعر الكيلومتر الواحد (ج.م / كم) — يُضرب في المسافة
+                    </label>
+                    <NumericInput
+                      min={0}
+                      step="0.5"
+                      fallback={0}
+                      value={restaurant.deliveryPricePerKm ?? 3}
+                      onCommit={(num) => updateRestaurant({ deliveryPricePerKm: num })}
+                      className="w-36 rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-amber-400 font-black"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateRestaurant({
+                        addDeliveryFeeToInvoice: !restaurant.addDeliveryFeeToInvoice,
+                      })
                     }
-                    className="w-36 rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-amber-400 font-black"
-                  />
-                  <span className="text-[11px] text-zinc-400">
-                    السعر ده بيظهر للعميل فقط كتكلفة تقريبية للتوصيل ومش بيتضاف على فاتورة الكاشير.
-                  </span>
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                      restaurant.addDeliveryFeeToInvoice
+                        ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                        : "border-white/10 bg-zinc-950 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {restaurant.addDeliveryFeeToInvoice
+                      ? "✓ إضافة رسوم التوصيل على فاتورة الكاشير"
+                      : "التوصيل تقديري للعميل فقط (لا يُضاف للفاتورة)"}
+                  </button>
                 </div>
+                <p className="text-[11px] text-zinc-400">
+                  تقدر تفعل إضافة التوصيل للفاتورة عشان يظهر عند الكاشير وفي البون، أو تسيبه للعميل فقط.
+                </p>
               </div>
 
-              {/* Add Delivery Zone (Name only, no fixed prices) */}
+              {/* Add Delivery Zone (Optional Fee) */}
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-white">المناطق والأحياء المتاحة للتوصيل</h3>
+                <h3 className="text-sm font-bold text-white">الأحياء والمناطق (بأسعار اختيارية)</h3>
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <input
                     type="text"
@@ -3089,6 +3165,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     onChange={(e) => setZoneName(e.target.value)}
                     placeholder="اسم المنطقة (مثلاً: المسلة)"
                     className="w-full sm:flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={zoneFee}
+                    onChange={(e) => setZoneFee(e.target.value)}
+                    placeholder="السعر (اختياري)"
+                    className="w-full sm:w-28 rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-xs text-amber-400 font-bold"
                   />
                   <button
                     type="button"
@@ -3101,7 +3185,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             id: `z-${Date.now()}`,
                             nameAr: zoneName.trim(),
                             nameEn: zoneName.trim(),
-                            fee: 0,
+                            fee: Number(zoneFee) || 0,
                           },
                         ],
                       });
@@ -3120,17 +3204,24 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs"
                     >
                       <span className="font-bold text-white">{z.nameAr}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateRestaurant({
-                            deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
-                          })
-                        }
-                        className="text-zinc-500 hover:text-rose-400 p-1"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {z.fee > 0 && (
+                          <span className="rounded-lg bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-300 font-black">
+                            {z.fee} ج.م
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRestaurant({
+                              deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
+                            })
+                          }
+                          className="text-zinc-500 hover:text-rose-400 p-1"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

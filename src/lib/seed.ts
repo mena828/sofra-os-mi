@@ -27,6 +27,7 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   serviceRate: 12,
   serviceEnabled: true,
   deliveryZonesEnabled: true,
+  addDeliveryFeeToInvoice: false,
   deliveryBaseFee: 0,
   deliveryPricePerKm: 3,
   tableCount: 10,

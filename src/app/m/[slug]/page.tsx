@@ -249,13 +249,25 @@ function CustomerMenuPage() {
     orderType === "dine-in" && restaurant.serviceEnabled !== false
       ? Math.round(afterDiscount * (restaurant.serviceRate / 100))
       : 0;
+  const estimatedDistanceFee =
+    deliveryDistanceKm !== null
+      ? Math.max(
+          restaurant.deliveryBaseFee ?? 0,
+          Math.round(deliveryDistanceKm * (restaurant.deliveryPricePerKm ?? 3))
+        )
+      : null;
+
   const isOtherZone = selectedZoneId === "other";
   const deliveryZoneObj = isOtherZone
     ? null
     : restaurant.deliveryZones.find((z) => z.id === selectedZoneId);
-  // Delivery fee is shown as an estimate to the customer only and NOT added to Cashier order total
-  const deliveryFee = 0;
-  const grandTotal = afterDiscount + vatAmount + serviceAmount;
+  const deliveryFee: number =
+    orderType === "delivery" && restaurant.addDeliveryFeeToInvoice
+      ? estimatedDistanceFee !== null
+        ? estimatedDistanceFee
+        : deliveryZoneObj?.fee || 0
+      : 0;
+  const grandTotal = afterDiscount + vatAmount + serviceAmount + deliveryFee;
 
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
 
@@ -362,14 +374,6 @@ function CustomerMenuPage() {
       { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 }
     );
   };
-
-  const estimatedDistanceFee =
-    deliveryDistanceKm !== null
-      ? Math.max(
-          restaurant.deliveryBaseFee ?? 0,
-          Math.round(deliveryDistanceKm * (restaurant.deliveryPricePerKm ?? 3))
-        )
-      : null;
 
   const isRestaurantClosedNow =
     !restaurant.isOpen ||
@@ -1636,7 +1640,14 @@ function CustomerMenuPage() {
                                       }`}
                                     >
                                       <span className="truncate">{z.nameAr}</span>
-                                      {isSelected && <Check className="h-3.5 w-3.5 text-sky-400 shrink-0" />}
+                                      <span className="flex items-center gap-1.5 shrink-0">
+                                        {restaurant.addDeliveryFeeToInvoice && z.fee > 0 && (
+                                          <span className="rounded-md bg-white/5 px-2 py-0.5 text-[11px] font-mono font-bold text-amber-400">
+                                            +{z.fee} ج.م
+                                          </span>
+                                        )}
+                                        {isSelected && <Check className="h-3.5 w-3.5 text-sky-400 shrink-0" />}
+                                      </span>
                                     </button>
                                   );
                                 })}
@@ -1766,11 +1777,19 @@ function CustomerMenuPage() {
                           <span>{serviceAmount} ج.م</span>
                         </div>
                       )}
-                      {orderType === "delivery" && estimatedDistanceFee !== null && (
-                        <div className="flex justify-between text-sky-300 font-bold">
-                          <span>توصيل تقريبي (للعميل فقط — ~{deliveryDistanceKm} كم)</span>
-                          <span>~{estimatedDistanceFee} ج.م</span>
+                      {deliveryFee > 0 ? (
+                        <div className="flex justify-between text-zinc-400">
+                          <span>رسوم التوصيل (مضافة للفاتورة)</span>
+                          <span>{deliveryFee} ج.م</span>
                         </div>
+                      ) : (
+                        orderType === "delivery" &&
+                        estimatedDistanceFee !== null && (
+                          <div className="flex justify-between text-sky-300 font-bold">
+                            <span>توصيل تقريبي (للعميل فقط — ~{deliveryDistanceKm} كم)</span>
+                            <span>~{estimatedDistanceFee} ج.م</span>
+                          </div>
+                        )
                       )}
                       <div className="flex justify-between text-base font-extrabold text-white pt-2 border-t border-white/10">
                         <span>الإجمالي النهائي</span>
