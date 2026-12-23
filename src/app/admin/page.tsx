@@ -34,6 +34,7 @@ import {
   Send,
   Mail,
   ShieldAlert,
+  X,
 } from "lucide-react";
 
 type AdminTab = "overview" | "restaurants" | "subscriptions" | "ai" | "settings";
@@ -126,6 +127,7 @@ export default function SuperAdminPage() {
   const [pinCountdown, setPinCountdown] = useState(0);
 
   // Private Founder AI Chat
+  const [aiOpen, setAiOpen] = useState(false);
   const [aiMessages, setAiMessages] = useState<Array<{ role: "user" | "assistant"; text: string }>>([
     {
       role: "assistant",
@@ -704,7 +706,7 @@ export default function SuperAdminPage() {
     );
   }
 
-  const avatarSrc = editAvatar || settings?.ownerAvatarUrl || "/images/logo.jpg";
+  const avatarSrc = editAvatar || settings?.ownerAvatarUrl || "/images/mena-avatar.jpg";
 
   const navItems: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: "overview", label: "نظرة عامة والأنظمة", shortLabel: "الرئيسية", icon: LayoutDashboard },
@@ -1582,6 +1584,103 @@ export default function SuperAdminPage() {
           )}
         </main>
       </div>
+
+      {/* Floating 3D Glassmorphic Founder AI Orb (Left Side) */}
+      <div className="fixed bottom-20 lg:bottom-6 left-4 sm:left-6 z-50">
+        <button
+          type="button"
+          onClick={() => setAiOpen((v) => !v)}
+          className="relative group flex items-center justify-center"
+          title="مستشار المطور الخاص — سُفرة AI"
+        >
+          <span className="absolute -inset-2 rounded-full bg-sky-400/30 blur-xl opacity-80 group-hover:opacity-100 animate-pulse transition" />
+          <div className="relative h-14 w-14 sm:h-16 sm:w-16 rounded-full border-2 border-sky-300/60 border-t-white/80 bg-white/10 backdrop-blur-2xl p-0.5 shadow-[0_14px_35px_rgba(56,189,248,0.35),inset_0_2px_4px_rgba(255,255,255,0.35)] overflow-hidden transition-transform duration-300 group-hover:scale-105">
+            <img
+              src={avatarSrc}
+              alt="Mena AI"
+              className="h-full w-full rounded-full object-cover object-center"
+            />
+          </div>
+          <span className="absolute -top-1 -right-1 h-6 w-6 rounded-full border border-sky-200/70 bg-gradient-to-br from-sky-400 to-cyan-300 text-zinc-950 flex items-center justify-center shadow-lg">
+            <Sparkles className="h-3.5 w-3.5" />
+          </span>
+        </button>
+      </div>
+
+      {/* Non-Blocking Floating Glassmorphic AI Drawer (Control Dashboard While Open!) */}
+      <AnimatePresence>
+        {aiOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.96 }}
+            transition={{ duration: 0.22 }}
+            className="fixed bottom-36 lg:bottom-24 left-3 sm:left-6 z-50 w-[calc(100vw-1.5rem)] sm:w-[410px] rounded-[28px] border border-white/20 border-t-white/40 bg-[#0A0F1A]/85 backdrop-blur-2xl p-4 shadow-[0_28px_80px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.25)] space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <div className="relative h-9 w-9 rounded-full border border-sky-300/50 overflow-hidden shrink-0">
+                  <img src={avatarSrc} alt="Mena AI" className="h-full w-full object-cover object-center" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
+                    <span>سُفرة AI — مستشار المطور</span>
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                  </h3>
+                  <p className="text-[10px] text-sky-300 font-bold">خاص بـ Mena Emad • تحكم في اللوحة وأنت فاتحه</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAiOpen(false)}
+                className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-zinc-400 hover:text-white transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/45 p-3 h-64 sm:h-72 overflow-y-auto space-y-2.5">
+              {aiMessages.map((m, idx) => (
+                <div key={idx} className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}>
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-wrap ${
+                      m.role === "user"
+                        ? "bg-sky-500/20 border border-sky-400/35 text-white"
+                        : "bg-white/[0.06] border border-white/15 text-zinc-100"
+                    }`}
+                  >
+                    {m.text}
+                  </div>
+                </div>
+              ))}
+              {aiLoading && (
+                <div className="flex justify-end">
+                  <div className="rounded-2xl bg-white/[0.06] border border-white/15 px-3.5 py-2 text-[11px] text-sky-300">
+                    جاري تحليل بيانات المنصة...
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSendAi} className="flex gap-2">
+              <input
+                type="text"
+                value={aiInput}
+                onChange={(e) => setAiInput(e.target.value)}
+                placeholder="اسأل عن المطاعم، الاشتراكات، أو أي خطة..."
+                className="flex-1 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white outline-none focus:border-sky-400"
+              />
+              <button
+                type="submit"
+                disabled={aiLoading}
+                className="rounded-xl bg-gradient-to-r from-sky-400 to-cyan-400 px-3.5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition flex items-center gap-1"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Mobile App-Like Bottom Navigation Bar */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0A0D16]/90 backdrop-blur-2xl px-1.5 py-1.5 flex items-center justify-around shadow-[0_-12px_35px_rgba(0,0,0,0.65)]">
