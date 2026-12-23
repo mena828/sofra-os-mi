@@ -1548,10 +1548,12 @@ export default function SuperAdminPage() {
 
                   {/* Security Activity Log */}
                   <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-2.5">
-                    <h3 className="text-xs font-black text-white flex items-center gap-2">
-                      <ShieldAlert className="h-4 w-4 text-sky-300" />
-                      <span>سجل محاولات الدخول والتنبيهات الأمنية</span>
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-black text-white flex items-center gap-2">
+                        <ShieldAlert className="h-4 w-4 text-sky-300" />
+                        <span>سجل محاولات الدخول والتنبيهات الأمنية (يُحذف تلقائياً بعد 48 ساعة)</span>
+                      </h3>
+                    </div>
                     {(settings?.securityLogs || []).length === 0 ? (
                       <p className="text-[11px] text-zinc-400">لا توجد تنبيهات أمنية مسجلة حتى الآن.</p>
                     ) : (

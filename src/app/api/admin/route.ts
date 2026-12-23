@@ -33,6 +33,13 @@ interface AdminConfig {
   updatedAt: number;
 }
 
+const LOG_RETENTION_MS = 48 * 3600000;
+
+function pruneSecurityLogs(logs?: SecurityLogEntry[]): SecurityLogEntry[] {
+  const cutoff = Date.now() - LOG_RETENTION_MS;
+  return (logs || []).filter((l) => l.createdAt >= cutoff).slice(0, 15);
+}
+
 async function sendSecurityEmail(to: string, subject: string, html: string) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey || !to) return false;
@@ -144,7 +151,7 @@ export async function GET(req: Request) {
       alertEmail: cfg.alertEmail || "",
       notifyOnLogin: Boolean(cfg.notifyOnLogin),
       hasCustomPin: Boolean(cfg.settingsPin && cfg.settingsPin !== "1024"),
-      securityLogs: (cfg.securityLogs || []).slice(0, 15),
+      securityLogs: pruneSecurityLogs(cfg.securityLogs),
     },
     health: {
       supabase: isSupabaseConfigured(),
@@ -163,7 +170,7 @@ export async function POST(req: Request) {
 
     if (body.action === "login") {
       if (body.username === cfg.username && body.password === cfg.password) {
-        const nextLogs: SecurityLogEntry[] = [
+        const nextLogs = pruneSecurityLogs([
           {
             id: `log-${Date.now()}`,
             type: "login" as const,
@@ -171,7 +178,7 @@ export async function POST(req: Request) {
             createdAt: Date.now(),
           },
           ...(cfg.securityLogs || []),
-        ].slice(0, 15);
+        ]);
         await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs, updatedAt: Date.now() });
         if (cfg.notifyOnLogin && cfg.alertEmail) {
           await sendSecurityEmail(
@@ -186,7 +193,7 @@ export async function POST(req: Request) {
       // Failed login: send AT MOST ONE alert email per 6 hours even on 1,000,000 attempts
       const now = Date.now();
       const shouldEmail = Boolean(cfg.alertEmail) && now - (cfg.lastFailedAlertAt || 0) > 6 * 3600000;
-      const nextLogs: SecurityLogEntry[] = [
+      const nextLogs = pruneSecurityLogs([
         {
           id: `log-${now}`,
           type: "failed_login" as const,
@@ -194,7 +201,7 @@ export async function POST(req: Request) {
           createdAt: now,
         },
         ...(cfg.securityLogs || []),
-      ].slice(0, 15);
+      ]);
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
         securityLogs: nextLogs,
@@ -221,7 +228,7 @@ export async function POST(req: Request) {
       }
       const now = Date.now();
       const shouldEmail = Boolean(cfg.alertEmail) && now - (cfg.lastFailedAlertAt || 0) > 6 * 3600000;
-      const nextLogs: SecurityLogEntry[] = [
+      const nextLogs = pruneSecurityLogs([
         {
           id: `log-${now}`,
           type: "failed_pin" as const,
@@ -229,7 +236,7 @@ export async function POST(req: Request) {
           createdAt: now,
         },
         ...(cfg.securityLogs || []),
-      ].slice(0, 15);
+      ]);
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
         securityLogs: nextLogs,
@@ -290,6 +297,7 @@ export async function POST(req: Request) {
             : cfg.settingsPin || "1024",
         alertEmail: typeof body.alertEmail === "string" ? body.alertEmail.trim() : cfg.alertEmail,
         notifyOnLogin: typeof body.notifyOnLogin === "boolean" ? body.notifyOnLogin : cfg.notifyOnLogin,
+        securityLogs: body.clearLogs ? [] : pruneSecurityLogs(cfg.securityLogs),
         gpsLockEnabled: Boolean(body.gpsLockEnabled),
         recoveryLat: typeof body.recoveryLat === "number" ? body.recoveryLat : cfg.recoveryLat,
         recoveryLng: typeof body.recoveryLng === "number" ? body.recoveryLng : cfg.recoveryLng,
