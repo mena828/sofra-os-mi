@@ -47,6 +47,73 @@ function pruneSecurityLogs(logs?: SecurityLogEntry[]): SecurityLogEntry[] {
   return (logs || []).filter((l) => l.createdAt >= cutoff).slice(0, 15);
 }
 
+function buildSecurityEmailHtml(opts: {
+  badge: string;
+  badgeColor: string;
+  title: string;
+  summary: string;
+  details: Array<{ label: string; value: string }>;
+  isTest?: boolean;
+}) {
+  const rowsHtml = opts.details
+    .map(
+      (d) => `
+      <tr>
+        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:12px;font-weight:700;width:36%;">${d.label}</td>
+        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#ffffff;font-size:13px;font-weight:700;font-family:monospace,sans-serif;">${d.value}</td>
+      </tr>`
+    )
+    .join("");
+
+  const testBanner = opts.isTest
+    ? `<div style="margin-bottom:18px;padding:12px 16px;border-radius:10px;background:#1e293b;border:1px solid #38bdf8;color:#7dd3fc;font-size:12px;font-weight:700;text-align:center;">
+        🧪 تنبيه: هذه <u>رسالة تجريبية (Test)</u> لمعاينة شكل إشعارات الأمان الحقيقية التي ستصلك تلقائياً.
+       </div>`
+    : "";
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<body style="margin:0;padding:24px;background-color:#05070b;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#f4f4f5;">
+  <div style="max-width:560px;margin:0 auto;border-radius:20px;overflow:hidden;border:1px solid #27272a;background-color:#0b0e15;box-shadow:0 24px 60px rgba(0,0,0,0.7);">
+    <div style="padding:22px 24px;background:linear-gradient(135deg,#18130a 0%,#0b0e15 65%);border-bottom:1px solid #27272a;">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="text-align:right;">
+            <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${opts.badgeColor};color:#09090b;font-size:11px;font-weight:900;">
+              ${opts.badge}
+            </span>
+            <h1 style="margin:10px 0 4px;font-size:20px;font-weight:900;color:#ffffff;">${opts.title}</h1>
+            <p style="margin:0;font-size:12px;color:#fbbf24;font-weight:700;">SofraOS • مركز أمان لوحة تحكم المطور</p>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <div style="padding:24px;">
+      ${testBanner}
+      <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#e4e4e7;">
+        ${opts.summary}
+      </p>
+
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:12px;overflow:hidden;border:1px solid #1f2430;background-color:#07090e;margin-bottom:20px;">
+        ${rowsHtml}
+      </table>
+
+      <div style="text-align:center;margin-top:8px;">
+        <a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;padding:12px 26px;border-radius:12px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#09090b;font-size:13px;font-weight:900;text-decoration:none;">
+          فتح لوحة تحكم المطور ←
+        </a>
+      </div>
+    </div>
+
+    <div style="padding:14px 24px;border-top:1px solid #1f2430;background-color:#07090e;text-align:center;font-size:11px;color:#71717a;">
+      © 2026 SofraOS Security • رسالة تلقائية مشفرة لحساب المالك Mena Emad
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 async function sendSecurityEmail(to: string, subject: string, html: string) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey || !to) return false;
@@ -199,8 +266,18 @@ export async function POST(req: Request) {
         if (cfg.notifyOnLogin && cfg.alertEmail) {
           await sendSecurityEmail(
             cfg.alertEmail,
-            "🔔 تنبيه أمان SofraOS: تم تسجيل دخول إلى لوحة المطور",
-            `<div dir="rtl" style="font-family:sans-serif;padding:16px"><h2>تنبيه دخول — لوحة تحكم المطور</h2><p>تم تسجيل الدخول بنجاح لحساب المالك <b>${cfg.username}</b> بتاريخ ${new Date().toLocaleString("ar-EG")}.</p></div>`
+            "🔔 تنبيه دخول — لوحة تحكم المطور | SofraOS",
+            buildSecurityEmailHtml({
+              badge: "دخول ناجح ✓",
+              badgeColor: "#34d399",
+              title: "تم تسجيل الدخول إلى لوحة تحكم المطور",
+              summary: `أهلاً <b>Mena Emad</b>، نُعلمك أنه تم تسجيل الدخول بنجاح إلى لوحة تحكم المطور الخاصة بمنصة سُفرة.`,
+              details: [
+                { label: "الحساب", value: cfg.username },
+                { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+                { label: "حالة الجلسة", value: "مصرح بها (Authorized)" },
+              ],
+            })
           );
         }
         return NextResponse.json({ ok: true });
@@ -227,8 +304,19 @@ export async function POST(req: Request) {
       if (shouldEmail && cfg.alertEmail) {
         await sendSecurityEmail(
           cfg.alertEmail,
-          "🚨 تحذير أمان SofraOS: محاولة دخول فاشلة للوحة المطور",
-          `<div dir="rtl" style="font-family:sans-serif;padding:16px"><h2>تحذير محاولة دخول غير مصرح بها</h2><p>حاول شخص الدخول إلى لوحة المطور باسم مستخدم: <b>${String(body.username || "")}</b> بتاريخ ${new Date().toLocaleString("ar-EG")}.</p><p>لن يتم إرسال رسائل متكررة لنفس الحادثة لمدة 6 ساعات.</p></div>`
+          "🚨 تحذير أمان: محاولة دخول غير مصرح بها | SofraOS",
+          buildSecurityEmailHtml({
+            badge: "تحذير أمني 🚨",
+            badgeColor: "#fb7185",
+            title: "محاولة دخول فاشلة إلى لوحة المطور",
+            summary:
+              "رصد نظام الحماية محاولة دخول غير مصرح بها بكلمة مرور خاطئة. لن يتم إرسال رسائل متكررة لنفس الحادثة لمدة 6 ساعات لمنع الإزعاج.",
+            details: [
+              { label: "الاسم المُدخل", value: String(body.username || "غير معروف").slice(0, 32) },
+              { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+              { label: "الإجراء", value: "تم حظر الدخول وتسجيل المحاولة" },
+            ],
+          })
         );
       }
       return NextResponse.json({ ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة" }, { status: 401 });
@@ -262,8 +350,19 @@ export async function POST(req: Request) {
       if (shouldEmail && cfg.alertEmail) {
         await sendSecurityEmail(
           cfg.alertEmail,
-          "🚨 تنبيه SofraOS: محاولة فتح إعدادات المطور بـ PIN خاطئ",
-          `<div dir="rtl" style="font-family:sans-serif;padding:16px"><h2>محاولة فتح إعدادات المطور</h2><p>تم إدخال كود PIN خاطئ في قسم إعدادات المطور الآمن بتاريخ ${new Date().toLocaleString("ar-EG")}.</p></div>`
+          "🚨 تحذير أمان: محاولة فتح إعدادات المطور بـ PIN خاطئ | SofraOS",
+          buildSecurityEmailHtml({
+            badge: "تنبيه PIN 🚨",
+            badgeColor: "#fbbf24",
+            title: "محاولة إدخال PIN خاطئ في إعدادات المطور",
+            summary:
+              "تم رصد محاولة لإدخال كود الـ PIN الخاطئ لقسم «إعدادات المطور والأمان».",
+            details: [
+              { label: "القسم المستهدف", value: "إعدادات المطور والأمان" },
+              { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+              { label: "الحماية", value: "قفل 30 ثانية بعد 3 محاولات" },
+            ],
+          })
         );
       }
       return NextResponse.json({ ok: false, error: "كود الـ PIN غير صحيح" }, { status: 401 });
@@ -352,8 +451,20 @@ export async function POST(req: Request) {
       }
       const sent = await sendSecurityEmail(
         targetEmail,
-        "✅ تجربة تنبيهات الأمان — SofraOS",
-        `<div dir="rtl" style="font-family:sans-serif;padding:18px;background:#09090b;color:#fff;border-radius:12px"><h2>تم ربط تنبيهات الأمان بنجاح 🎉</h2><p>أهلاً مينا، هذا إيميل تجريبي من لوحة تحكم المطور في SofraOS للتأكد من وصول التنبيهات إلى <b>${targetEmail}</b>.</p></div>`
+        "🧪 [تجريبية] تنبيه دخول — لوحة تحكم المطور | SofraOS",
+        buildSecurityEmailHtml({
+          badge: "رسالة تجريبية • TEST",
+          badgeColor: "#38bdf8",
+          title: "تم تسجيل الدخول إلى لوحة تحكم المطور",
+          summary: `أهلاً <b>Mena Emad</b>، نظام تنبيهات الأمان مربوط بنجاح! ده نفس الشكل الاحترافي اللي هيوصلك فوراً عند أي دخول أو محاولة اختراق.`,
+          details: [
+            { label: "الحساب", value: cfg.username },
+            { label: "الإيميل المستلم", value: targetEmail },
+            { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+            { label: "الحالة", value: "تجربة ناجحة 100% ✓" },
+          ],
+          isTest: true,
+        })
       );
       return NextResponse.json({ ok: sent, error: sent ? undefined : "فشل الإرسال — تأكد من صحة RESEND_API_KEY" });
     }
