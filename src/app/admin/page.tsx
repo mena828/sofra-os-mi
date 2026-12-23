@@ -977,7 +977,7 @@ export default function SuperAdminPage() {
       />
 
       {/* Floating Centered Glassmorphic Header (Matching Main Website Top Navbar) */}
-      <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-7xl px-2.5 sm:px-6">
+      <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-[1600px] px-2.5 sm:px-6">
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/80 px-3.5 sm:px-5 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           {/* Right: New Brand Crest + سُفرة من أسوان + Developer & Mena Emad */}
           <div className="flex items-center gap-3 min-w-0">
@@ -1007,9 +1007,9 @@ export default function SuperAdminPage() {
 
               <div className="hidden sm:block h-8 w-px bg-white/15 shrink-0" />
 
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap">
+                  <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap leading-none">
                     لوحة تحكم المطور
                   </h1>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300 whitespace-nowrap">
@@ -1020,7 +1020,7 @@ export default function SuperAdminPage() {
                     مباشر
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 flex-nowrap">
+                <div className="flex items-center gap-1.5 flex-nowrap pt-0.5">
                   <span className="font-agoka text-xs sm:text-sm leading-none text-amber-300 whitespace-nowrap">
                     Mena Emad
                   </span>
@@ -1080,9 +1080,9 @@ export default function SuperAdminPage() {
       </header>
 
       {/* Main Executive Workspace */}
-      <div className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-6 sm:pt-8 grid gap-6 lg:grid-cols-12 items-start">
+      <div className="relative mx-auto max-w-[1600px] px-3 sm:px-6 pt-6 sm:pt-8 grid gap-6 lg:grid-cols-12 items-start">
         {/* Fixed Right Sidebar (Desktop) */}
-        <aside className="hidden lg:flex lg:col-span-3 lg:sticky lg:top-24 flex-col gap-1.5 rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-2xl p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+        <aside className="hidden lg:flex lg:col-span-3 xl:col-span-2 lg:sticky lg:top-24 flex-col gap-1.5 rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-2xl p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
           <p className="px-3 py-2 text-xs font-black text-zinc-400 border-b border-white/5 mb-1">
             أقسام لوحة المطور
           </p>
@@ -1111,7 +1111,7 @@ export default function SuperAdminPage() {
         </aside>
 
         {/* Instant Snappy Content Area (No slow exit/jump lag) */}
-        <main className="lg:col-span-9 min-w-0">
+        <main className="lg:col-span-9 xl:col-span-10 min-w-0">
           <motion.div
             key={activeTab}
             initial={{ opacity: 0 }}
