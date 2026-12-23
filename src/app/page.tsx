@@ -110,7 +110,7 @@ export default function LandingPage() {
                 </span>
               )}
               {isAr && (
-                <span className="hidden sm:inline font-agoka text-xl sm:text-[24px] leading-none -translate-y-[0.06em] tracking-wide text-[#E5B85B]">
+                <span className="hidden sm:inline font-agoka text-xl sm:text-[24px] leading-none translate-y-[0.12em] tracking-wide text-[#E5B85B]">
                   Sofra
                 </span>
               )}
