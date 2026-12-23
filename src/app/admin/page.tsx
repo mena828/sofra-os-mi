@@ -853,79 +853,95 @@ export default function SuperAdminPage() {
         className="hidden"
       />
 
-      {/* Floating Centered Sharp-Edged Glassmorphic Header with Subtle Glowing Border */}
-      <div className="sticky top-3 z-40 mx-auto max-w-6xl px-3 sm:px-6">
-        <div className="relative rounded-lg p-[1px] bg-gradient-to-r from-amber-400/40 via-white/30 to-sky-400/40 shadow-[0_18px_50px_rgba(0,0,0,0.7),0_0_24px_rgba(245,158,11,0.12)]">
-          <div className="pointer-events-none absolute -inset-0.5 rounded-lg bg-gradient-to-r from-amber-400/15 via-white/10 to-sky-400/15 blur-md opacity-70" />
-          <header className="relative rounded-[7px] bg-[#090C12]/80 backdrop-blur-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <Link
-                href="/"
-                className="shrink-0 rounded-md border border-white/15 bg-white/[0.04] p-2 text-zinc-400 hover:text-white hover:border-white/25 transition"
-                title="العودة للموقع"
-              >
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+      {/* Floating Centered Glassmorphic Header (Matching Main Website Top Navbar) */}
+      <header className="sticky top-3 z-40 mx-auto max-w-6xl px-3 sm:px-6">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-3.5 sm:px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+          {/* Right: Logo + Title + Mena Emad */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="relative group shrink-0"
+              title="شعار المنصة"
+            >
+              <span className="absolute -inset-0.5 rounded-xl bg-amber-500/20 blur-sm" />
+              <div className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-amber-400/40 bg-zinc-950 p-0.5 overflow-hidden shadow-inner">
+                <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full rounded-lg object-cover" />
+              </div>
+              <span className="absolute inset-0 rounded-xl bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                <Camera className="h-3.5 w-3.5 text-amber-300" />
+              </span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="relative group shrink-0"
-                title="شعار المنصة"
-              >
-                <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-md border border-amber-400/40 bg-zinc-950 p-0.5 overflow-hidden shadow-lg">
-                  <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full rounded-[4px] object-cover" />
-                </div>
-                <span className="absolute inset-0 rounded-md bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                  <Camera className="h-4 w-4 text-amber-300" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-sm sm:text-base font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                  لوحة تحكم المطور
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                  </span>
+                  مباشر
                 </span>
-              </button>
-
-              <div className="min-w-0 flex flex-col gap-0.5">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-base sm:text-lg font-black tracking-tight text-white">لوحة تحكم المطور</h1>
-                  <span className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
-                    </span>
-                    متصل لحظياً
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="font-agoka text-base sm:text-lg leading-normal bg-gradient-to-r from-amber-200 via-amber-400 to-white bg-clip-text text-transparent">
-                    Mena Emad
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-sm border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-zinc-200">
-                    <span>مدير المنصة</span>
-                    <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.75)]" />
-                  </span>
-                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-agoka text-sm sm:text-base leading-normal text-amber-300">
+                  Mena Emad
+                </span>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold text-zinc-400">
+                  • مدير المنصة
+                  <BadgeCheck className="h-3 w-3 text-emerald-400" />
+                </span>
               </div>
             </div>
+          </div>
 
-            <div className="flex items-center gap-2">
+          {/* Center: Clean Nav Links (Desktop) */}
+          <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-zinc-300">
+            {navItems.map((tab) => (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => fetchDashboard(username, password)}
-                className="flex items-center gap-1.5 rounded-md border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                onClick={() => setActiveTab(tab.id)}
+                className={`transition-colors ${
+                  activeTab === tab.id ? "text-amber-400 font-black" : "hover:text-amber-400"
+                }`}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-amber-400" : ""}`} />
-                <span>تحديث</span>
+                {tab.shortLabel}
               </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>خروج</span>
-              </button>
-            </div>
-          </header>
+            ))}
+          </nav>
+
+          {/* Left: Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link
+              href="/"
+              className="hidden sm:inline-flex rounded-xl border border-white/10 bg-white/[0.06] p-2 text-zinc-300 hover:bg-white/10 hover:text-white transition"
+              title="العودة للموقع"
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => fetchDashboard(username, password)}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 sm:px-3 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-amber-400" : "text-amber-400"}`} />
+              <span className="hidden sm:inline">تحديث</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 sm:px-3.5 py-2 text-[11px] sm:text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>خروج</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
       {/* Main Executive Workspace */}
       <div className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-6 sm:pt-8 grid gap-6 lg:grid-cols-12 items-start">
