@@ -41,15 +41,6 @@ export function PwaInstallButton({
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
     setIsStandalone(standalone);
 
-    // If running inside the installed standalone app on an operational screen, remember it
-    if (standalone && pathname && APP_SCREEN_ROUTES.some((r) => pathname.startsWith(r))) {
-      try {
-        localStorage.setItem(PWA_ENTRY_KEY, pathname + window.location.search);
-      } catch {
-        // ignore storage errors
-      }
-    }
-
     const ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
     setIsIOS(ios);
 
@@ -222,8 +213,9 @@ export function PwaInstallButton({
 }
 
 /**
- * When an installed PWA launches at "/", automatically restore the screen
- * it was installed from (e.g. /pos, /dashboard, /kds, /admin) unless ?home=1 is passed.
+ * When an installed PWA launches fresh at "/", redirect ONCE per app session
+ * to the screen it was installed from (e.g. /pos, /dashboard, /admin),
+ * so pressing Back to "/" inside the app never traps the user.
  */
 export function PwaEntryRedirect() {
   const router = useRouter();
@@ -239,6 +231,10 @@ export function PwaEntryRedirect() {
     if (params.get("home") === "1") return;
 
     try {
+      // Only redirect once when the standalone app first opens
+      if (sessionStorage.getItem("sofra_pwa_restored_once") === "1") return;
+      sessionStorage.setItem("sofra_pwa_restored_once", "1");
+
       const saved = localStorage.getItem(PWA_ENTRY_KEY);
       if (saved && saved !== "/" && APP_SCREEN_ROUTES.some((r) => saved.startsWith(r))) {
         router.replace(saved);
