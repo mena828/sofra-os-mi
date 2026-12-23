@@ -43,6 +43,21 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+function isWithinWorkingHours(openTime: string, closeTime: string): boolean {
+  const [oh, om] = openTime.split(":").map(Number);
+  const [ch, cm] = closeTime.split(":").map(Number);
+  if (Number.isNaN(oh) || Number.isNaN(ch)) return true;
+  const now = new Date();
+  const curMins = now.getHours() * 60 + now.getMinutes();
+  const openMins = oh * 60 + (om || 0);
+  const closeMins = ch * 60 + (cm || 0);
+  if (closeMins >= openMins) {
+    return curMins >= openMins && curMins <= closeMins;
+  }
+  // Overnight wraparound (e.g., 10:00 -> 02:00)
+  return curMins >= openMins || curMins <= closeMins;
+}
+
 interface CartLine {
   key: string;
   item: MenuItem;
@@ -292,9 +307,27 @@ function CustomerMenuPage() {
     }
   };
 
+  const isRestaurantClosedNow =
+    !restaurant.isOpen ||
+    (restaurant.workingHoursEnabled !== false &&
+      !isWithinWorkingHours(restaurant.openTime || "10:00", restaurant.closeTime || "02:00"));
+
+  const freeGiftThreshold = restaurant.freeGiftThreshold ?? 300;
+  const freeGiftItem = menuItems.find((m) => m.id === restaurant.freeGiftItemId);
+  const freeGiftName = freeGiftItem ? (isAr ? freeGiftItem.nameAr : freeGiftItem.nameEn) : isAr ? "مشروب هدية مجاناً" : "Free Gift";
+
   const handlePlaceOrder = () => {
     setSecurityError(null);
     if (cart.length === 0) return;
+
+    if (isRestaurantClosedNow) {
+      setSecurityError(
+        isAr
+          ? `⏰ معلش إحنا حالياً مش شغالين (مواعيد العمل من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
+          : `Sorry, we are currently closed (Hours: ${restaurant.openTime || "10:00"} - ${restaurant.closeTime || "02:00"}).`
+      );
+      return;
+    }
 
     if (restaurant.plan === "free") {
       setSecurityError(
@@ -319,19 +352,11 @@ function CustomerMenuPage() {
         if (gpsDistanceMeters > restaurant.geofenceRadiusMeters) {
           setSecurityError(
             isAr
-              ? `📍 أنت على بُعد ${gpsDistanceMeters} متر من المطعم — الطلب في الصالة متاح داخل نطاق ${restaurant.geofenceRadiusMeters} متر فقط. يمكنك التحويل إلى دليفري.`
-              : `You are ${gpsDistanceMeters}m away — Dine-in is only allowed within ${restaurant.geofenceRadiusMeters}m.`
+              ? `📍 معلش يا باشا أنت بره الصالة (${gpsDistanceMeters}م) — أنت مش موجود في الصالة فمعلش ارجع اطلب من جديد ولكن دليفري مش صالة.`
+              : `You are ${gpsDistanceMeters}m away — Dine-in is only allowed inside the restaurant. Please switch to Delivery.`
           );
           return;
         }
-      }
-      if (restaurant.pinRequired && pinInput.trim() !== restaurant.dailyPin) {
-        setSecurityError(
-          isAr
-            ? `🔑 كود الجلسة اليومي غير صحيح (للتجربة الكود هو: ${restaurant.dailyPin})`
-            : `Invalid Daily PIN (Demo PIN: ${restaurant.dailyPin})`
-        );
-        return;
       }
       if (dineInOrderCount >= restaurant.rateLimitMaxOrders) {
         setSecurityError(
@@ -1180,28 +1205,40 @@ function CustomerMenuPage() {
                   </div>
                 ) : (
                   <>
-                    {/* Free Gift Progress Bar */}
-                    <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 space-y-2">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="text-amber-300">
-                          {subtotal >= 300
-                            ? "🎁 مبروك! كسبت كركديه أسواني هدية مجاناً مع طلبك!"
-                            : `🎁 فاضلك ${300 - subtotal} ج.م وتاخد مشروب هدية مجاناً`}
-                        </span>
-                        <span className="text-amber-400">
-                          {Math.min(100, Math.round((subtotal / 300) * 100))}%
-                        </span>
+                    {/* Working Hours Closed Notice */}
+                    {isRestaurantClosedNow && (
+                      <div className="rounded-2xl border border-rose-500/40 bg-rose-500/15 p-3.5 text-xs font-bold text-rose-200 space-y-1">
+                        <p>⏰ معلش إحنا حالياً مش شغالين!</p>
+                        <p className="text-[11px] text-rose-300/90 font-normal">
+                          مواعيد العمل الرسمية من {restaurant.openTime || "10:00"} إلى {restaurant.closeTime || "02:00"}.
+                        </p>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-black/40 overflow-hidden">
-                        <div
-                          style={{
-                            width: `${Math.min(100, Math.round((subtotal / 300) * 100))}%`,
-                            backgroundColor: restaurant.primaryColor,
-                          }}
-                          className="h-full rounded-full transition-all duration-500"
-                        />
+                    )}
+
+                    {/* Free Gift Progress Bar (Configurable by Owner) */}
+                    {restaurant.freeGiftEnabled !== false && (
+                      <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="text-amber-300">
+                            {subtotal >= freeGiftThreshold
+                              ? `🎁 مبروك! كسبت ${freeGiftName} مجاناً مع طلبك!`
+                              : `🎁 فاضلك ${freeGiftThreshold - subtotal} ج.م وتاخد ${freeGiftName} مجاناً`}
+                          </span>
+                          <span className="text-amber-400">
+                            {Math.min(100, Math.round((subtotal / freeGiftThreshold) * 100))}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-black/40 overflow-hidden">
+                          <div
+                            style={{
+                              width: `${Math.min(100, Math.round((subtotal / freeGiftThreshold) * 100))}%`,
+                              backgroundColor: restaurant.primaryColor,
+                            }}
+                            className="h-full rounded-full transition-all duration-500"
+                          />
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* Cart Lines */}
                     <div className="space-y-3">
@@ -1332,37 +1369,23 @@ function CustomerMenuPage() {
                         {gpsError && (
                           <p className="text-[11px] text-rose-300 font-semibold">{gpsError}</p>
                         )}
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[11px] text-zinc-400 mb-1">
-                              رقم الترابيزة
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              max={restaurant.tableCount}
-                              value={tableNumber}
-                              onChange={(e) => setTableNumber(Number(e.target.value))}
-                              className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-white"
-                            />
+                        {gpsDistanceMeters !== null && gpsDistanceMeters > restaurant.geofenceRadiusMeters && (
+                          <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 p-3 space-y-2">
+                            <p className="text-[11px] font-bold text-rose-200 leading-relaxed">
+                              معلش يا باشا أنت بره الصالة ({gpsDistanceMeters}م) — أنت مش موجود في الصالة فمعلش ارجع اطلب من جديد ولكن دليفري مش صالة.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOrderType("delivery");
+                                setSecurityError(null);
+                              }}
+                              className="w-full rounded-lg bg-sky-500 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                            >
+                              تحويل الطلب إلى دليفري الآن 🛵
+                            </button>
                           </div>
-                          {restaurant.pinRequired && (
-                            <div>
-                              <label className="block text-[11px] text-zinc-400 mb-1">
-                                كود الجلسة اليومي ({restaurant.dailyPin})
-                              </label>
-                              <input
-                                type="text"
-                                maxLength={4}
-                                value={pinInput}
-                                onChange={(e) => setPinInput(e.target.value)}
-                                placeholder={restaurant.dailyPin}
-                                className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-amber-400 font-mono font-bold"
-                              />
-                            </div>
-                          )}
-                        </div>
+                        )}
                       </div>
                     ) : (
                       <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-3.5 space-y-2.5 text-xs">

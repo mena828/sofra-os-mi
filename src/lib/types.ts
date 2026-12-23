@@ -107,6 +107,14 @@ export interface RestaurantConfig {
   paymentWhatsapp?: string;
   acceptCash?: boolean;
   acceptInstapay?: boolean;
+  // Working hours
+  workingHoursEnabled?: boolean;
+  openTime?: string;
+  closeTime?: string;
+  // Free gift progress bar
+  freeGiftEnabled?: boolean;
+  freeGiftThreshold?: number;
+  freeGiftItemId?: string;
   receiptConfig?: {
     paperWidth: "80mm" | "76mm" | "58mm" | "a4";
     headerNote: string;

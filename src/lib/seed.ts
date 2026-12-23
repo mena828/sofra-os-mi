@@ -38,6 +38,12 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   paymentWhatsapp: "201012345678",
   acceptCash: true,
   acceptInstapay: true,
+  workingHoursEnabled: true,
+  openTime: "10:00",
+  closeTime: "02:00",
+  freeGiftEnabled: true,
+  freeGiftThreshold: 300,
+  freeGiftItemId: "m7",
   receiptConfig: {
     paperWidth: "80mm",
     headerNote: "أهلاً بكم في نيل جريل — أسوان",

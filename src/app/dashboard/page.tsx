@@ -1529,6 +1529,114 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
                 </div>
               </div>
 
+              {/* Working Hours & Free Gift Controls */}
+              <div className="grid gap-4 sm:grid-cols-2 border-t border-white/10 pt-5 text-xs">
+                {/* Working Hours */}
+                <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
+                        <Clock className="h-4 w-4 text-amber-400" />
+                        مواعيد العمل الرسمية
+                      </h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        لو عميل حاول يطلب بره المواعيد هتظهرله رسالة «معلش إحنا حالياً مش شغالين»
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRestaurant({ workingHoursEnabled: restaurant.workingHoursEnabled === false })
+                      }
+                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                        restaurant.workingHoursEnabled !== false
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          : "bg-zinc-800 text-zinc-400 border border-white/10"
+                      }`}
+                    >
+                      {restaurant.workingHoursEnabled !== false ? "مفعل ✓" : "معطل"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">يفتح الساعة</label>
+                      <input
+                        type="time"
+                        dir="ltr"
+                        value={restaurant.openTime || "10:00"}
+                        onChange={(e) => updateRestaurant({ openTime: e.target.value })}
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">يقفل الساعة</label>
+                      <input
+                        type="time"
+                        dir="ltr"
+                        value={restaurant.closeTime || "02:00"}
+                        onChange={(e) => updateRestaurant({ closeTime: e.target.value })}
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Free Gift Progress Bar Settings */}
+                <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-white text-sm">🎁 هدية الفاتورة المجانية</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        حدد المبلغ المطلوب والهدية من المنيو لتشجيع العميل يزود طلبه
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRestaurant({ freeGiftEnabled: restaurant.freeGiftEnabled === false })
+                      }
+                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                        restaurant.freeGiftEnabled !== false
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          : "bg-zinc-800 text-zinc-400 border border-white/10"
+                      }`}
+                    >
+                      {restaurant.freeGiftEnabled !== false ? "مفعل ✓" : "ملغي"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">الحد الأدنى للهدية (ج.م)</label>
+                      <input
+                        type="number"
+                        min={50}
+                        value={restaurant.freeGiftThreshold ?? 300}
+                        onChange={(e) =>
+                          updateRestaurant({ freeGiftThreshold: Number(e.target.value) || 300 })
+                        }
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">الصنف الهدية من المنيو</label>
+                      <select
+                        value={restaurant.freeGiftItemId || menuItems[0]?.id || ""}
+                        onChange={(e) => updateRestaurant({ freeGiftItemId: e.target.value })}
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-2 text-white"
+                      >
+                        {menuItems.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.nameAr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="space-y-2.5 border-t border-white/10 pt-5 text-sm">
                 <div className="mb-2">
                   <h3 className="font-bold text-white">إعدادات منظومة الحماية (Anti-Spam)</h3>
