@@ -302,7 +302,7 @@ export function AuthSubscriptionModal({
     const cleanPhoneInput = phone.replace(/\D/g, "");
     if (!/^01[0125]\d{8}$/.test(cleanPhoneInput)) {
       setDupField("phone");
-      setFormError("رقم الموبايل ده غلط يا باشا — لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015، ارجع جرب تاني!");
+      setFormError("الرقم ده غلط يا باشا — ارجع جرب تاني (لازم 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015)");
       return;
     }
     const cleanEmailInput = email.trim().toLowerCase();
@@ -660,7 +660,7 @@ export function AuthSubscriptionModal({
                               setDupField(null);
                               setPhone(e.target.value.replace(/\D/g, "").slice(0, 11));
                             }}
-                            placeholder="01282892924"
+                            placeholder="01234567890"
                             required
                             className={`flex-1 rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm font-mono text-white focus:outline-none ${
                               dupField === "phone" || dupField === "both"
@@ -671,7 +671,7 @@ export function AuthSubscriptionModal({
                         </div>
                         {phone.length > 0 && !/^01[0125]\d{8}$/.test(phone) && (
                           <p className="mt-1 text-[10px] font-bold text-rose-400">
-                            الرقم لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015 ({phone.length}/11)
+                            الرقم ده غلط يا باشا، ارجع جرب تاني ({phone.length}/11)
                           </p>
                         )}
                       </div>
