@@ -76,7 +76,7 @@ export function AuthSubscriptionModal({
   initialBilling = "monthly",
 }: Props) {
   const router = useRouter();
-  const { restaurant, staffAccounts, createNewRestaurant, toggleShift } = useSofra();
+  const { restaurant, staffAccounts, createNewRestaurant, switchRestaurantState, toggleShift } = useSofra();
 
   const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
   const [step, setStep] = useState<"form" | "payment">("form");
@@ -95,6 +95,7 @@ export function AuthSubscriptionModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [loginLoading, setLoginLoading] = useState(false);
 
   // Payment Step State
   const [payMethod, setPayMethod] = useState<"instapay" | "wallet" | "card">("instapay");
@@ -138,14 +139,32 @@ export function AuthSubscriptionModal({
 
   const filteredGovs = EGYPT_GOVERNORATES.filter((g) => g.includes(citySearch.trim()));
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPayError(null);
     setFormError(null);
 
     if (mode === "login") {
-      onClose();
-      router.push("/dashboard");
+      setLoginLoading(true);
+      try {
+        const res = await fetch("/api/auth-restaurant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim(), password }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.state) {
+          setFormError(data.error || "البريد الإلكتروني أو كلمة المرور غير صحيحة");
+          return;
+        }
+        switchRestaurantState(data.state);
+        onClose();
+        router.push("/dashboard");
+      } catch {
+        setFormError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
+      } finally {
+        setLoginLoading(false);
+      }
       return;
     }
 
@@ -191,6 +210,8 @@ export function AuthSubscriptionModal({
         slug: cleanSlug,
         city,
         plan: "free",
+        ownerEmail: email.trim().toLowerCase(),
+        ownerPassword: password,
       });
       onClose();
       router.push("/dashboard");
@@ -210,6 +231,8 @@ export function AuthSubscriptionModal({
       slug: cleanSlug,
       city,
       plan,
+      ownerEmail: email.trim().toLowerCase(),
+      ownerPassword: password,
     });
     onClose();
     router.push("/dashboard");

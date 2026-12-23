@@ -36,7 +36,15 @@ interface PersistedState {
 
 interface SofraContextValue extends PersistedState {
   updateRestaurant: (patch: Partial<RestaurantConfig>) => void;
-  createNewRestaurant: (patch: { nameAr: string; slug: string; city: string; plan: PlanTier }) => void;
+  createNewRestaurant: (patch: {
+    nameAr: string;
+    slug: string;
+    city: string;
+    plan: PlanTier;
+    ownerEmail?: string;
+    ownerPassword?: string;
+  }) => void;
+  switchRestaurantState: (nextState: PersistedState) => void;
   addStaffAccount: (staff: StaffAccount) => void;
   updateStaffAccount: (id: string, patch: Partial<StaffAccount>) => void;
   deleteStaffAccount: (id: string) => void;
@@ -324,9 +332,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     };
 
     const cloudPoll = setInterval(() => {
-      // Fast 3.5s visible-tab delta sync (?since= returns 17 bytes when unchanged)
+      // Fast 2s visible-tab delta sync (?since= returns 17 bytes when unchanged)
       syncOnce();
-    }, 3500);
+    }, 2000);
 
     const safetyPoll = setInterval(syncOnce, 15000);
 
@@ -570,7 +578,14 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   }, [commitState]);
 
   const createNewRestaurant = useCallback(
-    (patch: { nameAr: string; slug: string; city: string; plan: PlanTier }) => {
+    (patch: {
+      nameAr: string;
+      slug: string;
+      city: string;
+      plan: PlanTier;
+      ownerEmail?: string;
+      ownerPassword?: string;
+    }) => {
       try {
         localStorage.setItem("sofra_active_slug", patch.slug);
       } catch {
@@ -584,6 +599,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           slug: patch.slug,
           city: patch.city,
           plan: patch.plan,
+          ownerEmail: patch.ownerEmail,
+          ownerPassword: patch.ownerPassword,
           isOpen: true,
           subscriptionMonths: 1,
           subscriptionEndsAt: Date.now() + 30 * 86400000,
@@ -605,12 +622,24 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     [commitState]
   );
 
+  const switchRestaurantState = useCallback((nextState: PersistedState) => {
+    try {
+      localStorage.setItem("sofra_active_slug", nextState.restaurant.slug);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+    } catch {
+      // ignore
+    }
+    lastLocalWriteAtRef.current = Date.now();
+    setState(nextState);
+  }, []);
+
   return (
     <SofraContext.Provider
       value={{
         ...state,
         updateRestaurant,
         createNewRestaurant,
+        switchRestaurantState,
         addStaffAccount,
         updateStaffAccount,
         deleteStaffAccount,

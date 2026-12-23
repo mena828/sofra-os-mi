@@ -98,6 +98,8 @@ export interface RestaurantConfig {
   plan: PlanTier;
   subscriptionMonths?: number;
   subscriptionEndsAt?: number;
+  ownerEmail?: string;
+  ownerPassword?: string;
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
   autoCloseWhenShiftClosed?: boolean;

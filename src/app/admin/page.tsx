@@ -252,6 +252,14 @@ export default function SuperAdminPage() {
       })
     );
 
+    showToast(
+      patch.addMonths
+        ? `تم تمديد الاشتراك +${patch.addMonths} شهر لحظياً ✓`
+        : patch.plan
+          ? `تم تغيير الباقة إلى ${PLAN_LABELS[patch.plan].label} لحظياً ✓`
+          : "تم تحديث حالة المطعم لحظياً ✓"
+    );
+
     const res = await fetch("/api/admin", {
       method: "PATCH",
       headers: {
@@ -261,17 +269,9 @@ export default function SuperAdminPage() {
       },
       body: JSON.stringify({ slug, ...patch }),
     });
-    if (res.ok) {
-      showToast(
-        patch.addMonths
-          ? `تم تمديد الاشتراك +${patch.addMonths} شهر لحظياً ✓`
-          : patch.plan
-            ? `تم تغيير الباقة إلى ${PLAN_LABELS[patch.plan].label} لحظياً ✓`
-            : "تم تحديث حالة المطعم لحظياً ✓"
-      );
-      await fetchDashboard(username, password, true);
-    } else {
-      showToast("حدث خطأ أثناء التحديث");
+    if (!res.ok) {
+      showToast("حدث خطأ أثناء الحفظ في السيرفر");
+      fetchDashboard(username, password, true);
     }
   };
 
