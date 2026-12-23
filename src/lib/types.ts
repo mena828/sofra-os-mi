@@ -105,6 +105,8 @@ export interface RestaurantConfig {
   serviceRate: number; // e.g., 12
   serviceEnabled?: boolean;
   deliveryZonesEnabled?: boolean;
+  deliveryBaseFee?: number;
+  deliveryPricePerKm?: number;
   tableCount: number;
   // Security settings
   geofencingEnabled: boolean;

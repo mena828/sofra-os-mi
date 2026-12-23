@@ -141,6 +141,9 @@ function CustomerMenuPage() {
   const [selectedZoneId, setSelectedZoneId] = useState(restaurant.deliveryZones[0]?.id || "");
   const [otherZoneName, setOtherZoneName] = useState("");
   const [zoneDropdownOpen, setZoneDropdownOpen] = useState(false);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(null);
+  const [deliveryGpsLoading, setDeliveryGpsLoading] = useState(false);
+  const [deliveryGpsError, setDeliveryGpsError] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
@@ -339,6 +342,38 @@ function CustomerMenuPage() {
       setSecurityError(isAr ? "كود الخصم غير صحيح أو منتهي" : "Invalid promo code");
     }
   };
+
+  const requestDeliveryGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setDeliveryGpsError("المتصفح لا يدعم تحديد الموقع الجغرافي.");
+      return;
+    }
+    setDeliveryGpsLoading(true);
+    setDeliveryGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const restLat = restaurant.latitude ?? 24.0889;
+        const restLng = restaurant.longitude ?? 32.8998;
+        const meters = haversineMeters(pos.coords.latitude, pos.coords.longitude, restLat, restLng);
+        const km = Math.max(0.2, Number((meters / 1000).toFixed(1)));
+        setDeliveryDistanceKm(km);
+        setDeliveryGpsLoading(false);
+      },
+      () => {
+        setDeliveryGpsLoading(false);
+        setDeliveryGpsError("برجاء السماح بتحديد الموقع لحساب المسافة والتوصيل التقريبي.");
+      },
+      { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 }
+    );
+  };
+
+  const estimatedDistanceFee =
+    deliveryDistanceKm !== null
+      ? Math.round(
+          (restaurant.deliveryBaseFee ?? 15) +
+            deliveryDistanceKm * (restaurant.deliveryPricePerKm ?? 10)
+        )
+      : null;
 
   const isRestaurantClosedNow =
     !restaurant.isOpen ||
@@ -1657,6 +1692,37 @@ function CustomerMenuPage() {
                           placeholder="العنوان بالتفصيل (الشارع، العمارة، الدور)"
                           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
                         />
+
+                        {/* Delivery GPS Distance & Estimated Fee Calculator (No coordinates printed on receipt) */}
+                        <div className="rounded-xl border border-sky-500/25 bg-black/35 p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[11px] font-bold text-sky-200">
+                              📍 حساب المسافة وسعر التوصيل التقريبي:
+                            </span>
+                            <button
+                              type="button"
+                              onClick={requestDeliveryGps}
+                              className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                            >
+                              <Navigation className="h-3 w-3" />
+                              {deliveryGpsLoading ? "جاري التحديد..." : "تحديد موقعي"}
+                            </button>
+                          </div>
+                          {deliveryGpsError && (
+                            <p className="text-[10px] text-rose-300 font-semibold">{deliveryGpsError}</p>
+                          )}
+                          {deliveryDistanceKm !== null && estimatedDistanceFee !== null && (
+                            <div className="rounded-lg bg-sky-500/10 border border-sky-500/30 p-2.5 space-y-1 text-[11px]">
+                              <div className="flex items-center justify-between font-bold text-white">
+                                <span>المسافة عن المطعم: ~{deliveryDistanceKm} كم</span>
+                                <span className="text-amber-400">التوصيل التقريبي: ~{estimatedDistanceFee} ج.م</span>
+                              </div>
+                              <p className="text-[10px] text-zinc-400 leading-relaxed">
+                                السعر تقريبي لحين اتصال مندوب الدليفري لتأكيد التوصيل والاتفاق عند الوصول (المطعم غير مسؤول عن تسعيرة التوصيل الخارجي).
+                              </p>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
 

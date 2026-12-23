@@ -1996,6 +1996,38 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     {restaurant.deliveryZonesEnabled !== false ? "مفعل في الدليفري ✓" : "ملغي (بدون رسوم مناطق)"}
                   </button>
                 </div>
+
+                {/* Per-KM Estimated Delivery Pricing */}
+                <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border border-white/10 bg-white/[0.02] p-3.5 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">
+                      أقل رسوم توصيل (فتح العداد — ج.م)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={restaurant.deliveryBaseFee ?? 15}
+                      onChange={(e) =>
+                        updateRestaurant({ deliveryBaseFee: Number(e.target.value) || 0 })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">
+                      سعر الكيلومتر الواحد (ج.م / كم)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={restaurant.deliveryPricePerKm ?? 10}
+                      onChange={(e) =>
+                        updateRestaurant({ deliveryPricePerKm: Number(e.target.value) || 0 })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-amber-400 font-bold"
+                    />
+                  </div>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   <input
                     type="text"
