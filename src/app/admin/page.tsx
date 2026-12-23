@@ -95,6 +95,34 @@ function getRemainingDays(endsAt?: number | null): number | null {
   return Math.max(0, Math.ceil((endsAt - Date.now()) / 86400000));
 }
 
+function playFounderOrbSound() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    // Sleek crystal 3-note futuristic chime
+    [659.25, 880, 1318.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.065);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.065 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.065);
+      osc.stop(now + idx * 0.065 + 0.3);
+    });
+  } catch {
+    // ignore audio restriction
+  }
+}
+
 export default function SuperAdminPage() {
   const [authed, setAuthed] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
@@ -565,7 +593,7 @@ export default function SuperAdminPage() {
               <div className="relative">
                 <span className="absolute -inset-1.5 rounded-2xl bg-sky-400/20 blur-md" />
                 <div className="relative h-12 w-12 rounded-2xl border border-sky-300/40 bg-zinc-950 p-0.5 overflow-hidden">
-                  <img src="/images/logo.jpg" alt="SofraOS" className="h-full w-full rounded-xl object-cover" />
+                  <img src="/images/mena-avatar.jpg" alt="Mena Emad" className="h-full w-full rounded-xl object-cover" />
                 </div>
               </div>
               <div>
@@ -1587,26 +1615,41 @@ export default function SuperAdminPage() {
         </main>
       </div>
 
-      {/* Floating 3D Glassmorphic Founder AI Orb (Left Side) */}
+      {/* Floating 3D Crystal Glassmorphic Founder AI Orb (Left Side) */}
       <div className="fixed bottom-20 lg:bottom-6 left-4 sm:left-6 z-50">
-        <button
+        <motion.button
           type="button"
-          onClick={() => setAiOpen((v) => !v)}
+          animate={{ y: [0, -5, 0] }}
+          transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+          whileHover={{ scale: 1.07 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={() => {
+            playFounderOrbSound();
+            setAiOpen((v) => !v);
+          }}
           className="relative group flex items-center justify-center"
           title="مستشار المطور الخاص — سُفرة AI"
         >
-          <span className="absolute -inset-2 rounded-full bg-sky-400/30 blur-xl opacity-80 group-hover:opacity-100 animate-pulse transition" />
-          <div className="relative h-14 w-14 sm:h-16 sm:w-16 rounded-full border-2 border-sky-300/60 border-t-white/80 bg-white/10 backdrop-blur-2xl p-0.5 shadow-[0_14px_35px_rgba(56,189,248,0.35),inset_0_2px_4px_rgba(255,255,255,0.35)] overflow-hidden transition-transform duration-300 group-hover:scale-105">
+          {/* Outer Ambient Halo */}
+          <span className="absolute -inset-3 rounded-full bg-sky-400/25 blur-xl opacity-85 group-hover:opacity-100 transition" />
+          {/* Rotating Neon Glass Ring */}
+          <span
+            className="absolute -inset-1 rounded-full bg-[conic-gradient(from_0deg,rgba(56,189,248,0.85),rgba(255,255,255,0.45),rgba(14,165,233,0.2),rgba(56,189,248,0.85))] animate-[spin_6s_linear_infinite] blur-[1px] opacity-85"
+          />
+          {/* 3D Frosted Glass Sphere */}
+          <div className="relative h-16 w-16 sm:h-[70px] sm:w-[70px] rounded-full border-2 border-white/50 border-b-sky-300/40 bg-white/10 backdrop-blur-2xl p-0.5 shadow-[0_18px_45px_rgba(56,189,248,0.42),inset_0_3px_8px_rgba(255,255,255,0.45)] overflow-hidden">
             <img
               src={avatarSrc}
               alt="Mena AI"
               className="h-full w-full rounded-full object-cover object-center"
             />
+            {/* Top Crystal Specular Reflection */}
+            <span className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-transparent to-sky-950/30" />
           </div>
-          <span className="absolute -top-1 -right-1 h-6 w-6 rounded-full border border-sky-200/70 bg-gradient-to-br from-sky-400 to-cyan-300 text-zinc-950 flex items-center justify-center shadow-lg">
+          <span className="absolute -top-1 -right-1 h-6 w-6 rounded-full border border-white/80 bg-gradient-to-br from-sky-400 to-cyan-300 text-zinc-950 flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.8)]">
             <Sparkles className="h-3.5 w-3.5" />
           </span>
-        </button>
+        </motion.button>
       </div>
 
       {/* Non-Blocking Floating Glassmorphic AI Drawer (Control Dashboard While Open!) */}
