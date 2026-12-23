@@ -143,7 +143,7 @@ export default function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 lg:pt-20 lg:pb-24">
+      <section className="relative mx-auto max-w-7xl px-4 pt-8 pb-14 sm:px-6 lg:pt-20 lg:pb-24">
         <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
@@ -163,9 +163,11 @@ export default function LandingPage() {
 
               <h1
                 className={`font-black tracking-tight text-white ${
-                  HERO_STYLE_PRESET === 2
+                  !isAr
+                    ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
+                    : HERO_STYLE_PRESET === 2
                     ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.85]"
-                    : "text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
+                    : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
                 }`}
               >
                 {isAr ? (
@@ -182,7 +184,7 @@ export default function LandingPage() {
                 ) : (
                   <>
                     The Complete{" "}
-                    <span className="bg-gradient-to-r from-amber-300 to-emerald-400 bg-clip-text text-transparent">
+                    <span className="inline-block bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                       Cloud OS
                     </span>{" "}
                     For Modern Restaurants
@@ -191,13 +193,13 @@ export default function LandingPage() {
               </h1>
             </div>
 
-            <p className="max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
+            <p className="max-w-xl mx-auto lg:mx-0 text-center lg:text-start text-sm leading-relaxed text-zinc-400 sm:text-lg">
               {isAr
                 ? "منيو 3D ذكي بـ 3 قوالب، كاشير سحابي يطبع بون حراري 80mm تلقائياً (حتى لو مفيش شاشة في المطبخ)، وحماية متكاملة ضد الطلبات الوهمية."
                 : "3D QR Menu with 3 dynamic templates, Cloud POS with auto 80mm thermal printing, and multi-layer anti-spam protection."}
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
               <Link
                 href="/m/nile-grill?table=4"
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 px-6 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
@@ -249,14 +251,14 @@ export default function LandingPage() {
                     color: "text-emerald-400",
                   },
                 ].map((m) => (
-                  <div key={m.num} className="relative pt-7 pb-1">
+                  <div key={m.num} className="relative pt-7 pb-1 text-center lg:text-start">
                     <span
                       aria-hidden="true"
                       style={{
                         maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
                         WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
                       }}
-                      className={`pointer-events-none select-none absolute top-0 right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
+                      className={`pointer-events-none select-none absolute top-0 right-1/2 translate-x-1/2 lg:translate-x-0 lg:right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
                     >
                       {m.num}
                     </span>

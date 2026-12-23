@@ -33,6 +33,18 @@
   font-family: "HamdyV2", var(--font-cairo), sans-serif;
 }
 
+@font-face {
+  font-family: "Agoka";
+  src: url("/fonts/agoka.otf") format("opentype");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.font-agoka {
+  font-family: "Agoka", sans-serif;
+}
+
 /* Font utility classes for the 4 Owner-selectable Arabic fonts */
 .font-cairo {
   font-family: var(--font-cairo), sans-serif;
