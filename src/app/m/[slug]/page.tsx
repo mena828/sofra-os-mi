@@ -140,7 +140,7 @@ function CustomerMenuPage() {
       base +
       "rounded-2xl border backdrop-blur-xl " +
       (isLight
-        ? "bg-white/75 border-white shadow-[0_12px_35px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] hover:-translate-y-1"
+        ? "bg-white/90 border-[#DCD6CA] shadow-[0_10px_30px_rgba(28,25,23,0.08),inset_0_1px_0_rgba(255,255,255,1)] hover:-translate-y-1"
         : "bg-gradient-to-br from-white/[0.09] via-white/[0.04] to-transparent border-white/15 border-t-white/30 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.18)] hover:-translate-y-1.5 hover:shadow-[0_24px_48px_-10px_rgba(0,0,0,0.9),0_0_25px_rgba(245,158,11,0.18)]")
     );
   };
@@ -352,7 +352,7 @@ function CustomerMenuPage() {
       dir={isAr ? "rtl" : "ltr"}
       className={`min-h-screen pb-28 transition-colors duration-300 ${fontClass} ${
         isLight
-          ? "bg-[#FAF8F5] text-zinc-900"
+          ? "bg-[#ECE8E0] text-stone-900"
           : "bg-[#09090B] text-zinc-100"
       }`}
     >
@@ -366,7 +366,7 @@ function CustomerMenuPage() {
         <div
           className={`absolute inset-0 ${
             isLight
-              ? "bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/65 via-35% to-black/25"
+              ? "bg-gradient-to-t from-[#ECE8E0] via-[#ECE8E0]/65 via-35% to-black/35"
               : "bg-gradient-to-t from-[#09090B] via-[#09090B]/70 via-35% to-black/25"
           }`}
         />
@@ -538,7 +538,7 @@ function CustomerMenuPage() {
       <div
         className={`sticky top-0 z-30 border-b backdrop-blur-xl transition-colors ${
           isLight
-            ? "bg-[#F8F7F4]/90 border-zinc-200"
+            ? "bg-[#ECE8E0]/95 border-[#D6D0C4]"
             : "bg-[#09090B]/90 border-white/10"
         }`}
       >

@@ -34,9 +34,11 @@ import {
   Monitor,
   ChefHat,
   Tv,
+  Receipt,
+  Image as ImageIcon,
 } from "lucide-react";
 
-type TabId = "overview" | "branding" | "menu" | "operations" | "staff" | "qr";
+type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr";
 
 export default function OwnerDashboardPage() {
   const {
@@ -268,6 +270,7 @@ export default function OwnerDashboardPage() {
             { id: "branding", label: "الهوية والقوالب الـ 3D", icon: Palette },
             { id: "menu", label: "إدارة المنيو والأصناف", icon: UtensilsCrossed },
             { id: "operations", label: "المطبخ، الضرائب والأمان", icon: ShieldCheck },
+            { id: "receipt", label: "مصمم البون الحراري", icon: Receipt },
             { id: "staff", label: "طاقم العمل وروابط PIN", icon: Users },
             { id: "qr", label: "مركز الـ QR والترابيزات", icon: QrCode },
           ].map((tab) => {
@@ -417,7 +420,19 @@ export default function OwnerDashboardPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-zinc-400 mb-1.5">
-                      الوصف المختصر
+                      اسم المطعم (إنجليزي)
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={restaurant.nameEn}
+                      onChange={(e) => updateRestaurant({ nameEn: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-zinc-400 mb-1.5">
+                      الوصف المختصر للمطعم
                     </label>
                     <input
                       type="text"
@@ -426,17 +441,71 @@ export default function OwnerDashboardPage() {
                       className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-400 mb-1.5">
-                      اختصار اللوجو
+                </div>
+
+                {/* Upload Logo & Banner Images */}
+                <div className="grid gap-4 sm:grid-cols-2 border-t border-white/10 pt-4">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-zinc-400">
+                      لوجو المطعم (صورة من جهازك)
                     </label>
-                    <input
-                      type="text"
-                      value={restaurant.logoText}
-                      onChange={(e) => updateRestaurant({ logoText: e.target.value })}
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
-                    />
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={restaurant.logoUrl || "/images/nile-grill-logo.jpg"}
+                        alt="Logo"
+                        className="h-12 w-12 rounded-xl object-cover border border-white/15 shrink-0"
+                      />
+                      <label className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-500/40 bg-amber-500/10 py-2.5 px-3 text-xs font-bold text-amber-300 cursor-pointer hover:bg-amber-500/15 transition">
+                        <ImageIcon className="h-4 w-4" />
+                        <span>رفع لوجو جديد</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const r = new FileReader();
+                            r.onload = () => updateRestaurant({ logoUrl: String(r.result || "") });
+                            r.readAsDataURL(f);
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-zinc-400">
+                      صورة البانر الخلفية للمنيو
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={restaurant.bannerUrl}
+                        alt="Banner"
+                        className="h-12 w-16 rounded-xl object-cover border border-white/15 shrink-0"
+                      />
+                      <label className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-sky-500/40 bg-sky-500/10 py-2.5 px-3 text-xs font-bold text-sky-300 cursor-pointer hover:bg-sky-500/15 transition">
+                        <Upload className="h-4 w-4" />
+                        <span>رفع بانر جديد</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const r = new FileReader();
+                            r.onload = () => updateRestaurant({ bannerUrl: String(r.result || "") });
+                            r.readAsDataURL(f);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary Color + Open/Closed Status */}
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-bold text-zinc-400 mb-1.5">
                       اللون الأساسي للمنيو
@@ -460,6 +529,27 @@ export default function OwnerDashboardPage() {
                         />
                       ))}
                     </div>
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => updateRestaurant({ isOpen: !restaurant.isOpen })}
+                      className={`w-full flex items-center justify-between rounded-xl border p-3 transition ${
+                        restaurant.isOpen
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                          : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                      }`}
+                    >
+                      <span className="text-xs font-bold">
+                        حالة المطعم: {restaurant.isOpen ? "مفتوح الآن" : "مغلق مؤقتاً"}
+                      </span>
+                      <span
+                        className={`h-3 w-3 rounded-full ${
+                          restaurant.isOpen ? "bg-emerald-400 shadow-[0_0_10px_#34d399]" : "bg-rose-400"
+                        }`}
+                      />
+                    </button>
                   </div>
                 </div>
 
@@ -590,142 +680,167 @@ export default function OwnerDashboardPage() {
                     </div>
 
                     <div
-                      className={`no-scrollbar font-${restaurant.fontFamily} h-[540px] overflow-y-auto rounded-[32px] border border-white/10 transition-colors duration-300 ${
+                      className={`relative no-scrollbar font-${restaurant.fontFamily} h-[575px] overflow-y-auto rounded-[34px] border border-white/10 transition-colors duration-300 flex flex-col justify-between ${
                         restaurant.template === "classic-light"
-                          ? "bg-[#FAF8F5] text-zinc-900"
+                          ? "bg-[#ECE8E0] text-stone-900"
                           : "bg-[#09090B] text-zinc-100"
                       }`}
                     >
-                      <div className="relative h-32 w-full">
-                        <img
-                          src={restaurant.bannerUrl}
-                          alt="Banner"
-                          className="h-full w-full object-cover"
-                        />
-                        <div
-                          className={`absolute inset-0 ${
-                            restaurant.template === "classic-light"
-                              ? "bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/65 to-transparent"
-                              : "bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-transparent"
-                          }`}
-                        />
-                        <div className="absolute bottom-2 inset-x-3 flex items-center gap-2">
-                          {restaurant.logoUrl ? (
-                            <img
-                              src={restaurant.logoUrl}
-                              alt={restaurant.nameAr}
-                              className="h-9 w-9 rounded-xl object-cover shrink-0 shadow ring-1 ring-white/20"
-                            />
-                          ) : (
-                            <div
-                              style={{ backgroundColor: restaurant.primaryColor }}
-                              className="h-9 w-9 rounded-xl flex items-center justify-center text-zinc-950 font-black text-xs shrink-0 shadow"
-                            >
-                              {restaurant.logoText}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-xs font-extrabold truncate">{restaurant.nameAr}</p>
-                            <p className="text-[9px] opacity-75 truncate">{restaurant.taglineAr}</p>
+                      <div>
+                        <div className="relative h-36 w-full">
+                          <img
+                            src={restaurant.bannerUrl}
+                            alt="Banner"
+                            className="h-full w-full object-cover"
+                          />
+                          <div
+                            className={`absolute inset-0 ${
+                              restaurant.template === "classic-light"
+                                ? "bg-gradient-to-t from-[#ECE8E0] via-[#ECE8E0]/65 to-black/25"
+                                : "bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-black/25"
+                            }`}
+                          />
+                          <div className="absolute top-2.5 inset-x-3 flex justify-between items-center text-[9px] font-bold text-white/90">
+                            <span>9:41</span>
+                            <span className="rounded-full bg-black/50 px-2 py-0.5">
+                              {restaurant.isOpen ? "مفتوح الآن" : "مغلق"}
+                            </span>
                           </div>
+                          <div className="absolute bottom-2 inset-x-3 flex items-center gap-2">
+                            {restaurant.logoUrl ? (
+                              <img
+                                src={restaurant.logoUrl}
+                                alt={restaurant.nameAr}
+                                className="h-10 w-10 rounded-xl object-cover shrink-0 shadow ring-1 ring-white/25"
+                              />
+                            ) : (
+                              <div
+                                style={{ backgroundColor: restaurant.primaryColor }}
+                                className="h-10 w-10 rounded-xl flex items-center justify-center text-zinc-950 font-black text-xs shrink-0 shadow"
+                              >
+                                {restaurant.logoText}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold truncate">{restaurant.nameAr}</p>
+                              <p className="text-[9px] opacity-75 truncate">{restaurant.taglineAr}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 py-2.5">
+                          <span
+                            style={{ backgroundColor: restaurant.primaryColor, color: "#09090b" }}
+                            className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold"
+                          >
+                            الكل
+                          </span>
+                          {categories.slice(0, 3).map((c, idx) => (
+                            <span
+                              key={c.id}
+                              className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 ${
+                                restaurant.template === "classic-light"
+                                  ? "bg-[#DFDAD0] text-stone-800"
+                                  : "bg-white/10 text-zinc-300"
+                              }`}
+                            >
+                              {restaurant.animatedEmojis !== false ? (
+                                <motion.span
+                                  animate={{ y: [0, -2, 0] }}
+                                  transition={{ duration: 1.8, repeat: Infinity, delay: idx * 0.25 }}
+                                >
+                                  {c.icon}
+                                </motion.span>
+                              ) : (
+                                <span>{c.icon}</span>
+                              )}
+                              <span>{c.nameAr}</span>
+                            </span>
+                          ))}
+                        </div>
+
+                        <div
+                          className={`px-3 pb-4 ${
+                            restaurant.template === "street-fast"
+                              ? "grid grid-cols-2 gap-2"
+                              : "space-y-2.5"
+                          }`}
+                        >
+                          {menuItems.slice(0, 5).map((item) => (
+                            <div
+                              key={item.id}
+                              className={`overflow-hidden p-2 transition-all duration-300 ${
+                                restaurant.cardStyle === "sharp"
+                                  ? `rounded-[4px] border-2 ${
+                                      restaurant.template === "classic-light"
+                                        ? "bg-white border-stone-900/20"
+                                        : "bg-zinc-950 border-white/25"
+                                    }`
+                                  : restaurant.cardStyle === "rounded"
+                                  ? `rounded-[24px] border ${
+                                      restaurant.template === "classic-light"
+                                        ? "bg-white border-[#D6D0C4] shadow-md"
+                                        : "bg-zinc-900/80 border-white/10"
+                                    }`
+                                  : `rounded-2xl border backdrop-blur-xl ${
+                                      restaurant.template === "classic-light"
+                                        ? "bg-white/90 border-[#DCD6CA] shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
+                                        : "bg-gradient-to-br from-white/[0.1] to-white/[0.02] border-white/20 border-t-white/35 shadow-[0_10px_25px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                                    }`
+                              } ${
+                                restaurant.template === "street-fast"
+                                  ? "flex flex-col gap-1.5"
+                                  : restaurant.template === "classic-light"
+                                  ? "flex flex-row items-center gap-2.5"
+                                  : "flex gap-2.5"
+                              }`}
+                            >
+                              <img
+                                src={item.image}
+                                alt={item.nameAr}
+                                className={
+                                  restaurant.template === "street-fast"
+                                    ? "aspect-[16/10] w-full rounded-lg object-cover object-center"
+                                    : "h-14 w-14 rounded-xl object-cover object-center shrink-0"
+                                }
+                              />
+                              <div className="flex-1 min-w-0 flex flex-col justify-between">
+                                <p className="text-[11px] font-extrabold truncate mt-0.5">{item.nameAr}</p>
+                                <div className="flex items-center justify-between mt-1">
+                                  <span
+                                    style={{ color: restaurant.primaryColor }}
+                                    className="text-[11px] font-black"
+                                  >
+                                    {item.price} ج.م
+                                  </span>
+                                  <span
+                                    style={{ backgroundColor: restaurant.primaryColor }}
+                                    className="h-5 w-5 rounded-md flex items-center justify-center text-[11px] font-black text-zinc-950"
+                                  >
+                                    +
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
 
-                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 py-2.5">
+                      {/* Realistic Mini Bottom Floating Bar inside Phone */}
+                      <div className="sticky bottom-0 inset-x-0 border-t border-white/10 bg-[#09090B]/95 backdrop-blur-md px-2.5 py-2 flex items-center justify-between text-[9px] font-bold text-white">
                         <span
-                          style={{ backgroundColor: restaurant.primaryColor, color: "#09090b" }}
-                          className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold"
+                          style={{ backgroundColor: restaurant.primaryColor }}
+                          className="rounded-lg px-2 py-1 text-zinc-950 font-black"
                         >
-                          الكل
+                          صالة (4)
                         </span>
-                        {categories.slice(0, 3).map((c, idx) => (
-                          <span
-                            key={c.id}
-                            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 ${
-                              restaurant.template === "classic-light"
-                                ? "bg-zinc-200 text-zinc-700"
-                                : "bg-white/10 text-zinc-300"
-                            }`}
-                          >
-                            {restaurant.animatedEmojis !== false ? (
-                              <motion.span
-                                animate={{ y: [0, -2, 0] }}
-                                transition={{ duration: 1.8, repeat: Infinity, delay: idx * 0.25 }}
-                              >
-                                {c.icon}
-                              </motion.span>
-                            ) : (
-                              <span>{c.icon}</span>
-                            )}
-                            <span>{c.nameAr}</span>
-                          </span>
-                        ))}
-                      </div>
-
-                      <div
-                        className={`px-3 pb-16 ${
-                          restaurant.template === "street-fast"
-                            ? "grid grid-cols-2 gap-2"
-                            : "space-y-2.5"
-                        }`}
-                      >
-                        {menuItems.slice(0, 4).map((item) => (
-                          <div
-                            key={item.id}
-                            className={`overflow-hidden p-2 transition-all duration-300 ${
-                              restaurant.cardStyle === "sharp"
-                                ? `rounded-[4px] border-2 ${
-                                    restaurant.template === "classic-light"
-                                      ? "bg-white border-zinc-900/25"
-                                      : "bg-zinc-950 border-white/25"
-                                  }`
-                                : restaurant.cardStyle === "rounded"
-                                ? `rounded-[24px] border ${
-                                    restaurant.template === "classic-light"
-                                      ? "bg-white border-zinc-200 shadow-md"
-                                      : "bg-zinc-900/80 border-white/10"
-                                  }`
-                                : `rounded-2xl border backdrop-blur-xl ${
-                                    restaurant.template === "classic-light"
-                                      ? "bg-white/80 border-white shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
-                                      : "bg-gradient-to-br from-white/[0.1] to-white/[0.02] border-white/20 border-t-white/35 shadow-[0_10px_25px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                                  }`
-                            } ${
-                              restaurant.template === "street-fast"
-                                ? "flex flex-col gap-1.5"
-                                : restaurant.template === "classic-light"
-                                ? "flex flex-row items-center gap-2.5"
-                                : "flex gap-2.5"
-                            }`}
-                          >
-                            <img
-                              src={item.image}
-                              alt={item.nameAr}
-                              className={
-                                restaurant.template === "street-fast"
-                                  ? "aspect-[16/10] w-full rounded-lg object-cover object-center"
-                                  : "h-14 w-14 rounded-xl object-cover object-center shrink-0"
-                              }
-                            />
-                            <div className="flex-1 min-w-0 flex flex-col justify-between">
-                              <p className="text-[11px] font-extrabold truncate mt-0.5">{item.nameAr}</p>
-                              <div className="flex items-center justify-between mt-1">
-                                <span
-                                  style={{ color: restaurant.primaryColor }}
-                                  className="text-[11px] font-black"
-                                >
-                                  {item.price} ج.م
-                                </span>
-                                <span
-                                  style={{ backgroundColor: restaurant.primaryColor }}
-                                  className="h-5 w-5 rounded-md flex items-center justify-center text-[11px] font-black text-zinc-950"
-                                >
-                                  +
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
+                        <span className="text-zinc-400">دليفري</span>
+                        <span
+                          style={{ backgroundColor: restaurant.primaryColor }}
+                          className="rounded-lg px-2.5 py-1 text-zinc-950 font-black"
+                        >
+                          السلة • 385 ج.م
+                        </span>
                       </div>
                     </div>
                   </motion.div>
@@ -1066,77 +1181,6 @@ export default function OwnerDashboardPage() {
                 })}
               </div>
 
-              {/* Receipt Designer */}
-              <div className="border-t border-white/10 pt-5 space-y-3">
-                <div>
-                  <h3 className="font-bold text-white text-sm">تخصيص شكل البون الحراري (Receipt Designer)</h3>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    عدّل مقاس الورق (80mm / 58mm) والرسائل المطبوعة أعلى وأسفل بون العميل
-                  </p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">مقاس الورق</label>
-                    <select
-                      value={restaurant.receiptConfig?.paperWidth || "80mm"}
-                      onChange={(e) =>
-                        updateRestaurant({
-                          receiptConfig: {
-                            paperWidth: e.target.value as "80mm" | "58mm",
-                            headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                            footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                          },
-                        })
-                      }
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
-                    >
-                      <option value="80mm">80mm (طابعة كاشير قياسية)</option>
-                      <option value="58mm">58mm (طابعة بلوتوث صغيرة)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">رسالة أعلى البون</label>
-                    <input
-                      type="text"
-                      value={restaurant.receiptConfig?.headerNote || ""}
-                      onChange={(e) =>
-                        updateRestaurant({
-                          receiptConfig: {
-                            paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                            headerNote: e.target.value,
-                            footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                          },
-                        })
-                      }
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">رسالة أسفل البون</label>
-                    <input
-                      type="text"
-                      value={restaurant.receiptConfig?.footerNote || ""}
-                      onChange={(e) =>
-                        updateRestaurant({
-                          receiptConfig: {
-                            paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                            headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                            footerNote: e.target.value,
-                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                          },
-                        })
-                      }
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
               {/* Delivery Zones */}
               <div className="border-t border-white/10 pt-5 space-y-3">
                 <div>
@@ -1278,7 +1322,204 @@ export default function OwnerDashboardPage() {
             </div>
           )}
 
-          {/* 5. STAFF ACCOUNTS & PIN-PROTECTED DEVICE LINKS (REDESIGNED) */}
+          {/* 5. DEDICATED RECEIPT DESIGNER TAB WITH LIVE 3D PREVIEW */}
+          {activeTab === "receipt" && (
+            <div className="grid gap-6 xl:grid-cols-12 items-start">
+              <div className="xl:col-span-7 rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5">
+                <div>
+                  <h2 className="text-lg font-black text-white">مصمم البون الحراري (Receipt Designer)</h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    خصص مقاس الورق والرسائل المطبوعة وشوف شكل البون لايف قبل الطباعة
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2">مقاس ورق الطابعة</label>
+                  <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
+                    {[
+                      { id: "80mm", label: "80mm — طابعة كاشير قياسية" },
+                      { id: "58mm", label: "58mm — طابعة بلوتوث صغيرة" },
+                    ].map((pw) => {
+                      const active = (restaurant.receiptConfig?.paperWidth || "80mm") === pw.id;
+                      return (
+                        <button
+                          key={pw.id}
+                          type="button"
+                          onClick={() =>
+                            updateRestaurant({
+                              receiptConfig: {
+                                paperWidth: pw.id as "80mm" | "58mm",
+                                headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                                footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                                printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                                showPricesOnCustomerCopy:
+                                  restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                              },
+                            })
+                          }
+                          className={`rounded-xl border py-3 px-3 transition ${
+                            active
+                              ? "border-amber-500 bg-amber-500/15 text-amber-400 font-black"
+                              : "border-white/10 bg-zinc-950 text-zinc-300"
+                          }`}
+                        >
+                          {pw.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1.5">رسالة أعلى البون</label>
+                  <input
+                    type="text"
+                    value={restaurant.receiptConfig?.headerNote || ""}
+                    onChange={(e) =>
+                      updateRestaurant({
+                        receiptConfig: {
+                          paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                          headerNote: e.target.value,
+                          footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                          printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                          showPricesOnCustomerCopy:
+                            restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                        },
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1.5">رسالة أسفل البون</label>
+                  <input
+                    type="text"
+                    value={restaurant.receiptConfig?.footerNote || ""}
+                    onChange={(e) =>
+                      updateRestaurant({
+                        receiptConfig: {
+                          paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                          headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                          footerNote: e.target.value,
+                          printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                          showPricesOnCustomerCopy:
+                            restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                        },
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+
+                <div className="space-y-2.5 pt-2">
+                  {[
+                    { key: "printKitchenCopy", label: "طباعة نسخة مطبخ ثانية بدون أسعار تلقائياً" },
+                    { key: "showPricesOnCustomerCopy", label: "إظهار تفاصيل الأسعار في بون العميل" },
+                  ].map((sw) => {
+                    const val = (restaurant.receiptConfig?.[
+                      sw.key as "printKitchenCopy" | "showPricesOnCustomerCopy"
+                    ] ?? true) as boolean;
+                    return (
+                      <button
+                        key={sw.key}
+                        type="button"
+                        onClick={() =>
+                          updateRestaurant({
+                            receiptConfig: {
+                              paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                              headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                              footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                              printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                              showPricesOnCustomerCopy:
+                                restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                              [sw.key]: !val,
+                            },
+                          })
+                        }
+                        className={`w-full flex items-center justify-between rounded-2xl border p-3.5 transition ${
+                          val
+                            ? "border-sky-500/40 bg-sky-500/[0.08]"
+                            : "border-white/10 bg-white/[0.02]"
+                        }`}
+                      >
+                        <span className="text-xs font-bold text-zinc-100">{sw.label}</span>
+                        <span
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-all duration-300 ${
+                            val
+                              ? "bg-sky-500 shadow-[0_0_14px_rgba(56,189,248,0.75)]"
+                              : "bg-zinc-800 border border-white/15"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-300 ${
+                              val ? "-translate-x-6" : "-translate-x-1"
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* LIVE 3D THERMAL RECEIPT PREVIEW */}
+              <div className="xl:col-span-5 flex flex-col items-center justify-center sticky top-24">
+                <div className="relative">
+                  <div className="pointer-events-none absolute -inset-8 rounded-full bg-amber-500/15 blur-2xl" />
+                  <motion.div
+                    animate={{ y: [0, -5, 0] }}
+                    transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                    style={{
+                      transform: "perspective(1000px) rotateY(6deg)",
+                      width: (restaurant.receiptConfig?.paperWidth || "80mm") === "58mm" ? "240px" : "290px",
+                    }}
+                    className="relative bg-white text-black rounded-2xl p-5 shadow-[0_25px_60px_rgba(0,0,0,0.85)] text-xs transition-all duration-300"
+                  >
+                    <div className="text-center border-b border-dashed border-black pb-2.5 mb-2.5">
+                      <p className="font-black text-base">{restaurant.nameAr}</p>
+                      <p className="text-[10px] text-zinc-600 mt-0.5">
+                        {restaurant.receiptConfig?.headerNote || restaurant.nameAr}
+                      </p>
+                      <p className="font-black text-xl mt-1.5">أوردر #104</p>
+                      <p className="font-bold text-[11px]">صالة — ترابيزة 4</p>
+                    </div>
+
+                    <div className="space-y-1.5 border-b border-dashed border-black pb-2.5 mb-2.5">
+                      <div className="flex justify-between">
+                        <span>1× ميكس جريل النيل</span>
+                        {(restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true) && (
+                          <span className="font-bold">385</span>
+                        )}
+                      </div>
+                      <div className="flex justify-between">
+                        <span>2× كركديه أسواني</span>
+                        {(restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true) && (
+                          <span className="font-bold">90</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {(restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true) && (
+                      <div className="flex justify-between font-black text-sm border-b border-black pb-2 mb-2">
+                        <span>الإجمالي</span>
+                        <span>475 ج.م</span>
+                      </div>
+                    )}
+
+                    <p className="text-center text-[10px] text-zinc-700">
+                      {restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم"}
+                    </p>
+                  </motion.div>
+                </div>
+                <p className="mt-4 text-[11px] text-zinc-400">
+                  معاينة 3D مباشرة لمقاس {restaurant.receiptConfig?.paperWidth || "80mm"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 6. STAFF ACCOUNTS & PIN-PROTECTED DEVICE LINKS (REDESIGNED) */}
           {activeTab === "staff" && (
             <div className="space-y-6">
               {/* Direct Screen Links with 4-Digit PIN */}
