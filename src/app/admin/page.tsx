@@ -160,6 +160,9 @@ export default function SuperAdminPage() {
   const [subSearch, setSubSearch] = useState("");
   const [subPlanFilter, setSubPlanFilter] = useState<"all" | PlanTier | "expiring">("all");
   const [customDaysInput, setCustomDaysInput] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<AdminRestaurantRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [cleaningDb, setCleaningDb] = useState(false);
 
   // Settings PIN Gate
   const [settingsUnlocked, setSettingsUnlocked] = useState(false);
@@ -486,17 +489,48 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleDeleteRestaurant = async (slug: string, name: string) => {
-    if (!window.confirm(`هل أنت متأكد من حذف مطعم "${name}" (${slug}) نهائياً من قاعدة البيانات؟`)) {
-      return;
+  const confirmDeleteRestaurant = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const targetSlug = deleteTarget.slug;
+    try {
+      const res = await fetch(`/api/admin?slug=${encodeURIComponent(targetSlug)}`, {
+        method: "DELETE",
+        headers: { "x-admin-user": username, "x-admin-pass": password },
+      });
+      if (res.ok) {
+        setRestaurants((prev) => prev.filter((r) => r.slug !== targetSlug));
+        setDeleteTarget(null);
+        showToast("تم حذف المطعم وكل بياناته وتنظيف الداتابيز نهائياً ✓");
+      } else {
+        showToast("تعذر حذف المطعم، حاول مرة أخرى");
+      }
+    } finally {
+      setDeleting(false);
     }
-    const res = await fetch(`/api/admin?slug=${encodeURIComponent(slug)}`, {
-      method: "DELETE",
-      headers: { "x-admin-user": username, "x-admin-pass": password },
-    });
-    if (res.ok) {
-      showToast("تم حذف المطعم بنجاح");
-      await fetchDashboard(username, password, true);
+  };
+
+  const handleCleanupDb = async () => {
+    setCleaningDb(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-user": username,
+          "x-admin-pass": password,
+        },
+        body: JSON.stringify({ action: "cleanup-db" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast(
+          `تم فحص وتنظيف الداتابيز (تالف: ${data.stats?.deletedCorrupt || 0} • مضغوط: ${data.stats?.trimmedTenants || 0}) ✓`
+        );
+        fetchDashboard(username, password, true);
+      }
+    } finally {
+      setCleaningDb(false);
     }
   };
 
@@ -978,15 +1012,26 @@ export default function SuperAdminPage() {
                 </div>
 
                 <section className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-6 shadow-[0_18px_45px_rgba(0,0,0,0.4)]">
-                  <div className="flex items-center justify-between gap-2 mb-4">
+                  <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
                     <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
                       <Sparkles className="h-4 w-4 text-amber-400" />
                       <span>حالة الأنظمة والخدمات المربوطة</span>
                     </h2>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 text-[10px] font-black text-emerald-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      مراقبة حية • مباشر
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCleanupDb}
+                        disabled={cleaningDb}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 text-[10px] font-black text-amber-300 hover:bg-amber-500/20 transition"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${cleaningDb ? "animate-spin" : ""}`} />
+                        <span>{cleaningDb ? "جاري التنظيف..." : "تنظيف وضغط الداتابيز"}</span>
+                      </button>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 text-[10px] font-black text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        مراقبة حية • مباشر
+                      </span>
+                    </div>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {[
@@ -1168,7 +1213,7 @@ export default function SuperAdminPage() {
 
                             <button
                               type="button"
-                              onClick={() => handleDeleteRestaurant(r.slug, r.nameAr)}
+                              onClick={() => setDeleteTarget(r)}
                               className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-2 text-rose-400 hover:bg-rose-500/25 transition"
                               title="حذف المطعم نهائياً"
                             >
@@ -1865,6 +1910,64 @@ export default function SuperAdminPage() {
                 <Send className="h-3.5 w-3.5" />
               </button>
             </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Centered Glassmorphic Delete Confirmation Modal (with Full-Screen Blur) */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => !deleting && setDeleteTarget(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xl p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 12 }}
+              transition={{ duration: 0.18 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-rose-500/35 border-t-white/25 bg-[#0C0F18]/85 backdrop-blur-2xl p-6 shadow-[0_32px_90px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.2)] space-y-5 text-center"
+            >
+              <div className="mx-auto h-14 w-14 rounded-2xl border border-rose-500/40 bg-rose-500/15 flex items-center justify-center">
+                <Trash2 className="h-7 w-7 text-rose-400" />
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-lg font-black text-white">تأكيد حذف المطعم نهائياً</h3>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  هل أنت متأكد من حذف مطعم{" "}
+                  <strong className="text-amber-300">«{deleteTarget.nameAr}»</strong>{" "}
+                  <span className="font-mono text-zinc-400">(/{deleteTarget.slug})</span>؟
+                </p>
+                <p className="text-[11px] text-rose-300/90 bg-rose-500/10 border border-rose-500/25 rounded-xl p-2.5 leading-relaxed">
+                  سيتم مسح جميع بيانات المطعم (المنيو، الأوردرات، الموظفين، والإعدادات) نهائياً من قاعدة البيانات وتنظيف المساحة فوراً.
+                </p>
+              </div>
+
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="flex-1 rounded-xl border border-white/15 bg-white/5 py-3 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={confirmDeleteRestaurant}
+                  className="flex-1 rounded-xl bg-gradient-to-r from-rose-500 to-rose-600 py-3 text-xs font-black text-white shadow-lg shadow-rose-500/25 hover:brightness-110 transition"
+                >
+                  {deleting ? "جاري الحذف والتنظيف..." : "نعم، احذف نهائياً"}
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

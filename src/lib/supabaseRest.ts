@@ -140,6 +140,23 @@ export async function deleteTenantState(slug: string): Promise<boolean> {
   }
 }
 
+export async function purgeStaleGpsPairs(): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_gps_pairs?created_at=lt.${encodeURIComponent(oneHourAgo)}`,
+      {
+        method: "DELETE",
+        headers: getHeaders({ Prefer: "return=minimal" }),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveGpsPairToSupabase(
   pairId: string,
   lat: number,

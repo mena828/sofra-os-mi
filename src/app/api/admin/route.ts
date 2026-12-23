@@ -4,6 +4,7 @@ import {
   fetchAllTenants,
   fetchTenantState,
   isSupabaseConfigured,
+  purgeStaleGpsPairs,
   upsertTenantState,
 } from "@/lib/supabaseRest";
 import { PlanTier, RestaurantConfig } from "@/lib/types";
@@ -332,6 +333,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (body.action === "cleanup-db") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const stats = await runDatabaseMaintenance();
+      return NextResponse.json({ ok: true, stats });
+    }
+
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Server error" }, { status: 500 });
@@ -424,6 +433,41 @@ export async function PATCH(req: Request) {
   }
 }
 
+async function runDatabaseMaintenance() {
+  let deletedCorrupt = 0;
+  let trimmedTenants = 0;
+  try {
+    await purgeStaleGpsPairs();
+    const rows = await fetchAllTenants<TenantPersisted & { waiterCalls?: Array<{ resolved?: boolean }> }>();
+    for (const r of rows) {
+      if (r.slug === ADMIN_ROW_SLUG) continue;
+      if (!r.state?.restaurant) {
+        await deleteTenantState(r.slug);
+        deletedCorrupt++;
+        continue;
+      }
+      const orders = r.state.orders || [];
+      const active = orders.filter((o) => o.status !== "completed" && o.status !== "rejected");
+      const archived = orders.filter((o) => o.status === "completed" || o.status === "rejected");
+      const calls = r.state.waiterCalls || [];
+      const unresolvedCalls = calls.filter((c) => !c.resolved);
+      const resolvedCalls = calls.filter((c) => c.resolved);
+
+      if (archived.length > 80 || resolvedCalls.length > 5) {
+        await upsertTenantState(r.slug, {
+          ...r.state,
+          orders: [...active, ...archived.slice(0, 80)],
+          waiterCalls: [...unresolvedCalls, ...resolvedCalls.slice(0, 5)],
+        });
+        trimmedTenants++;
+      }
+    }
+  } catch {
+    // non-fatal background maintenance
+  }
+  return { deletedCorrupt, trimmedTenants };
+}
+
 export async function DELETE(req: Request) {
   if (!(await isAuthorized(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -434,5 +478,8 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Invalid slug" }, { status: 400 });
   }
   const ok = await deleteTenantState(slug);
+  if (ok) {
+    await runDatabaseMaintenance();
+  }
   return NextResponse.json({ ok });
 }
