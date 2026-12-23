@@ -101,9 +101,10 @@ export default function OwnerDashboardPage() {
   const [customTableNum, setCustomTableNum] = useState("");
 
   // Printer Connection State inside Receipt Designer
-  const [printerType, setPrinterType] = useState<"silent-usb" | "wifi" | "kiosk-browser">("silent-usb");
+  const [printerType, setPrinterType] = useState<"usb" | "bluetooth" | "wifi" | "kiosk-browser">("usb");
   const [printerIpVal, setPrinterIpVal] = useState("192.168.1.200:9100");
   const [printerStatusMsg, setPrinterStatusMsg] = useState<string | null>(null);
+  const [copiedOnlineLink, setCopiedOnlineLink] = useState(false);
 
   const validOrders = orders.filter((o) => o.status !== "rejected");
   const totalRevenue = validOrders.reduce((s, o) => s + o.total, 0);
@@ -241,7 +242,19 @@ export default function OwnerDashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(`${baseUrl}/m/${restaurant.slug}?mode=delivery`);
+                setCopiedOnlineLink(true);
+                setTimeout(() => setCopiedOnlineLink(false), 2000);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>{copiedOnlineLink ? "تم نسخ لينك الأونلاين ✓" : "نسخ لينك المنيو الأونلاين"}</span>
+            </button>
             <Link
               href={`/m/${restaurant.slug}?table=4`}
               target="_blank"
@@ -1149,11 +1162,31 @@ export default function OwnerDashboardPage() {
                   </p>
                 </div>
                 {[
-                  { key: "geofencingEnabled", label: "التحقق من الموقع الجغرافي للصالة (Geofencing 80m)" },
-                  { key: "pinRequired", label: "طلب كود الجلسة اليومي (Dynamic PIN) للصالة" },
-                  { key: "autoPrintDineIn", label: "طباعة أوردرات الصالة تلقائياً بعد التحقق" },
-                  { key: "deliveryOtpRequired", label: "تأكيد رقم الموبايل (OTP) لأوردرات الدليفري" },
-                  { key: "wifiWhitelistEnabled", label: "قصر أوردرات الصالة على واي فاي المطعم (اختياري)" },
+                  {
+                    key: "geofencingEnabled",
+                    label: "التحقق من الموقع الجغرافي للصالة (Geofencing 80m)",
+                    hint: "يرفض أي أوردر صالة لو العميل بره المطعم بأكتر من 80 متر.",
+                  },
+                  {
+                    key: "pinRequired",
+                    label: "طلب كود الجلسة اليومي (Dynamic PIN) للصالة",
+                    hint: "كود من 4 أرقام بيتحط على الترابيزة أو الكاشير عشان محدش يطلب من الشارع.",
+                  },
+                  {
+                    key: "autoPrintDineIn",
+                    label: "طباعة أوردرات الصالة تلقائياً بعد التحقق",
+                    hint: "أوردرات الصالة المحمية تطبع فوراً، أما الدليفري مبيطبعش غير بموافقة الكاشير.",
+                  },
+                  {
+                    key: "deliveryOtpRequired",
+                    label: "تأكيد رقم الموبايل (OTP) لأوردرات الدليفري",
+                    hint: "يبعت كود تأكيد لموبايل العميل في أول طلب دليفري أونلاين.",
+                  },
+                  {
+                    key: "wifiWhitelistEnabled",
+                    label: "قصر أوردرات الصالة على واي فاي المطعم (اختياري)",
+                    hint: "اختياري: لو فعلته، مش هيطلب صالة غير اللي شابك على واي فاي المكان (غير مفضل لو العملاء فاتحين باقة 4G).",
+                  },
                 ].map((toggle) => {
                   const val = restaurant[toggle.key as keyof typeof restaurant] as boolean;
                   return (
@@ -1161,13 +1194,16 @@ export default function OwnerDashboardPage() {
                       key={toggle.key}
                       type="button"
                       onClick={() => updateRestaurant({ [toggle.key]: !val })}
-                      className={`w-full flex items-center justify-between rounded-2xl border p-3.5 transition ${
+                      className={`w-full flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-right transition ${
                         val
                           ? "border-sky-500/40 bg-sky-500/[0.08] shadow-[0_0_20px_rgba(14,165,233,0.12)]"
                           : "border-white/10 bg-white/[0.02]"
                       }`}
                     >
-                      <span className="text-xs font-bold text-zinc-100">{toggle.label}</span>
+                      <div>
+                        <span className="block text-xs font-bold text-zinc-100">{toggle.label}</span>
+                        <span className="block text-[10px] text-zinc-400 mt-0.5">{toggle.hint}</span>
+                      </div>
                       <span
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-all duration-300 ${
                           val
@@ -1338,13 +1374,15 @@ export default function OwnerDashboardPage() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-zinc-400 mb-2">مقاس ورق الطابعة</label>
-                    <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px] font-bold">
                       {[
                         { id: "80mm", label: "80mm قياسي" },
-                        { id: "58mm", label: "58mm صغير" },
+                        { id: "76mm", label: "76mm متوسط" },
+                        { id: "58mm", label: "58mm بلوتوث" },
+                        { id: "a4", label: "A4 فاتورة" },
                       ].map((pw) => {
                         const active = (restaurant.receiptConfig?.paperWidth || "80mm") === pw.id;
                         return (
@@ -1355,7 +1393,7 @@ export default function OwnerDashboardPage() {
                               updateRestaurant({
                                 receiptConfig: {
                                   ...restaurant.receiptConfig,
-                                  paperWidth: pw.id as "80mm" | "58mm",
+                                  paperWidth: pw.id as "80mm" | "76mm" | "58mm" | "a4",
                                   headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
                                   footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
                                   printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
@@ -1364,7 +1402,7 @@ export default function OwnerDashboardPage() {
                                 },
                               })
                             }
-                            className={`rounded-xl border py-2.5 px-2 transition ${
+                            className={`rounded-xl border py-2 px-2 transition ${
                               active
                                 ? "border-amber-500 bg-amber-500/15 text-amber-400 font-black"
                                 : "border-white/10 bg-zinc-950 text-zinc-300"
@@ -1607,32 +1645,36 @@ export default function OwnerDashboardPage() {
 
                     {restaurant.receiptConfig?.showQrOnReceipt && (
                       <div className="mt-2.5 pt-2 border-t border-dashed border-zinc-400 flex flex-col items-center">
-                        <QRCodeSVG value={`${baseUrl}/m/${restaurant.slug}`} size={58} />
-                        <span className="text-[9px] text-zinc-600 mt-1">امسح للطلب أونلاين</span>
+                        <QRCodeSVG value={`${baseUrl}/m/${restaurant.slug}?mode=delivery`} size={58} />
+                        <span className="text-[9px] text-zinc-600 mt-1">امسح لطلب الدليفري أونلاين</span>
                       </div>
                     )}
                   </motion.div>
                 </div>
 
-                {/* Printer Connection Card Directly Under 3D Receipt */}
+                {/* Printer Connection Card Directly Under 3D Receipt with Full Guides */}
                 <div className="w-full rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
                       <Printer className="h-4 w-4 text-amber-400" />
-                      <span>ربط الطابعة الحرارية ({restaurant.receiptConfig?.paperWidth || "80mm"})</span>
+                      <span>طرق ربط الطابعة الحرارية ({restaurant.receiptConfig?.paperWidth || "80mm"})</span>
                     </h4>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-bold">
                     {[
-                      { id: "silent-usb", label: "USB / بلوتوث" },
+                      { id: "usb", label: "كابل USB" },
+                      { id: "bluetooth", label: "بلوتوث" },
                       { id: "wifi", label: "شبكة Wi-Fi" },
                       { id: "kiosk-browser", label: "متصفح Kiosk" },
                     ].map((pt) => (
                       <button
                         key={pt.id}
                         type="button"
-                        onClick={() => setPrinterType(pt.id as typeof printerType)}
+                        onClick={() => {
+                          setPrinterType(pt.id as typeof printerType);
+                          setPrinterStatusMsg(null);
+                        }}
                         className={`rounded-lg border py-2 transition ${
                           printerType === pt.id
                             ? "border-amber-500 bg-amber-500/15 text-amber-400"
@@ -1644,53 +1686,93 @@ export default function OwnerDashboardPage() {
                     ))}
                   </div>
 
-                  {printerType === "silent-usb" && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const nav = navigator as unknown as {
-                            serial?: { requestPort: () => Promise<unknown> };
-                          };
-                          if (!nav.serial) {
-                            setPrinterStatusMsg("استخدم Chrome / Edge على الكمبيوتر لربط منفذ الطابعة.");
-                            return;
-                          }
-                          await nav.serial.requestPort();
-                          setPrinterStatusMsg("تم ربط الطابعة بنجاح ✓");
-                        } catch {
-                          setPrinterStatusMsg("لم يتم اختيار منفذ طابعة.");
-                        }
-                      }}
-                      className="w-full rounded-xl bg-amber-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                    >
-                      ربط الطابعة الحرارية الآن
-                    </button>
-                  )}
-
-                  {printerType === "wifi" && (
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={printerIpVal}
-                        onChange={(e) => setPrinterIpVal(e.target.value)}
-                        className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-400"
-                      />
+                  {printerType === "usb" && (
+                    <div className="space-y-2.5 text-[11px] text-zinc-300 bg-zinc-950/70 rounded-xl p-3 border border-white/5">
+                      <p className="font-bold text-white">طريقة الربط بالسلك (USB):</p>
+                      <p>1. وصّل كابل الـ USB بين الطابعة وجهاز الكاشير، وسطّب تعريف الطابعة على ويندوز.</p>
+                      <p>2. اضغط الزرار بالأسفل لو الطابعة بتدعم منفذ COM، أو استخدم وضع <strong>Kiosk</strong> لطباعة كل الطابعات (مثل Xprinter).</p>
                       <button
                         type="button"
-                        onClick={() => setPrinterStatusMsg(`تم حفظ عنوان الطابعة ${printerIpVal} ✓`)}
-                        className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-zinc-950"
+                        onClick={async () => {
+                          try {
+                            const nav = navigator as unknown as {
+                              serial?: { requestPort: () => Promise<unknown> };
+                            };
+                            if (!nav.serial) {
+                              setPrinterStatusMsg("استخدم Chrome / Edge على الكمبيوتر لربط منفذ الطابعة.");
+                              return;
+                            }
+                            await nav.serial.requestPort();
+                            setPrinterStatusMsg("تم ربط منفذ USB للطابعة بنجاح ✓");
+                          } catch {
+                            setPrinterStatusMsg("لم يتم اختيار منفذ (لو طابعتك USB عادية استخدم وضع متصفح Kiosk).");
+                          }
+                        }}
+                        className="w-full rounded-xl bg-amber-500 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                       >
-                        حفظ
+                        ربط منفذ USB الآن
                       </button>
                     </div>
                   )}
 
+                  {printerType === "bluetooth" && (
+                    <div className="space-y-2.5 text-[11px] text-zinc-300 bg-zinc-950/70 rounded-xl p-3 border border-white/5">
+                      <p className="font-bold text-white">طريقة الربط بالبلوتوث (للطابعات المحمولة 58mm/80mm):</p>
+                      <p>1. افتح البلوتوث في الكمبيوتر واقرن الطابعة (كود الاقتران غالباً <code className="text-amber-400">0000</code> أو <code className="text-amber-400">1234</code>).</p>
+                      <p>2. اضغط الزرار واختر منفذ البلوتوث اللي ظهر عشان تطبع بصمت مباشرة.</p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const nav = navigator as unknown as {
+                              serial?: { requestPort: () => Promise<unknown> };
+                            };
+                            if (!nav.serial) {
+                              setPrinterStatusMsg("استخدم Chrome / Edge للاقتران عبر WebSerial.");
+                              return;
+                            }
+                            await nav.serial.requestPort();
+                            setPrinterStatusMsg("تم ربط طابعة البلوتوث بنجاح ✓");
+                          } catch {
+                            setPrinterStatusMsg("لم يتم اختيار منفذ البلوتوث.");
+                          }
+                        }}
+                        className="w-full rounded-xl bg-amber-500 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                      >
+                        البحث عن طابعة البلوتوث وربطها
+                      </button>
+                    </div>
+                  )}
+
+                  {printerType === "wifi" && (
+                    <div className="space-y-2.5 text-[11px] text-zinc-300 bg-zinc-950/70 rounded-xl p-3 border border-white/5">
+                      <p className="font-bold text-white">طريقة الربط بشبكة الواي فاي / LAN:</p>
+                      <p>1. وصّل الطابعة بنفس راوتر المطعم، واطبع صفحة اختبار لمعرفة الـ IP (مثل <code className="text-amber-400">192.168.1.200</code>) — ده عنوان الطابعة على الشبكة المحلية.</p>
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={printerIpVal}
+                          onChange={(e) => setPrinterIpVal(e.target.value)}
+                          className="flex-1 rounded-xl border border-white/10 bg-black px-3 py-2 text-xs font-mono text-amber-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPrinterStatusMsg(`تم حفظ عنوان الطابعة ${printerIpVal} ✓`)}
+                          className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-zinc-950"
+                        >
+                          حفظ
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {printerType === "kiosk-browser" && (
-                    <p className="text-[11px] text-zinc-400">
-                      افتح الكاشير من Chrome مع <code className="text-amber-400 font-mono">--kiosk-printing</code> للطباعة الصامتة على طابعة ويندوز الافتراضية.
-                    </p>
+                    <div className="space-y-1.5 text-[11px] text-zinc-300 bg-zinc-950/70 rounded-xl p-3 border border-white/5">
+                      <p className="font-bold text-white">ما هو متصفح Kiosk؟ (الأضمن لكل الطابعات في مصر)</p>
+                      <p>1. هي ميزة في Chrome/Edge تخلي الطابعة تطبع فوراً أول ما الأوردر يجي من غير ما تطلع نافذة تأكيد الطباعة.</p>
+                      <p>2. اضغط كليك يمين على اختصار Chrome ← Properties ← وأضف في آخر Target مسافة ثم <code className="text-amber-400 font-mono">--kiosk-printing</code>.</p>
+                    </div>
                   )}
 
                   {printerStatusMsg && (

@@ -22,7 +22,14 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
     fontSize: "md",
   };
 
-  const widthStyle = rc.paperWidth === "58mm" ? "54mm" : "76mm";
+  const widthStyle =
+    rc.paperWidth === "58mm"
+      ? "54mm"
+      : rc.paperWidth === "76mm"
+      ? "72mm"
+      : rc.paperWidth === "a4"
+      ? "180mm"
+      : "76mm";
   const baseFontSize = rc.fontSize === "lg" ? "13px" : rc.fontSize === "sm" ? "10px" : "11px";
 
   const dateStr = new Date(order.createdAt).toLocaleString("ar-EG", {

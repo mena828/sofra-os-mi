@@ -47,6 +47,7 @@ export default function CustomerMenuPageWrapper() {
 function CustomerMenuPage() {
   const searchParams = useSearchParams();
   const tableParam = Number(searchParams.get("table")) || 4;
+  const modeParam = searchParams.get("mode");
 
   const {
     restaurant,
@@ -62,7 +63,9 @@ function CustomerMenuPage() {
   const isAr = lang === "ar";
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [orderType, setOrderType] = useState<OrderType>("dine-in");
+  const [orderType, setOrderType] = useState<OrderType>(
+    modeParam === "delivery" ? "delivery" : "dine-in"
+  );
   const [tableNumber, setTableNumber] = useState<number>(tableParam);
 
   // Cart & Modals

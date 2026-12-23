@@ -100,7 +100,7 @@ export interface RestaurantConfig {
   deliveryOtpRequired: boolean;
   instapayHandle: string;
   receiptConfig?: {
-    paperWidth: "80mm" | "58mm";
+    paperWidth: "80mm" | "76mm" | "58mm" | "a4";
     headerNote: string;
     footerNote: string;
     printKitchenCopy: boolean;
