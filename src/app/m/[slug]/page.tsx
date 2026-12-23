@@ -134,6 +134,7 @@ function CustomerMenuPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [selectedZoneId, setSelectedZoneId] = useState(restaurant.deliveryZones[0]?.id || "");
+  const [zoneDropdownOpen, setZoneDropdownOpen] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpInput, setOtpInput] = useState("");
@@ -1499,17 +1500,66 @@ function CustomerMenuPage() {
                           </p>
                         )}
                         {restaurant.deliveryZonesEnabled !== false && (
-                          <select
-                            value={selectedZoneId}
-                            onChange={(e) => setSelectedZoneId(e.target.value)}
-                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
-                          >
-                            {restaurant.deliveryZones.map((z) => (
-                              <option key={z.id} value={z.id}>
-                                {z.nameAr} (+{z.fee} ج.م توصيل)
-                              </option>
-                            ))}
-                          </select>
+                          <div className="relative space-y-1.5">
+                            <label className="block text-[11px] font-bold text-zinc-400">
+                              منطقة التوصيل:
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setZoneDropdownOpen(!zoneDropdownOpen)}
+                              className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2.5 text-xs text-white flex items-center justify-between gap-2 hover:border-sky-500/50 transition"
+                            >
+                              <span className="flex items-center gap-1.5 font-bold truncate">
+                                <MapPin className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                                <span className="truncate">
+                                  {deliveryZoneObj?.nameAr || "اختر منطقة التوصيل"}
+                                </span>
+                              </span>
+                              <span className="flex items-center gap-2 shrink-0">
+                                <span className="rounded-lg bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-black text-sky-300">
+                                  +{deliveryZoneObj?.fee ?? 25} ج.م
+                                </span>
+                                <span
+                                  className={`text-[10px] text-zinc-400 transition-transform ${
+                                    zoneDropdownOpen ? "rotate-180 text-sky-400" : ""
+                                  }`}
+                                >
+                                  ▼
+                                </span>
+                              </span>
+                            </button>
+
+                            {zoneDropdownOpen && (
+                              <div className="rounded-2xl border border-white/15 border-t-white/25 bg-[#0F1219]/95 backdrop-blur-2xl p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)] space-y-1">
+                                {restaurant.deliveryZones.map((z) => {
+                                  const isSelected = z.id === selectedZoneId;
+                                  return (
+                                    <button
+                                      key={z.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedZoneId(z.id);
+                                        setZoneDropdownOpen(false);
+                                      }}
+                                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-right text-xs transition ${
+                                        isSelected
+                                          ? "bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold"
+                                          : "text-zinc-200 hover:bg-white/[0.06] border border-transparent"
+                                      }`}
+                                    >
+                                      <span className="truncate">{z.nameAr}</span>
+                                      <span className="flex items-center gap-1.5 shrink-0">
+                                        <span className="rounded-md bg-white/5 px-2 py-0.5 text-[11px] font-mono font-bold text-amber-400">
+                                          +{z.fee} ج.م
+                                        </span>
+                                        {isSelected && <Check className="h-3.5 w-3.5 text-sky-400" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
                         )}
                         <input
                           type="text"
