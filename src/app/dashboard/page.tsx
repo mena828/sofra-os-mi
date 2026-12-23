@@ -1500,8 +1500,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         : "border-white/10 bg-white/5"
                     }`}
                   >
-                    <p className="font-extrabold text-sm text-white">
-                      وضع الطابعة الحرارية فقط (بدون شاشة مطبخ)
+                    <p className="font-extrabold text-sm text-white flex items-center gap-2">
+                      <Link
+                        href="/admin"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center justify-center rounded-lg p-1 text-amber-400 hover:bg-amber-500/20 transition cursor-pointer"
+                      >
+                        <Printer className="h-4 w-4" />
+                      </Link>
+                      <span>وضع الطابعة الحرارية فقط (بدون شاشة مطبخ)</span>
                     </p>
                     <p className="text-xs text-zinc-400 mt-1">
                       مناسب لمطاعم أسوان والمحافظات: يطبع بون عميل + بون مطبخ بدون أسعار تلقائياً.
