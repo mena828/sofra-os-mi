@@ -131,20 +131,24 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
                 <span>-{order.discountAmount.toFixed(0)} ج.م</span>
               </div>
             )}
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>ضريبة ({restaurant.vatRate}%):</span>
-              <span>{order.vatAmount.toFixed(0)} ج.م</span>
-            </div>
+            {order.vatAmount > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>ضريبة ({restaurant.vatRate}%):</span>
+                <span>{order.vatAmount.toFixed(0)} ج.م</span>
+              </div>
+            )}
             {order.serviceAmount > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>خدمة ({restaurant.serviceRate}%):</span>
                 <span>{order.serviceAmount.toFixed(0)} ج.م</span>
               </div>
             )}
-            {order.deliveryFee > 0 && (
+            {order.type === "delivery" && (
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>التوصيل:</span>
-                <span>{order.deliveryFee.toFixed(0)} ج.م</span>
+                <span>
+                  {order.deliveryFee > 0 ? `${order.deliveryFee.toFixed(0)} ج.م` : "يُحدد هاتفياً"}
+                </span>
               </div>
             )}
             <div

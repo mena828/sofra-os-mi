@@ -134,6 +134,7 @@ function CustomerMenuPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [selectedZoneId, setSelectedZoneId] = useState(restaurant.deliveryZones[0]?.id || "");
+  const [otherZoneName, setOtherZoneName] = useState("");
   const [zoneDropdownOpen, setZoneDropdownOpen] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -238,10 +239,15 @@ function CustomerMenuPage() {
     orderType === "dine-in" && restaurant.serviceEnabled !== false
       ? Math.round(afterDiscount * (restaurant.serviceRate / 100))
       : 0;
-  const deliveryZoneObj = restaurant.deliveryZones.find((z) => z.id === selectedZoneId);
+  const isOtherZone = selectedZoneId === "other";
+  const deliveryZoneObj = isOtherZone
+    ? null
+    : restaurant.deliveryZones.find((z) => z.id === selectedZoneId);
   const deliveryFee =
     orderType === "delivery" && restaurant.deliveryZonesEnabled !== false
-      ? deliveryZoneObj?.fee || 25
+      ? isOtherZone
+        ? 0
+        : deliveryZoneObj?.fee || 25
       : 0;
   const grandTotal = afterDiscount + vatAmount + serviceAmount + deliveryFee;
 
@@ -431,7 +437,12 @@ function CustomerMenuPage() {
       paymentMethod,
       customerName: customerName || undefined,
       customerPhone: customerPhone || undefined,
-      deliveryZone: deliveryZoneObj?.nameAr,
+      deliveryZone:
+        orderType === "delivery"
+          ? isOtherZone
+            ? otherZoneName.trim() || "منطقة أخرى (يُحدد هاتفياً)"
+            : deliveryZoneObj?.nameAr
+          : undefined,
       deliveryAddress: deliveryAddress || undefined,
       generalNotes: generalNotes || undefined,
       securityVerified:
@@ -1517,12 +1528,14 @@ function CustomerMenuPage() {
                               <span className="flex items-center gap-1.5 font-bold truncate">
                                 <MapPin className="h-3.5 w-3.5 text-sky-400 shrink-0" />
                                 <span className="truncate">
-                                  {deliveryZoneObj?.nameAr || "اختر منطقة التوصيل"}
+                                  {isOtherZone
+                                    ? "منطقة أخرى (يُحدد مع الكاشير)"
+                                    : deliveryZoneObj?.nameAr || "اختر منطقة التوصيل"}
                                 </span>
                               </span>
                               <span className="flex items-center gap-2 shrink-0">
                                 <span className="rounded-lg bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-black text-sky-300">
-                                  +{deliveryZoneObj?.fee ?? 25} ج.م
+                                  {isOtherZone ? "يُحدد هاتفياً" : `+${deliveryZoneObj?.fee ?? 25} ج.م`}
                                 </span>
                                 <span
                                   className={`text-[10px] text-zinc-400 transition-transform ${
@@ -1562,7 +1575,36 @@ function CustomerMenuPage() {
                                     </button>
                                   );
                                 })}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedZoneId("other");
+                                    setZoneDropdownOpen(false);
+                                  }}
+                                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-right text-xs transition border-t border-white/10 mt-1 pt-2.5 ${
+                                    isOtherZone
+                                      ? "bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold"
+                                      : "text-zinc-200 hover:bg-white/[0.06] border border-transparent"
+                                  }`}
+                                >
+                                  <span>📍 منطقة أخرى (يُحدد مع الكاشير)</span>
+                                  <span className="flex items-center gap-1.5 shrink-0">
+                                    <span className="rounded-md bg-white/5 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                                      يُحدد هاتفياً
+                                    </span>
+                                    {isOtherZone && <Check className="h-3.5 w-3.5 text-amber-400" />}
+                                  </span>
+                                </button>
                               </div>
+                            )}
+                            {isOtherZone && (
+                              <input
+                                type="text"
+                                value={otherZoneName}
+                                onChange={(e) => setOtherZoneName(e.target.value)}
+                                placeholder="اكتب اسم المنطقة أو الحي بتاعك..."
+                                className="w-full rounded-xl border border-amber-500/40 bg-zinc-900 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                              />
                             )}
                           </div>
                         )}
@@ -1633,10 +1675,16 @@ function CustomerMenuPage() {
                           <span>{serviceAmount} ج.م</span>
                         </div>
                       )}
-                      {deliveryFee > 0 && (
+                      {orderType === "delivery" && restaurant.deliveryZonesEnabled !== false && (
                         <div className="flex justify-between text-zinc-400">
                           <span>رسوم التوصيل</span>
-                          <span>{deliveryFee} ج.م</span>
+                          <span>
+                            {isOtherZone ? (
+                              <span className="text-amber-300 font-bold">يُحدد هاتفياً مع الكاشير</span>
+                            ) : (
+                              `${deliveryFee} ج.م`
+                            )}
+                          </span>
                         </div>
                       )}
                       <div className="flex justify-between text-base font-extrabold text-white pt-2 border-t border-white/10">
