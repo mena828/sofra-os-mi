@@ -149,7 +149,7 @@ export function AuthSubscriptionModal({
   const { restaurant, staffAccounts, createNewRestaurant, switchRestaurantState, toggleShift } = useSofra();
 
   const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
-  const [step, setStep] = useState<"form" | "payment">("form");
+  const [step, setStep] = useState<"form" | "otp" | "payment">("form");
   const [plan, setPlan] = useState<PlanTier>(initialPlan);
   const [billing, setBilling] = useState<"monthly" | "yearly">(initialBilling);
 
@@ -166,6 +166,16 @@ export function AuthSubscriptionModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [dupField, setDupField] = useState<"phone" | "email" | "both" | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+
+  // Email OTP Verification State
+  const [otpCode, setOtpCode] = useState("");
+  const [otpToken, setOtpToken] = useState("");
+  const [otpExpiresAt, setOtpExpiresAt] = useState(0);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpDemoHint, setOtpDemoHint] = useState<string | null>(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [verifiedSlug, setVerifiedSlug] = useState("");
 
   // Payment Step State
   const [payMethod, setPayMethod] = useState<"instapay" | "wallet">("instapay");
@@ -188,6 +198,9 @@ export function AuthSubscriptionModal({
       setStep("form");
       setPayError(null);
       setFormError(null);
+      setOtpError(null);
+      setOtpCode("");
+      setOtpDemoHint(null);
       fetch("/api/platform-config", { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
@@ -352,21 +365,105 @@ export function AuthSubscriptionModal({
       // fallback to cleanSlug
     }
 
-    const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
-    if (plan === "free") {
-      createNewRestaurant({
-        nameAr: nameAr.trim() || "مطعم سُفرة",
-        slug: finalSlug,
-        city,
-        plan: "free",
-        ownerEmail: email.trim().toLowerCase(),
-        ownerPhone: cleanPhone || phone.trim(),
-        ownerPassword: password,
+    setLoginLoading(true);
+    try {
+      const otpRes = await fetch("/api/email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          email: cleanEmailInput,
+          restaurantName: nameAr.trim() || "مطعم سُفرة",
+        }),
       });
-      onClose();
-      router.push("/dashboard");
-    } else {
-      setStep("payment");
+      const otpData = await otpRes.json();
+      if (!otpRes.ok || !otpData.ok) {
+        setFormError(otpData.error || "تعذر إرسال كود التحقق للإيميل");
+        return;
+      }
+      setVerifiedSlug(finalSlug);
+      setOtpToken(otpData.token);
+      setOtpExpiresAt(otpData.expiresAt);
+      setOtpDemoHint(otpData.demoCode || null);
+      setOtpCode("");
+      setOtpError(null);
+      setStep("otp");
+    } catch {
+      setFormError("تعذر الاتصال بخدمة التحقق من البريد الإلكتروني");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setOtpSending(true);
+    setOtpError(null);
+    try {
+      const otpRes = await fetch("/api/email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          email: email.trim().toLowerCase(),
+          restaurantName: nameAr.trim() || "مطعم سُفرة",
+        }),
+      });
+      const otpData = await otpRes.json();
+      if (!otpRes.ok || !otpData.ok) {
+        setOtpError(otpData.error || "تعذر إعادة إرسال الكود");
+        return;
+      }
+      setOtpToken(otpData.token);
+      setOtpExpiresAt(otpData.expiresAt);
+      setOtpDemoHint(otpData.demoCode || null);
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOtpError(null);
+    setOtpVerifying(true);
+    try {
+      const res = await fetch("/api/email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          email: email.trim().toLowerCase(),
+          code: otpCode.trim(),
+          token: otpToken,
+          expiresAt: otpExpiresAt,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setOtpError(data.error || "كود التحقق غير صحيح");
+        return;
+      }
+
+      const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
+      const targetSlug = verifiedSlug || cleanSlug;
+      if (plan === "free") {
+        createNewRestaurant({
+          nameAr: nameAr.trim() || "مطعم سُفرة",
+          slug: targetSlug,
+          city,
+          plan: "free",
+          ownerEmail: email.trim().toLowerCase(),
+          ownerPhone: cleanPhone || phone.trim(),
+          ownerPassword: password,
+        });
+        onClose();
+        router.push("/dashboard");
+      } else {
+        setStep("payment");
+      }
+    } catch {
+      setOtpError("تعذر التحقق من الكود، حاول مرة أخرى");
+    } finally {
+      setOtpVerifying(false);
     }
   };
 
@@ -433,6 +530,8 @@ export function AuthSubscriptionModal({
                 <h2 className="text-base sm:text-lg font-black text-white">
                   {step === "payment"
                     ? "تأكيد الدفع وتفعيل الاشتراك"
+                    : step === "otp"
+                    ? "تأكيد البريد الإلكتروني (OTP)"
                     : mode === "register"
                     ? "إنشاء حساب مطعم جديد"
                     : "تسجيل الدخول للوحة التحكم"}
@@ -796,12 +895,81 @@ export function AuthSubscriptionModal({
                     ) : (
                       <>
                         <CreditCard className="h-4 w-4" />
-                        <span>المتابعة لإتمام الاشتراك ({amountDue.toLocaleString()} ج.م)</span>
+                        <span>المتابعة لتأكيد البريد ({amountDue.toLocaleString()} ج.م)</span>
                       </>
                     )}
                   </button>
                 </form>
               </>
+            ) : step === "otp" ? (
+              /* STEP 1.5: EMAIL OTP VERIFICATION */
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-center space-y-1.5">
+                  <p className="text-xs font-black text-amber-300">
+                    تم إرسال كود تحقق مكون من 6 أرقام إلى بريدك الإلكتروني:
+                  </p>
+                  <p className="text-xs font-mono font-bold text-white" dir="ltr">
+                    {email.trim().toLowerCase()}
+                  </p>
+                  <p className="text-[11px] text-zinc-300">
+                    افتح بريدك (أو مجلد Spam) واكتب الكود لتفعيل الحساب ومنع التسجيلات الوهمية.
+                  </p>
+                  {otpDemoHint && (
+                    <p className="text-[11px] font-mono text-emerald-300 pt-1">
+                      كود التجربة (وضع التطوير): {otpDemoHint}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-300 mb-1.5 text-center">
+                    أدخل كود التحقق (6 أرقام)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    dir="ltr"
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="••••••"
+                    className="w-full rounded-2xl border border-white/15 bg-black/60 px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.5em] text-amber-400 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                {otpError && (
+                  <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 rounded-xl p-2.5 text-center">
+                    {otpError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setStep("form")}
+                    className="text-zinc-400 hover:text-white font-bold transition"
+                  >
+                    ← تعديل الإيميل
+                  </button>
+                  <button
+                    type="button"
+                    disabled={otpSending}
+                    onClick={handleResendOtp}
+                    className="text-amber-400 hover:text-amber-300 font-bold transition"
+                  >
+                    {otpSending ? "جاري الإرسال..." : "إعادة إرسال الكود"}
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={otpVerifying || otpCode.length < 6}
+                  className="w-full rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3.5 text-sm font-black text-zinc-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition disabled:opacity-50"
+                >
+                  {otpVerifying ? "جاري التحقق..." : "تأكيد الكود والمتابعة ✓"}
+                </button>
+              </form>
             ) : (
               /* STEP 2: CLEAN EXECUTIVE PAYMENT CHECKOUT */
               <form onSubmit={handleConfirmPayment} className="space-y-4">
