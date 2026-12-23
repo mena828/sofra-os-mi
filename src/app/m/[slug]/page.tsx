@@ -84,6 +84,7 @@ function CustomerMenuPage() {
     categories,
     menuItems,
     orders,
+    shift,
     placeOrder,
     triggerWaiterCall,
     rateOrder,
@@ -327,6 +328,7 @@ function CustomerMenuPage() {
 
   const isRestaurantClosedNow =
     !restaurant.isOpen ||
+    (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen) ||
     (restaurant.workingHoursEnabled !== false &&
       !isWithinWorkingHours(restaurant.openTime || "10:00", restaurant.closeTime || "02:00"));
 

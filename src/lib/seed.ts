@@ -20,6 +20,8 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   plan: "business",
   isOpen: true,
   allowCashierStoreToggle: true,
+  autoCloseWhenShiftClosed: true,
+  managerPasscode: "202600",
   vatRate: 14,
   vatEnabled: true,
   serviceRate: 12,

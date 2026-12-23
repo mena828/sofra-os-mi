@@ -323,9 +323,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
   const tableCount = Math.max(1, restaurant.tableCount || 5);
 
   return (
-    <div className="min-h-screen bg-[#07080B] text-zinc-100">
+    <div className="min-h-screen bg-[#07080B] text-zinc-100 pb-24 lg:pb-8">
       {/* Executive Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-4 py-3 no-print">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-4 sm:py-3 no-print">
         <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
@@ -453,15 +453,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {/* 1. OVERVIEW & Z-REPORT */}
           {activeTab === "overview" && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between flex-wrap gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5 text-xs">
-                <div className="flex items-center gap-2 font-bold text-emerald-300">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-                  </span>
-                  <span>تحديثات لحظية مباشر — كل الأوردرات والمبيعات بتتحدث أوتوماتيك مع الكاشير والمنيو</span>
-                </div>
-                <span className="text-[11px] text-zinc-400 font-mono">LIVE SYNC</span>
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-1 text-[11px] font-bold text-emerald-300">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                <span>تحديثات لحظية مباشر مع المنيو والكاشير</span>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
@@ -1761,6 +1758,37 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         ? "إذن الكاشير للفتح/الإغلاق ✓"
                         : "الإغلاق للمدير فقط 🔒"}
                     </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateRestaurant({
+                        autoCloseWhenShiftClosed: restaurant.autoCloseWhenShiftClosed === false,
+                      })
+                    }
+                    className={`w-full rounded-xl border py-2 px-3 text-[11px] font-bold transition flex items-center justify-between ${
+                      restaurant.autoCloseWhenShiftClosed !== false
+                        ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    <span>قفل تلقائي للمنيو عند إغلاق وردية الكاشير</span>
+                    <span>{restaurant.autoCloseWhenShiftClosed !== false ? "مفعل ✓" : "معطل"}</span>
+                  </button>
+
+                  <div className="pt-2 border-t border-white/10">
+                    <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                      باسورد دخول المدير من شاشة الكاشير (أكثر من 4 أرقام/حروف)
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={restaurant.managerPasscode || "202600"}
+                      onChange={(e) => updateRestaurant({ managerPasscode: e.target.value })}
+                      placeholder="202600"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-xs font-bold text-amber-400"
+                    />
                   </div>
                 </div>
 
@@ -3147,6 +3175,35 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
         </div>
       )}
+      {/* Mobile App-Like Bottom Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl px-2 py-1.5 flex items-center justify-around no-print shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
+        {[
+          { id: "overview", label: "التقارير", icon: LayoutDashboard },
+          { id: "menu", label: "المنيو", icon: UtensilsCrossed },
+          { id: "operations", label: "الأمان", icon: ShieldCheck },
+          { id: "staff", label: "الكاشيرات", icon: Users },
+          { id: "promos", label: "الكوبونات", icon: Sparkles },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(item.id as TabId);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-bold transition ${
+                active ? "text-amber-400 bg-amber-500/10" : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

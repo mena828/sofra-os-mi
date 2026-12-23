@@ -98,6 +98,8 @@ export interface RestaurantConfig {
   plan: PlanTier;
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
+  autoCloseWhenShiftClosed?: boolean;
+  managerPasscode?: string;
   vatRate: number; // e.g., 14
   vatEnabled?: boolean;
   serviceRate: number; // e.g., 12

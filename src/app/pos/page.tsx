@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSofra, playNotificationChime } from "@/lib/store";
 import { Order } from "@/lib/types";
 import { ThermalReceipt80mm } from "@/components/ThermalReceipt80mm";
@@ -63,17 +64,11 @@ function CloudPOSInner() {
   const [isOnline, setIsOnline] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [now, setNow] = useState<number>(0);
+  const router = useRouter();
   const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
-  const [isPinRestrictedDevice, setIsPinRestrictedDevice] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("access") === "pin") {
-        setIsPinRestrictedDevice(true);
-      }
-    }
-  }, []);
+  const [managerGateOpen, setManagerGateOpen] = useState(false);
+  const [managerPassInput, setManagerPassInput] = useState("");
+  const [managerPassError, setManagerPassError] = useState<string | null>(null);
 
   // Printer Connection & Silent Print State
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
@@ -425,21 +420,24 @@ function CloudPOSInner() {
                 </div>
               </div>
 
-              {/* Owner Dashboard (hidden on PIN-locked cashier terminals) */}
-              {!isPinRestrictedDevice && (
-                <div className="relative group">
-                  <Link
-                    href="/dashboard"
-                    className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10"
-                  >
-                    <LayoutDashboard className="h-3.5 w-3.5 text-amber-400" />
-                    <span className="hidden md:inline">المدير</span>
-                  </Link>
-                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                    لوحة تحكم المدير (تختفي تلقائياً على أجهزة الكاشير المربوطة بكود PIN).
-                  </div>
+              {/* Owner Dashboard (Protected by Manager Password Gate) */}
+              <div className="relative group">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManagerPassInput("");
+                    setManagerPassError(null);
+                    setManagerGateOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition"
+                >
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden md:inline">دخول المدير</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  دخول لوحة تحكم المدير وحسابات المطعم بباسورد المدير الخاص (محمية من الكاشير).
                 </div>
-              )}
+              </div>
             </div>
           </div>
         </header>
@@ -1058,6 +1056,66 @@ function CloudPOSInner() {
               </button>
             )}
           </div>
+        </div>
+      )}
+      {/* Manager Password Gate Modal */}
+      {managerGateOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setManagerGateOpen(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const expected = restaurant.managerPasscode || "202600";
+              if (managerPassInput.trim() === expected) {
+                setManagerGateOpen(false);
+                router.push("/dashboard");
+              } else {
+                setManagerPassError("باسورد المدير غير صحيح");
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-amber-500/30 bg-gradient-to-br from-[#141720] to-[#0B0C10] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Lock className="h-5 w-5 text-amber-400" />
+                <h3 className="text-base font-black text-white">دخول لوحة المدير</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManagerGateOpen(false)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400">
+              أدخل باسورد المدير للدخول إلى الحسابات وإعدادات المطعم من شاشة الكاشير.
+            </p>
+            <input
+              type="password"
+              dir="ltr"
+              autoFocus
+              value={managerPassInput}
+              onChange={(e) => {
+                setManagerPassInput(e.target.value);
+                setManagerPassError(null);
+              }}
+              placeholder="باسورد المدير (الافتراضي: 202600)"
+              className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2.5 font-mono text-sm text-amber-400 focus:border-amber-500 focus:outline-none"
+            />
+            {managerPassError && (
+              <p className="text-xs font-bold text-rose-400">{managerPassError}</p>
+            )}
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+            >
+              فتح لوحة المدير
+            </button>
+          </form>
         </div>
       )}
     </div>
