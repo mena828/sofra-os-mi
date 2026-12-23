@@ -13,7 +13,13 @@ interface ChatMsg {
 
 const MEMORY_KEY = "sofra_melor_memory_v1";
 
-export function MelorAiWidget() {
+export function MelorAiWidget({
+  orbBottomClass = "bottom-6",
+  windowBottomClass = "bottom-28",
+}: {
+  orbBottomClass?: string;
+  windowBottomClass?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -92,7 +98,7 @@ export function MelorAiWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className="fixed bottom-28 left-4 z-50 w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-[#0B0D13]/90 backdrop-blur-2xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden"
+            className={`fixed ${windowBottomClass} left-4 z-50 w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-[#0B0D13]/90 backdrop-blur-2xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
           >
             {/* Header with 3D Glowing Glass Logo */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
@@ -202,7 +208,7 @@ export function MelorAiWidget() {
       {/* 3D Glowing Circular Orb Button for Melor */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-6 left-4 z-40 group flex flex-col items-center gap-1 focus:outline-none"
+        className={`fixed ${orbBottomClass} left-4 z-40 group flex flex-col items-center gap-1 focus:outline-none`}
       >
         <div className="relative">
           <span className="absolute -inset-1 rounded-full bg-amber-500 opacity-45 blur-md group-hover:opacity-80 transition duration-300 animate-pulse" />

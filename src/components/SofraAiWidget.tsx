@@ -89,23 +89,28 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className="fixed bottom-36 left-4 z-50 w-[calc(100vw-2rem)] max-w-[360px] h-[430px] rounded-3xl bg-zinc-950/85 backdrop-blur-2xl border border-white/20 text-zinc-100 flex flex-col shadow-[0_24px_70px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.15)] overflow-hidden"
+            className="fixed bottom-36 left-4 z-50 w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-[#0B0D13]/90 backdrop-blur-2xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.03]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  style={{ borderColor: primaryColor }}
-                  className="h-8 w-8 rounded-full border-2 overflow-hidden shrink-0 flex items-center justify-center bg-zinc-950"
-                >
-                  <SofraBrandLogo className="h-full w-full" />
+            {/* Header with 3D Glowing Glass Logo (Unified with Melor AI) */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative shrink-0">
+                  <span className="absolute -inset-1 rounded-xl bg-amber-500/40 blur-md" />
+                  <div
+                    style={{ borderColor: primaryColor }}
+                    className="relative h-9 w-9 rounded-xl border bg-zinc-950 p-0.5 shadow-[0_6px_18px_rgba(245,158,11,0.35),inset_0_1px_1px_rgba(255,255,255,0.3)] overflow-hidden flex items-center justify-center"
+                  >
+                    <SofraBrandLogo className="h-full w-full" />
+                  </div>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
-                    <span>سُفرة AI</span>
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <h3 className="text-xs font-black flex items-center gap-1.5">
+                    <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-300 bg-clip-text text-transparent">
+                      سُفرة AI — مستشار المنيو
+                    </span>
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
                   </h3>
-                  <p className="text-[10px] text-emerald-400 truncate">
+                  <p className="text-[10px] text-emerald-400/90 truncate">
                     {learnedPrefs.length > 0
                       ? `ذوقك: ${learnedPrefs.join(" • ")}`
                       : "متصل بالمنيو — اسألني أي حاجة"}
@@ -121,12 +126,12 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             </div>
 
             {/* Quick Mood Chips */}
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-b border-white/10 bg-black/25">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-white/10 bg-black/30">
               {["حاجة حرشة 🔥", "بتبظ جبنة 🧀", "مشويات 🍖", "عصير منعش 🍹"].map((chip) => (
                 <button
                   key={chip}
                   onClick={() => handleAsk(chip)}
-                  className="shrink-0 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                  className="shrink-0 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/50 hover:bg-amber-500/15 transition"
                 >
                   {chip}
                 </button>
@@ -134,17 +139,17 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             </div>
 
             {/* Messages */}
-            <div className="no-scrollbar flex-1 overflow-y-auto p-3 space-y-2.5">
+            <div className="no-scrollbar flex-1 overflow-y-auto p-3.5 space-y-3">
               {messages.map((m) => (
                 <div
                   key={m.id}
                   className={`flex flex-col ${m.role === "user" ? "items-start" : "items-end"}`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-[11px] leading-relaxed backdrop-blur-xl ${
+                    className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-[11.5px] leading-relaxed backdrop-blur-xl transition ${
                       m.role === "user"
-                        ? "bg-gradient-to-br from-amber-500/25 via-amber-500/15 to-amber-600/10 border border-amber-400/40 border-t-amber-300/60 text-amber-50 font-semibold shadow-[0_8px_20px_rgba(245,158,11,0.18)]"
-                        : "bg-gradient-to-br from-white/[0.1] via-white/[0.05] to-transparent border border-white/15 border-t-white/30 text-zinc-100 shadow-[0_8px_20px_rgba(0,0,0,0.45)]"
+                        ? "bg-gradient-to-br from-amber-500/25 via-amber-500/15 to-amber-600/10 border border-amber-400/40 border-t-amber-300/60 text-amber-50 font-semibold shadow-[0_8px_24px_rgba(245,158,11,0.18),inset_0_1px_0_rgba(255,255,255,0.25)]"
+                        : "bg-gradient-to-br from-white/[0.1] via-white/[0.05] to-transparent border border-white/15 border-t-white/30 text-zinc-100 shadow-[0_10px_25px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
                     }`}
                   >
                     {m.text}

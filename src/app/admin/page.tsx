@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanTier } from "@/lib/types";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
-import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
 import {
   ShieldCheck,
   Lock,
@@ -979,7 +979,7 @@ export default function SuperAdminPage() {
       {/* Floating Centered Glassmorphic Header (Matching Main Website Top Navbar) */}
       <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-6xl px-2.5 sm:px-6">
         <div className="flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/80 px-3 sm:px-4 py-2 sm:py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
-          {/* Right: Logo + Title + Mena Emad */}
+          {/* Right: New Brand Crest + سُفرة من أسوان + Developer & Mena Emad */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -987,36 +987,48 @@ export default function SuperAdminPage() {
               className="relative group shrink-0"
               title="شعار المنصة"
             >
-              <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
-              <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden flex items-center justify-center">
-                <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]" />
-              </div>
-              <span className="absolute inset-0 rounded-xl bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+              {editAvatar || settings?.ownerAvatarUrl ? (
+                <>
+                  <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
+                  <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden flex items-center justify-center rounded-full border border-amber-400/40">
+                    <img src={headerLogoSrc} alt="Sofra" className="h-full w-full object-cover" />
+                  </div>
+                </>
+              ) : (
+                <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
+              )}
+              <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                 <Camera className="h-3.5 w-3.5 text-amber-300" />
               </span>
             </button>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-sm sm:text-base font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
-                  لوحة تحكم المطور
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
-                  <span className="relative flex h-1.5 w-1.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+            <div className="flex items-center gap-3 min-w-0">
+              <SofraWordmark className="text-[22px] sm:text-[25px] -translate-y-[0.06em] shrink-0" />
+
+              <div className="hidden sm:block h-7 w-px bg-white/15 shrink-0" />
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                    لوحة تحكم المطور
+                  </h1>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                    </span>
+                    مباشر
                   </span>
-                  مباشر
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <span className="font-agoka text-sm sm:text-base leading-normal text-amber-300">
-                  Mena Emad
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300">
-                  • مدير المنصة
-                  <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                </span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-agoka text-sm sm:text-base leading-none text-amber-300">
+                    Mena Emad
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300">
+                    • مدير المنصة
+                    <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                  </span>
+                </div>
               </div>
             </div>
           </div>

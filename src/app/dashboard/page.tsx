@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FontFamilyKey, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
@@ -3915,6 +3916,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           );
         })}
       </nav>
+      <MelorAiWidget
+        orbBottomClass="bottom-20 lg:bottom-6"
+        windowBottomClass="bottom-40 lg:bottom-28"
+      />
     </div>
   );
 }
