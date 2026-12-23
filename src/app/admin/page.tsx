@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanTier } from "@/lib/types";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 import {
   ShieldCheck,
   Lock,
@@ -782,14 +783,7 @@ export default function SuperAdminPage() {
           <div className="w-full rounded-[23px] bg-[#0A0D14]/95 backdrop-blur-2xl p-6 sm:p-8 space-y-6">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="relative shrink-0 flex items-center justify-center">
-                  <span className="absolute -inset-2 rounded-full bg-amber-500/20 blur-xl" />
-                  <img
-                    src="/images/logo.jpg"
-                    alt="SofraOS"
-                    className="relative h-12 w-12 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
-                  />
-                </div>
+                <SofraBrandLogo className="h-12 w-12" />
                 <div className="min-w-0 space-y-1.5">
                   <h1 className="text-lg font-black text-white whitespace-nowrap leading-none">
                     لوحة تحكم المطور

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useSofra } from "@/lib/store";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { ArrowRight, Clock, CheckCircle2 } from "lucide-react";
 
 export default function QueueScreenPage() {
@@ -31,11 +32,7 @@ function QueueInner() {
             >
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <img
-              src="/images/logo.jpg"
-              alt="SofraOS"
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-cover ring-1 ring-amber-500/40 shrink-0"
-            />
+            <SofraBrandLogo className="h-10 w-10" />
             <div className="min-w-0">
               <h1 className="text-sm sm:text-xl font-black text-white truncate">
                 شاشة متابعة الطلبات — {restaurant.nameAr}

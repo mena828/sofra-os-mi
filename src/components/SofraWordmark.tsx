@@ -152,6 +152,28 @@ export function SofraCrestIcon({ className = "h-11 w-11" }: { className?: string
   );
 }
 
+export function SofraBrandLogo({
+  className = "h-10 w-10",
+  variant = SOFRA_WORDMARK_VARIANT,
+}: {
+  className?: string;
+  variant?: 1 | 2 | "classic";
+}) {
+  if (variant === 2) {
+    return <SofraCrestIcon className={className} />;
+  }
+  return (
+    <div className={`relative shrink-0 ${className}`}>
+      <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
+      <img
+        src="/images/logo.jpg"
+        alt="SofraOS Logo"
+        className="relative h-full w-full object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+      />
+    </div>
+  );
+}
+
 interface SofraWordmarkProps {
   className?: string;
   variant?: 1 | 2 | "classic";
@@ -195,36 +217,36 @@ export function SofraWordmark({
       {/* Integrated "أسوان" spanning from right edge of "س" right up to before "ر" */}
       <span
         aria-hidden="true"
-        style={{ right: "0%", width: "54%", bottom: "0.05em" }}
+        style={{ right: "0%", width: "54%", bottom: "-0.08em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.31em", lineHeight: 1 }}
+          style={{ fontSize: "0.31em", lineHeight: 1.55 }}
           className={
             isDesign2
-              ? "font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "font-black text-white whitespace-nowrap tracking-normal"
+              ? "inline-block pb-[0.18em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+              : "inline-block pb-[0.18em] font-black text-white whitespace-nowrap tracking-normal"
           }
         >
           أســــوان
         </span>
       </span>
 
-      {/* Integrated "من" centered strictly between "ر" and left edge of "ة" */}
+      {/* Integrated "من" starting near "ر" and stretching left to the end of "ة" */}
       <span
         aria-hidden="true"
-        style={{ left: "1%", width: "25%", bottom: "0.05em" }}
+        style={{ left: "0%", width: "28%", bottom: "-0.08em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.31em", lineHeight: 1 }}
+          style={{ fontSize: "0.31em", lineHeight: 1.55 }}
           className={
             isDesign2
-              ? "font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "font-black text-amber-200 whitespace-nowrap"
+              ? "inline-block pb-[0.18em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+              : "inline-block pb-[0.18em] font-black text-amber-200 whitespace-nowrap"
           }
         >
-          من
+          مـــن
         </span>
       </span>
     </span>

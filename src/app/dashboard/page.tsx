@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FontFamilyKey, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
@@ -463,14 +464,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             >
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <div className="relative shrink-0">
-              <span className="absolute -inset-1 rounded-full bg-amber-500/25 blur-md" />
-              <img
-                src="/images/logo.jpg"
-                alt="SofraOS"
-                className="relative h-11 w-11 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]"
-              />
-            </div>
+            <SofraBrandLogo className="h-11 w-11" />
             <div>
               <h1 className="text-base sm:text-lg font-black flex items-center gap-1.5 flex-wrap">
                 <span className="bg-gradient-to-l from-amber-300 via-amber-400 to-amber-500 bg-clip-text text-transparent">

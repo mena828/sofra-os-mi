@@ -8,6 +8,7 @@ import { Order } from "@/lib/types";
 import { ThermalReceipt80mm } from "@/components/ThermalReceipt80mm";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { sendSilentEscPos, SerialPortLike } from "@/lib/escpos";
 import {
   Printer,
@@ -265,11 +266,7 @@ function CloudPOSInner() {
               >
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <img
-                src="/images/logo.jpg"
-                alt="SofraOS"
-                className="h-9 w-9 rounded-lg object-cover ring-1 ring-amber-500/30"
-              />
+              <SofraBrandLogo className="h-10 w-10" />
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-sm sm:text-base font-extrabold text-white">

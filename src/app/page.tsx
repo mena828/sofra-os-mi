@@ -7,6 +7,7 @@ import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
 import {
   SofraWordmark,
   SofraCrestIcon,
+  SofraBrandLogo,
   SOFRA_WORDMARK_VARIANT,
 } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
@@ -295,11 +296,7 @@ export default function LandingPage() {
               {/* Console Top Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
                 <div className="flex items-center gap-2.5">
-                  <img
-                    src="/images/logo.jpg"
-                    alt="SofraOS"
-                    className="h-8 w-8 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_10px_rgba(245,158,11,0.4)]"
-                  />
+                  <SofraBrandLogo className="h-9 w-9" />
                   <div>
                     <p className="text-xs font-extrabold text-white">
                       {isAr ? "نيل جريل — أسوان" : "Nile Grill — Aswan"}
@@ -1073,15 +1070,8 @@ export default function LandingPage() {
       <section className="w-full border-y border-white/15 bg-gradient-to-r from-[#0B0C10]/95 via-amber-500/[0.09] to-[#0B0C10]/95 backdrop-blur-2xl shadow-[0_0_60px_rgba(245,158,11,0.08),inset_0_1px_0_rgba(255,255,255,0.14)]">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-right">
-            {/* 3D Glowing Transparent Logo */}
-            <div className="relative shrink-0">
-              <span className="absolute -inset-2 rounded-full bg-amber-500/30 blur-xl" />
-              <img
-                src="/images/logo.jpg"
-                alt="SofraOS"
-                className="relative h-16 w-16 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_8px_22px_rgba(245,158,11,0.5)]"
-              />
-            </div>
+            {/* 3D Glowing Logo */}
+            <SofraBrandLogo className="h-16 w-16" />
 
             <div className="space-y-1">
               <h2 className="text-lg sm:text-2xl font-black text-white leading-snug">

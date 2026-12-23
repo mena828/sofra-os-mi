@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MenuItem } from "@/lib/types";
 import { Send, X, Plus, Sparkles, Loader2 } from "lucide-react";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 
 interface Props {
   restaurantName: string;
@@ -95,9 +96,9 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
                   style={{ borderColor: primaryColor }}
-                  className="h-8 w-8 rounded-full border-2 overflow-hidden shrink-0"
+                  className="h-8 w-8 rounded-full border-2 overflow-hidden shrink-0 flex items-center justify-center bg-zinc-950"
                 >
-                  <img src="/images/logo.jpg" alt="Sofra AI" className="h-full w-full object-cover" />
+                  <SofraBrandLogo className="h-full w-full" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
@@ -233,9 +234,9 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
           />
           <div
             style={{ borderColor: primaryColor }}
-            className="relative h-14 w-14 rounded-full border-2 bg-zinc-950 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.2)] transition-transform duration-300 group-hover:scale-110 overflow-hidden"
+            className="relative h-14 w-14 rounded-full border-2 bg-zinc-950 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.2)] transition-transform duration-300 group-hover:scale-110 overflow-hidden flex items-center justify-center"
           >
-            <img src="/images/logo.jpg" alt="Sofra AI" className="h-full w-full rounded-full object-cover" />
+            <SofraBrandLogo className="h-full w-full" />
           </div>
           <span
             style={{ backgroundColor: primaryColor }}

@@ -3,6 +3,7 @@
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSofra } from "@/lib/store";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { Lock, ShieldCheck } from "lucide-react";
 
 interface Props {
@@ -38,11 +39,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   return (
     <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-6 sm:p-8 text-center space-y-5 shadow-2xl">
-        <img
-          src="/images/logo.jpg"
-          alt="SofraOS"
-          className="mx-auto h-14 w-14 rounded-2xl object-cover ring-1 ring-amber-500/40"
-        />
+        <SofraBrandLogo className="mx-auto h-16 w-16" />
         <div>
           <h1 className="text-lg font-black text-white">{screenTitle}</h1>
           <p className="text-xs text-zinc-400 mt-1">
