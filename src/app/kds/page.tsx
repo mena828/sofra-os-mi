@@ -48,42 +48,46 @@ function KDSInner() {
   ).length;
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-white flex flex-col">
       {/* Commercial KDS Telemetry Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#111318] px-4 py-3">
-        <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 sm:px-4 py-3">
+        <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <Link
               href="/pos"
-              className="rounded-lg border border-white/15 bg-white/5 p-2 text-zinc-300 hover:text-white"
+              className="rounded-xl border border-white/15 bg-white/5 p-2 text-zinc-300 hover:text-white shrink-0"
             >
               <ArrowRight className="h-4 w-4" />
             </Link>
             <img
               src="/images/logo.jpg"
               alt="SofraOS"
-              className="h-9 w-9 rounded-lg object-cover ring-1 ring-amber-500/30"
+              className="h-9 w-9 rounded-xl object-cover ring-1 ring-amber-500/40 shrink-0"
             />
-            <div>
-              <h1 className="text-base font-extrabold flex items-center gap-2">
-                <ChefHat className="h-4 w-4 text-amber-400" />
-                <span>شاشة المطبخ (KDS) — {restaurant.nameAr}</span>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5 truncate">
+                <ChefHat className="h-4 w-4 text-amber-400 shrink-0" />
+                <span className="truncate">المطبخ (KDS) — {restaurant.nameAr}</span>
               </h1>
-              <p className="text-[11px] text-zinc-400">
-                شبكة أفقية ثابتة — الأوردر لا يختفي إلا بالضغط على «تجهيز كامل»
+              <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                </span>
+                مباشر — الأوردر ثابت حتى الضغط على «تجهيز كامل»
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             {lateCount > 0 && (
-              <div className="flex items-center gap-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 px-3 py-1.5 text-xs font-black text-rose-300">
-                <AlertCircle className="h-4 w-4" />
+              <div className="flex items-center gap-1 rounded-xl bg-rose-500/20 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-black text-rose-300">
+                <AlertCircle className="h-3.5 w-3.5" />
                 <span>متأخر: {lateCount}</span>
               </div>
             )}
-            <div className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-black text-zinc-950">
-              أوردرات نشطة: {kitchenOrders.length}
+            <div className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-[11px] sm:text-xs font-black text-zinc-950 shadow-lg">
+              نشطة: {kitchenOrders.length}
             </div>
           </div>
         </div>
@@ -132,7 +136,7 @@ function KDSInner() {
               return (
                 <div
                   key={order.id}
-                  className="rounded-2xl border border-white/15 bg-[#12141B] overflow-hidden flex flex-col justify-between shadow-xl"
+                  className="rounded-3xl border border-white/15 border-t-white/25 bg-gradient-to-b from-white/[0.06] to-[#0E1117] overflow-hidden flex flex-col justify-between shadow-[0_20px_50px_rgba(0,0,0,0.65)]"
                 >
                   <div>
                     {/* High-Contrast Ticket Header */}

@@ -250,7 +250,7 @@ function CloudPOSInner() {
   const pendingCount = orders.filter((o) => o.status === "pending").length;
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-zinc-100 flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-zinc-100 flex flex-col">
       <ThermalReceipt80mm order={printOrder} restaurant={restaurant} />
 
       <div className="no-print flex-1 flex flex-col">
@@ -487,12 +487,12 @@ function CloudPOSInner() {
         )}
 
         {/* Main Split-Pane POS Workspace */}
-        <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0">
+        <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0 min-w-0">
           {/* RIGHT PANE: Orders Queue (7 Columns) */}
-          <div className="lg:col-span-7 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 space-y-4">
+          <div className="lg:col-span-7 min-w-0 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 space-y-4">
             {/* Channel Tabs (All / Dine-In / Delivery) + Status Filter Tabs */}
             <div className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {[
                   { id: "all", label: `الكل (${activeOrdersList.length})`, color: "amber" },
                   { id: "dine-in", label: `🍽️ الصالة (${dineInActiveCount})`, color: "amber" },
@@ -501,7 +501,7 @@ function CloudPOSInner() {
                   <button
                     key={ch.id}
                     onClick={() => setChannelFilter(ch.id as typeof channelFilter)}
-                    className={`rounded-xl py-2.5 px-3 text-xs font-black border transition ${
+                    className={`rounded-xl py-2 px-1.5 sm:py-2.5 sm:px-3 text-[11px] sm:text-xs font-black border transition truncate ${
                       channelFilter === ch.id
                         ? ch.color === "sky"
                           ? "border-sky-500 bg-sky-500/20 text-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.18)]"
@@ -515,7 +515,7 @@ function CloudPOSInner() {
               </div>
 
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1 rounded-xl bg-[#111318] p-1 border border-white/10 overflow-x-auto max-w-full">
+                <div className="no-scrollbar flex items-center gap-1 rounded-xl bg-[#111318] p-1 border border-white/10 overflow-x-auto max-w-full">
                   {[
                     { id: "all", label: `النشطة (${activeOrdersList.length})` },
                     { id: "pending", label: `انتظار (${pendingCount})` },
@@ -525,7 +525,7 @@ function CloudPOSInner() {
                     <button
                       key={t.id}
                       onClick={() => setFilter(t.id as typeof filter)}
-                      className={`rounded-lg px-3.5 py-2 text-xs font-extrabold transition ${
+                      className={`shrink-0 rounded-lg px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-extrabold transition ${
                         filter === t.id
                           ? "bg-amber-500 text-zinc-950"
                           : "text-zinc-400 hover:text-white"
@@ -574,7 +574,7 @@ function CloudPOSInner() {
                     <div
                       key={order.id}
                       onClick={() => setSelectedOrderId(order.id)}
-                      className={`rounded-2xl border p-4 cursor-pointer transition flex items-center justify-between gap-4 ${
+                      className={`rounded-2xl border p-3 sm:p-4 cursor-pointer transition flex items-center justify-between gap-2.5 sm:gap-4 ${
                         isSelected
                           ? "border-amber-500 bg-amber-500/[0.08] shadow-lg"
                           : order.status === "pending"
@@ -582,9 +582,9 @@ function CloudPOSInner() {
                           : "border-white/10 bg-[#111318] hover:border-white/25"
                       }`}
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                         <div
-                          className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl font-black text-sm ${
+                          className={`flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 flex-col items-center justify-center rounded-xl font-black text-xs sm:text-sm ${
                             order.status === "pending"
                               ? "bg-amber-500 text-zinc-950"
                               : order.status === "ready"
@@ -595,9 +595,9 @@ function CloudPOSInner() {
                           #{order.orderNumber}
                         </div>
 
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="inline-flex items-center gap-1 text-sm font-extrabold text-white">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-white truncate">
                               {order.type === "dine-in" ? (
                                 <>
                                   <Utensils className="h-3.5 w-3.5 text-amber-400" />
@@ -658,7 +658,7 @@ function CloudPOSInner() {
           </div>
 
           {/* LEFT PANE: Sticky Order Inspector & 80mm Receipt Terminal (5 Columns) */}
-          <div className="lg:col-span-5 bg-[#0E1015] p-4 sm:p-6 flex flex-col justify-between">
+          <div className="lg:col-span-5 min-w-0 bg-[#0E1015] p-3.5 sm:p-6 flex flex-col justify-between">
             {!selectedOrder ? (
               <div className="flex-1 flex flex-col items-center justify-center text-zinc-500 text-sm py-20">
                 <Receipt className="h-10 w-10 mb-3 opacity-30" />
@@ -667,7 +667,7 @@ function CloudPOSInner() {
             ) : (
               <div className="space-y-5">
                 {/* Inspector Header + Mode Switch */}
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
                   <div>
                     <h2 className="text-lg font-black text-white">
                       تفاصيل أوردر #{selectedOrder.orderNumber}
