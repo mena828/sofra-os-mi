@@ -88,7 +88,10 @@ export interface RestaurantConfig {
   plan: PlanTier;
   isOpen: boolean;
   vatRate: number; // e.g., 14
+  vatEnabled?: boolean;
   serviceRate: number; // e.g., 12
+  serviceEnabled?: boolean;
+  deliveryZonesEnabled?: boolean;
   tableCount: number;
   // Security settings
   geofencingEnabled: boolean;

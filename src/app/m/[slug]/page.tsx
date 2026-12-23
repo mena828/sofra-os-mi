@@ -136,6 +136,7 @@ function CustomerMenuPage() {
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpInput, setOtpInput] = useState("");
+  const [generatedOtp, setGeneratedOtp] = useState("4821");
   const [otpVerified, setOtpVerified] = useState(false);
 
   const [securityError, setSecurityError] = useState<string | null>(null);
@@ -203,7 +204,11 @@ function CustomerMenuPage() {
         !q ||
         item.nameAr.toLowerCase().includes(q) ||
         item.nameEn.toLowerCase().includes(q) ||
-        item.descAr.toLowerCase().includes(q);
+        item.descAr.toLowerCase().includes(q) ||
+        item.descEn.toLowerCase().includes(q) ||
+        item.addons.some(
+          (a) => a.nameAr.toLowerCase().includes(q) || a.nameEn.toLowerCase().includes(q)
+        );
       return matchCat && matchSearch;
     });
   }, [menuItems, visibleCategories, activeCategory, searchQuery]);
@@ -223,11 +228,19 @@ function CustomerMenuPage() {
 
   const discountAmount = appliedPromo ? Math.round((subtotal * appliedPromo.percent) / 100) : 0;
   const afterDiscount = Math.max(0, subtotal - discountAmount);
-  const vatAmount = Math.round(afterDiscount * (restaurant.vatRate / 100));
+  const vatAmount =
+    orderType === "dine-in" && restaurant.vatEnabled !== false
+      ? Math.round(afterDiscount * (restaurant.vatRate / 100))
+      : 0;
   const serviceAmount =
-    orderType === "dine-in" ? Math.round(afterDiscount * (restaurant.serviceRate / 100)) : 0;
+    orderType === "dine-in" && restaurant.serviceEnabled !== false
+      ? Math.round(afterDiscount * (restaurant.serviceRate / 100))
+      : 0;
   const deliveryZoneObj = restaurant.deliveryZones.find((z) => z.id === selectedZoneId);
-  const deliveryFee = orderType === "delivery" ? deliveryZoneObj?.fee || 25 : 0;
+  const deliveryFee =
+    orderType === "delivery" && restaurant.deliveryZonesEnabled !== false
+      ? deliveryZoneObj?.fee || 25
+      : 0;
   const grandTotal = afterDiscount + vatAmount + serviceAmount + deliveryFee;
 
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
@@ -1386,6 +1399,20 @@ function CustomerMenuPage() {
                             </button>
                           </div>
                         )}
+                        <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-zinc-400">محتاج مساعدة على الترابيزة؟</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCartOpen(false);
+                              setIsWaiterOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-white/15"
+                          >
+                            <Bell className="h-3 w-3" />
+                            نداء الويتر / الفاتورة
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-3.5 space-y-2.5 text-xs">
@@ -1411,7 +1438,11 @@ function CustomerMenuPage() {
                           {restaurant.deliveryOtpRequired && !otpVerified && (
                             <button
                               type="button"
-                              onClick={() => setOtpSent(true)}
+                              onClick={() => {
+                                const code = String(Math.floor(1000 + Math.random() * 9000));
+                                setGeneratedOtp(code);
+                                setOtpSent(true);
+                              }}
                               className="rounded-lg bg-sky-500 px-3 py-2 font-bold text-zinc-950"
                             >
                               إرسال OTP
@@ -1419,24 +1450,30 @@ function CustomerMenuPage() {
                           )}
                         </div>
                         {otpSent && !otpVerified && (
-                          <div className="flex items-center gap-2 rounded-lg bg-black/40 p-2">
-                            <input
-                              type="text"
-                              value={otpInput}
-                              onChange={(e) => setOtpInput(e.target.value)}
-                              placeholder="اكتب الكود (1234)"
-                              className="flex-1 rounded bg-zinc-900 px-2 py-1 text-amber-400 font-mono"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (otpInput === "1234") setOtpVerified(true);
-                                else setSecurityError("كود الـ OTP للتجربة هو 1234");
-                              }}
-                              className="rounded bg-emerald-500 px-3 py-1 font-bold text-zinc-950"
-                            >
-                              تأكيد
-                            </button>
+                          <div className="space-y-2 rounded-lg bg-black/40 p-2.5">
+                            <p className="text-[10px] text-emerald-300 font-bold">
+                              📩 رسالة تأكيد (واتساب / SMS): كود التحقق الخاص بك هو{" "}
+                              <span className="font-mono text-amber-400">{generatedOtp}</span>
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={otpInput}
+                                onChange={(e) => setOtpInput(e.target.value)}
+                                placeholder={`اكتب الكود (${generatedOtp})`}
+                                className="flex-1 rounded bg-zinc-900 px-2 py-1 text-amber-400 font-mono"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (otpInput.trim() === generatedOtp) setOtpVerified(true);
+                                  else setSecurityError(`كود الـ OTP غير صحيح (الكود المرسل: ${generatedOtp})`);
+                                }}
+                                className="rounded bg-emerald-500 px-3 py-1 font-bold text-zinc-950"
+                              >
+                                تأكيد
+                              </button>
+                            </div>
                           </div>
                         )}
                         {otpVerified && (
@@ -1444,17 +1481,19 @@ function CustomerMenuPage() {
                             <CheckCircle2 className="h-3.5 w-3.5" /> تم تأكيد رقم الموبايل ✓
                           </p>
                         )}
-                        <select
-                          value={selectedZoneId}
-                          onChange={(e) => setSelectedZoneId(e.target.value)}
-                          className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
-                        >
-                          {restaurant.deliveryZones.map((z) => (
-                            <option key={z.id} value={z.id}>
-                              {z.nameAr} (+{z.fee} ج.م توصيل)
-                            </option>
-                          ))}
-                        </select>
+                        {restaurant.deliveryZonesEnabled !== false && (
+                          <select
+                            value={selectedZoneId}
+                            onChange={(e) => setSelectedZoneId(e.target.value)}
+                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
+                          >
+                            {restaurant.deliveryZones.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.nameAr} (+{z.fee} ج.م توصيل)
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <input
                           type="text"
                           value={deliveryAddress}
@@ -1510,10 +1549,12 @@ function CustomerMenuPage() {
                           <span>-{discountAmount} ج.م</span>
                         </div>
                       )}
-                      <div className="flex justify-between text-zinc-400">
-                        <span>ضريبة القيمة المضافة ({restaurant.vatRate}%)</span>
-                        <span>{vatAmount} ج.م</span>
-                      </div>
+                      {vatAmount > 0 && (
+                        <div className="flex justify-between text-zinc-400">
+                          <span>ضريبة القيمة المضافة ({restaurant.vatRate}%)</span>
+                          <span>{vatAmount} ج.م</span>
+                        </div>
+                      )}
                       {serviceAmount > 0 && (
                         <div className="flex justify-between text-zinc-400">
                           <span>الخدمة ({restaurant.serviceRate}%)</span>

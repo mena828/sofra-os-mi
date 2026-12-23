@@ -769,6 +769,91 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Before & After SofraOS Comparison Section (Dark vs Glowing 3D) */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        <div className="text-center max-w-2xl mx-auto mb-10 space-y-2.5">
+          <span className="inline-block rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[11px] font-extrabold text-zinc-300">
+            {isAr ? "الفرق الحقيقي في التشغيل" : "BEFORE & AFTER SOFRAOS"}
+          </span>
+          <h2 className="text-2xl font-black text-white sm:text-4xl">
+            {isAr ? "مطعمك قبل سُفرة.. وبعد سُفرة" : "Your Restaurant Before & After"}
+          </h2>
+          <p className="text-sm text-zinc-400">
+            {isAr
+              ? "بدل ما تدفع آلاف الجنيهات في سيستم معقد وتضيع وقت الكاشير والويتر، شوف إزاي سُفرة بتوفرلك الوقت والفلوس"
+              : "See how SofraOS eliminates manual chaos and 25% delivery commissions"}
+          </p>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2 items-stretch">
+          {/* BEFORE: Dark Dimmed Card */}
+          <div className="rounded-[28px] border border-white/10 bg-[#0A0B0F] p-7 sm:p-8 space-y-5 opacity-85">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div>
+                <span className="text-[11px] font-mono font-bold text-rose-400/90">BEFORE SOFRA</span>
+                <h3 className="text-xl font-black text-zinc-200 mt-0.5">
+                  {isAr ? "قبل سُفرة — الفوضى والتكلفة العالية" : "Before — Manual Chaos & High Costs"}
+                </h3>
+              </div>
+              <span className="rounded-full bg-rose-500/15 border border-rose-500/30 px-3 py-1 text-xs font-bold text-rose-300">
+                {isAr ? "بطء وغلطات" : "Slow"}
+              </span>
+            </div>
+            <ul className="space-y-3.5 text-xs sm:text-sm text-zinc-400">
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
+                <span>سيستم تقليدي غالي ومصاريف صيانة وأجهزة وهاردوير مكلفة.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
+                <span>العميل يتصل، الكاشير يسيب شغله ويكتب الأوردر يدوي ويطبعه ويديه للمطبخ.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
+                <span>في الصالة: الويتر يروح للترابيزة، يكتب الطلب في ورقة، يرجع للكاشير، وبعدها الكاشير يطبع للمطبخ!</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
+                <span>عمولات تطبيقات التوصيل بتاكل حتى 25% من أرباحك كل شهر.</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* AFTER: Glowing Bright 3D Glassmorphic Card */}
+          <div className="relative rounded-[28px] border-2 border-amber-400/70 border-t-amber-200 bg-gradient-to-br from-amber-500/20 via-[#121620] to-emerald-500/10 backdrop-blur-2xl p-7 sm:p-8 space-y-5 shadow-[0_28px_80px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.28)]">
+            <div className="flex items-center justify-between border-b border-white/15 pb-4">
+              <div>
+                <span className="text-[11px] font-mono font-bold text-emerald-300">AFTER SOFRAOS</span>
+                <h3 className="text-xl font-black text-white mt-0.5">
+                  {isAr ? "بعد سُفرة — سرعة وأتمتة كاملة 100%" : "After — Instant Cloud Automation"}
+                </h3>
+              </div>
+              <span className="rounded-full bg-emerald-500 px-3 py-1 text-xs font-black text-zinc-950 shadow-lg shadow-emerald-500/30">
+                {isAr ? "0% عمولة" : "0% Fee"}
+              </span>
+            </div>
+            <ul className="space-y-3.5 text-xs sm:text-sm text-zinc-100 font-medium">
+              <li className="flex items-start gap-3">
+                <AnimatedCheck3D variant="emerald" index={0} />
+                <span>العميل يمسح الـ QR من موبايله، يتصفح منيو 3D، ويبعت الأوردر بنفسه في ثواني.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <AnimatedCheck3D variant="emerald" index={1} />
+                <span>الأوردر بيرن عند الكاشير ويطبع بون حراري 80mm تلقائياً (نسخة عميل + نسخة مطبخ) بدون أي تدخل.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <AnimatedCheck3D variant="emerald" index={2} />
+                <span>في الصالة: حماية GPS تلقائية + نداء الويتر وطلب الفاتورة بضغطة زر واحدة.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <AnimatedCheck3D variant="emerald" index={3} />
+                <span>وفر 100% من عمولات تطبيقات التوصيل + مساعد ذكي وكوبونات خصم تضاعف مبيعاتك.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       {/* Upgraded 3D Pricing Section */}
       <section id="pricing" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-12 space-y-4">
@@ -813,13 +898,13 @@ export default function LandingPage() {
           <div className="rounded-[28px] border border-white/15 border-t-white/30 bg-gradient-to-b from-white/[0.07] via-[#0E1016]/90 to-[#08090C]/95 backdrop-blur-2xl p-7 sm:p-8 flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-500 ease-out lg:[transform:rotateY(-8deg)_scale(0.97)] lg:hover:[transform:rotateY(0deg)_scale(1.01)]">
             <div>
               <div className="flex items-center justify-between">
-                <h3 className="text-xl font-black text-white">{isAr ? "ستارتر" : "Starter"}</h3>
+                <h3 className="text-xl font-black text-white">{isAr ? "Sofra-Starter" : "Sofra-Starter"}</h3>
                 <span className="rounded-lg bg-white/10 border border-white/10 px-2.5 py-1 text-[10px] font-mono font-bold text-zinc-300">
                   FREE
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-zinc-400">
-                {isAr ? "لتجربة المنيو الرقمي وعرض الأصناف بدون أوردرات" : "Digital menu showcase"}
+                {isAr ? "فرع واحد — لتجربة المنيو الرقمي وعرض الأصناف بدون أوردرات" : "1 Branch — Digital menu showcase"}
               </p>
 
               <div className="my-6 pb-6 border-b border-white/10 flex items-baseline gap-2">
@@ -890,12 +975,12 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-100">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> أوردرات صالة + دليفري بـ 0% عمولة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> حتى 3 فروع + أوردرات صالة ودليفري بـ 0% عمولة</li>
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={1} /> QR مخصص لكل ترابيزة يظهر برقمها عند الكاشير</li>
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> شاشة الكاشير POS + طباعة 80mm (عميل + مطبخ)</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> نداء الويتر وطلب الفاتورة + تتبع الطلب لايف</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> حماية الصالة (Geofencing + PIN يومي + Rate Limit)</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> ضريبة 14% وخدمة 12% + مناطق التوصيل + Z-Report</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> المساعد الذكي «سُفرة AI» + كوبونات الخصم ومولد Gemini</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> حماية الصالة بـ GPS + نداء الويتر وتتبع الطلب لايف</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> مناطق التوصيل + كاش وإنستاباي + Z-Report ومواعيد العمل</li>
               </ul>
             </div>
             <button
@@ -945,12 +1030,12 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> كل مميزات باقة سُفرة PRO بالكامل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> فروع غير محدودة + كل مميزات سُفرة PRO بالكامل</li>
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> شاشة المطبخ KDS + شاشة انتظار التيك أواي TV</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> مساعد العميل الذكي «سُفرة AI» + استيراد المنيو بالـ AI</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> محرك Upsell الذكي + شريط الهدية المجانية</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> كوبونات خصم + OTP للدليفري + تقييمات 1-Tap</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> تحكم كامل في الزوايا والإيموجي المتحركة وتعدد الفروع</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> استيراد المنيو بالكامل بالـ AI من صورة أو ملف PDF</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> محرك Upsell الذكي + هدية الفاتورة المجانية المخصصة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> تأكيد OTP للدليفري + تقييمات 1-Tap + سجل محاسبي كامل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> تحكم كامل في الزوايا والإيموجي المتحركة وتخصيص الهوية</li>
               </ul>
             </div>
             <button
