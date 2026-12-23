@@ -41,9 +41,10 @@ import {
   Wallet,
   MessageCircle,
   Clock,
+  Bike,
 } from "lucide-react";
 
-type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr" | "promos";
+type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr" | "promos" | "delivery";
 
 export default function OwnerDashboardPage() {
   const {
@@ -429,6 +430,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             { id: "staff", label: "طاقم العمل وروابط PIN", icon: Users },
             { id: "qr", label: "مركز الـ QR والترابيزات", icon: QrCode },
             { id: "promos", label: "كوبونات الخصم والـ AI", icon: Sparkles },
+            { id: "delivery", label: "مناطق التوصيل وأسعارها", icon: Bike },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -1973,125 +1975,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 })}
               </div>
 
-              {/* Delivery Zones */}
-              <div className="border-t border-white/10 pt-5 space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h3 className="font-bold text-white text-sm">مناطق التوصيل وأسعارها</h3>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      فعّل أو ألغِ ظهور مناطق التوصيل ورسومها في سلة الدليفري وبون الكاشير
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateRestaurant({ deliveryZonesEnabled: restaurant.deliveryZonesEnabled === false })
-                    }
-                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                      restaurant.deliveryZonesEnabled !== false
-                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                        : "bg-zinc-800 text-zinc-400 border border-white/10"
-                    }`}
-                  >
-                    {restaurant.deliveryZonesEnabled !== false ? "مفعل في الدليفري ✓" : "ملغي (بدون رسوم مناطق)"}
-                  </button>
-                </div>
-
-                {/* Per-KM Estimated Delivery Pricing */}
-                <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border border-white/10 bg-white/[0.02] p-3.5 text-xs">
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      سعر الكيلومتر الواحد (ج.م / كم) — يُضرب في المسافة
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.5"
-                      value={restaurant.deliveryPricePerKm ?? 3}
-                      onChange={(e) =>
-                        updateRestaurant({ deliveryPricePerKm: Number(e.target.value) || 0 })
-                      }
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-amber-400 font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      حد أدنى للتوصيل (اختياري — 0 للضرب المباشر)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={restaurant.deliveryBaseFee ?? 0}
-                      onChange={(e) =>
-                        updateRestaurant({ deliveryBaseFee: Number(e.target.value) || 0 })
-                      }
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="text"
-                    value={zoneName}
-                    onChange={(e) => setZoneName(e.target.value)}
-                    placeholder="اسم المنطقة (مثلاً: المسلة)"
-                    className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
-                  />
-                  <input
-                    type="number"
-                    value={zoneFee}
-                    onChange={(e) => setZoneFee(e.target.value)}
-                    placeholder="الرسوم"
-                    className="w-24 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!zoneName.trim()) return;
-                      updateRestaurant({
-                        deliveryZones: [
-                          ...restaurant.deliveryZones,
-                          {
-                            id: `z-${Date.now()}`,
-                            nameAr: zoneName.trim(),
-                            nameEn: zoneName.trim(),
-                            fee: Number(zoneFee) || 20,
-                          },
-                        ],
-                      });
-                      setZoneName("");
-                    }}
-                    className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950"
-                  >
-                    إضافة منطقة
-                  </button>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {restaurant.deliveryZones.map((z) => (
-                    <div
-                      key={z.id}
-                      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
-                    >
-                      <span className="font-bold text-white">{z.nameAr}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-amber-400 font-bold">{z.fee} ج.م</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateRestaurant({
-                              deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
-                            })
-                          }
-                          className="text-zinc-500 hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* Explicit Save Changes Footer */}
               <div className="border-t border-white/10 pt-5 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-[11px] text-zinc-400">
@@ -3141,6 +3024,144 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </p>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* 9. DEDICATED DELIVERY ZONES & PER-KM PRICING TAB */}
+          {activeTab === "delivery" && (
+            <div className="rounded-3xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-6">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+                    <Bike className="h-5 w-5 text-sky-400" />
+                    مناطق التوصيل وأسعارها
+                  </h2>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    تحكم كامل في أحياء التوصيل وسعر الكيلومتر التقريبي، أو ألغِ رسوم المناطق بالكامل بضغطة واحدة.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateRestaurant({ deliveryZonesEnabled: restaurant.deliveryZonesEnabled === false })
+                  }
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                    restaurant.deliveryZonesEnabled !== false
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                      : "bg-zinc-800 text-zinc-400 border border-white/10"
+                  }`}
+                >
+                  {restaurant.deliveryZonesEnabled !== false
+                    ? "مفعل في الدليفري ✓"
+                    : "ملغي (بدون رسوم مناطق)"}
+                </button>
+              </div>
+
+              {/* Per-KM Estimated Delivery Pricing */}
+              <div className="grid gap-4 sm:grid-cols-2 rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-300 mb-1.5">
+                    سعر الكيلومتر الواحد (ج.م / كم) — يُضرب في المسافة
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={restaurant.deliveryPricePerKm ?? 3}
+                    onChange={(e) =>
+                      updateRestaurant({ deliveryPricePerKm: Number(e.target.value) || 0 })
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-amber-400 font-black"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-300 mb-1.5">
+                    حد أدنى للتوصيل (اختياري — 0 للضرب المباشر)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={restaurant.deliveryBaseFee ?? 0}
+                    onChange={(e) =>
+                      updateRestaurant({ deliveryBaseFee: Number(e.target.value) || 0 })
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white font-bold"
+                  />
+                </div>
+              </div>
+
+              {/* Add Delivery Zone */}
+              <div className="space-y-3">
+                <h3 className="text-sm font-bold text-white">الأحياء والمناطق الثابتة</h3>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={zoneName}
+                    onChange={(e) => setZoneName(e.target.value)}
+                    placeholder="اسم المنطقة (مثلاً: المسلة)"
+                    className="w-full sm:flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    value={zoneFee}
+                    onChange={(e) => setZoneFee(e.target.value)}
+                    placeholder="الرسوم (ج.م)"
+                    className="w-full sm:w-28 rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-xs text-amber-400 font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!zoneName.trim()) return;
+                      updateRestaurant({
+                        deliveryZones: [
+                          ...restaurant.deliveryZones,
+                          {
+                            id: `z-${Date.now()}`,
+                            nameAr: zoneName.trim(),
+                            nameEn: zoneName.trim(),
+                            fee: Number(zoneFee) || 20,
+                          },
+                        ],
+                      });
+                      setZoneName("");
+                    }}
+                    className="w-full sm:w-auto rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    + إضافة منطقة
+                  </button>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {restaurant.deliveryZones.map((z) => (
+                    <div
+                      key={z.id}
+                      className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs"
+                    >
+                      <span className="font-bold text-white">{z.nameAr}</span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="rounded-lg bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-300 font-black">
+                          {z.fee} ج.م
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRestaurant({
+                              deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
+                            })
+                          }
+                          className="text-zinc-500 hover:text-rose-400 p-1"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="text-[11px] text-zinc-400 pt-2">
+                  💡 بالإضافة للمناطق دي، العميل بيظهرله خيار <strong className="text-amber-300">«منطقة أخرى (يُحدد مع الكاشير)»</strong> وبيحسب المسافة بالكيلومتر تلقائياً.
+                </p>
+              </div>
             </div>
           )}
         </main>
