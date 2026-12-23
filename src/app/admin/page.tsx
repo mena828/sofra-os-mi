@@ -652,43 +652,62 @@ export default function SuperAdminPage() {
 
   if (!authed) {
     return (
-      <div className="min-h-screen bg-[#05070B] text-zinc-100 flex items-center justify-center p-4 relative overflow-hidden">
+      <div className="min-h-screen bg-[#05070B] text-zinc-100 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+        {/* Security Grid Background */}
+        <div
+          className="pointer-events-none fixed inset-0 opacity-[0.04]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
+            backgroundSize: "36px 36px",
+          }}
+        />
         <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-amber-500/10 blur-[120px]" />
-          <div className="absolute bottom-0 right-10 h-72 w-72 rounded-full bg-sky-500/10 blur-[120px]" />
+          <div className="absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-amber-500/12 blur-[120px]" />
+          <div className="absolute bottom-0 right-10 h-72 w-72 rounded-full bg-rose-500/10 blur-[130px]" />
         </div>
 
-        <div className="relative w-full max-w-md rounded-3xl border border-white/15 border-t-white/25 bg-[#0A0D14]/90 backdrop-blur-2xl p-6 sm:p-8 shadow-[0_32px_90px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)] space-y-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="relative shrink-0 flex items-center justify-center">
-                <span className="absolute -inset-2 rounded-full bg-amber-500/20 blur-xl" />
-                <img
-                  src="/images/logo.jpg"
-                  alt="SofraOS"
-                  className="relative h-12 w-12 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
-                />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <h1 className="text-lg font-black text-white whitespace-nowrap">لوحة تحكم المطور</h1>
-                <div className="flex items-center gap-2 flex-nowrap">
-                  <span className="font-agoka text-sm sm:text-base leading-normal text-amber-300 whitespace-nowrap">
-                    Mena Emad
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">
-                    <span>مدير المنصة</span>
-                    <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
-                  </span>
+        {/* Restricted Access Top Badge */}
+        <div className="relative mb-4 inline-flex items-center gap-2 rounded-full border border-rose-500/35 bg-rose-500/10 backdrop-blur-xl px-4 py-1.5 text-[11px] font-black text-rose-300 shadow-[0_0_24px_rgba(244,63,94,0.15)]">
+          <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+          <span>منطقة محظورة • مصرح لمالك ومطور المنصة فقط</span>
+        </div>
+
+        {/* Glowing Border Wrapper */}
+        <div className="relative w-full max-w-md rounded-3xl p-[1px] bg-gradient-to-br from-amber-400/45 via-white/20 to-amber-500/35 shadow-[0_32px_90px_rgba(0,0,0,0.85),0_0_32px_rgba(245,158,11,0.14)]">
+          <div className="w-full rounded-[23px] bg-[#0A0D14]/95 backdrop-blur-2xl p-6 sm:p-8 space-y-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="relative shrink-0 flex items-center justify-center">
+                  <span className="absolute -inset-2 rounded-full bg-amber-500/20 blur-xl" />
+                  <img
+                    src="/images/logo.jpg"
+                    alt="SofraOS"
+                    className="relative h-12 w-12 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                  />
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <h1 className="text-lg font-black text-white whitespace-nowrap leading-none">
+                    لوحة تحكم المطور
+                  </h1>
+                  <div className="flex items-center gap-2 flex-nowrap">
+                    <span className="font-agoka text-base leading-none text-amber-300 whitespace-nowrap pt-1 drop-shadow-[0_0_10px_rgba(251,191,36,0.45)]">
+                      Mena Emad
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-black text-emerald-300 whitespace-nowrap shrink-0 leading-none">
+                      <span>مدير المنصة</span>
+                      <BadgeCheck className="h-3 w-3 text-emerald-400 -mt-0.5" />
+                    </span>
+                  </div>
                 </div>
               </div>
+              <Link
+                href="/"
+                className="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
-            <Link
-              href="/"
-              className="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
 
           {!recoverMode ? (
             <form onSubmit={handleLogin} className="space-y-4">
@@ -805,6 +824,7 @@ export default function SuperAdminPage() {
               </div>
             </form>
           )}
+          </div>
         </div>
       </div>
     );
