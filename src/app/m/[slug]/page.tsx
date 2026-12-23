@@ -436,17 +436,20 @@ function CustomerMenuPage() {
         return;
       }
     } else {
-      // Delivery / Takeaway checks
+      // Delivery / Takeaway checks (11-digit +20 Egyptian phone, no OTP friction)
       if (orderType === "delivery") {
-        if (!customerName.trim() || customerPhone.trim().length < 10 || !deliveryAddress.trim()) {
+        const cleanPhone = customerPhone.replace(/\D/g, "");
+        if (!customerName.trim() || !deliveryAddress.trim()) {
           setSecurityError(
-            isAr ? "برجاء إدخال الاسم ورقم الموبايل والعنوان بالكامل" : "Please fill name, phone, and address"
+            isAr ? "برجاء إدخال الاسم والعنوان بالتفصيل" : "Please fill your name and delivery address"
           );
           return;
         }
-        if (restaurant.deliveryOtpRequired && !otpVerified) {
+        if (!/^01[0125]\d{8}$/.test(cleanPhone)) {
           setSecurityError(
-            isAr ? "برجاء تأكيد رقم الموبايل بكود الـ OTP أولاً" : "Please verify your phone via OTP first"
+            isAr
+              ? "رقم الموبايل ده غلط يا باشا — لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015"
+              : "Please enter a valid 11-digit Egyptian mobile number"
           );
           return;
         }
@@ -1489,7 +1492,7 @@ function CustomerMenuPage() {
                       <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-3.5 space-y-2.5 text-xs">
                         <p className="font-bold text-sky-300 flex items-center gap-1.5">
                           <MapPin className="h-4 w-4" />
-                          بيانات التوصيل وتأكيد الموبايل (OTP)
+                          بيانات التوصيل (تأكيد هاتفي عبر الكاشير)
                         </p>
                         <input
                           type="text"
@@ -1498,98 +1501,23 @@ function CustomerMenuPage() {
                           placeholder="الاسم بالكامل"
                           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
                         />
-                        <div className="flex gap-2">
+                        <div className="flex items-center gap-2" dir="ltr">
+                          <span className="shrink-0 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-2 text-xs font-mono font-black text-amber-300">
+                            +20
+                          </span>
                           <input
                             type="tel"
+                            inputMode="numeric"
+                            maxLength={11}
                             value={customerPhone}
-                            onChange={(e) => setCustomerPhone(e.target.value)}
-                            placeholder="رقم الموبايل (010...)"
-                            className="flex-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
+                            onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                            placeholder="01234567890"
+                            className="flex-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 font-mono text-white"
                           />
-                          {restaurant.deliveryOtpRequired && !otpVerified && (
-                            <button
-                              type="button"
-                              disabled={otpSending}
-                              onClick={async () => {
-                                if (customerPhone.trim().length < 10) {
-                                  setSecurityError("برجاء إدخال رقم موبايل صحيح أولاً (مثلاً: 01012345678)");
-                                  return;
-                                }
-                                setSecurityError(null);
-                                if (isFirebaseOtpConfigured()) {
-                                  try {
-                                    setOtpSending(true);
-                                    const res = await sendFirebasePhoneOtp(
-                                      customerPhone,
-                                      "sofra-recaptcha-container"
-                                    );
-                                    setFirebaseConfirm(res);
-                                    setOtpSent(true);
-                                  } catch {
-                                    setSecurityError(
-                                      "تعذر إرسال كود الـ SMS — تأكد من تفعيل Phone Auth وإضافة الدومين في Firebase."
-                                    );
-                                  } finally {
-                                    setOtpSending(false);
-                                  }
-                                } else {
-                                  const code = String(Math.floor(1000 + Math.random() * 9000));
-                                  setGeneratedOtp(code);
-                                  setOtpSent(true);
-                                }
-                              }}
-                              className="rounded-lg bg-sky-500 px-3 py-2 font-bold text-zinc-950 disabled:opacity-50"
-                            >
-                              {otpSending ? "جاري الإرسال..." : "إرسال OTP"}
-                            </button>
-                          )}
                         </div>
-                        <div id="sofra-recaptcha-container" />
-                        {otpSent && !otpVerified && (
-                          <div className="space-y-2 rounded-xl border border-sky-500/25 bg-black/40 p-3">
-                            <p className="text-[11px] text-emerald-300 font-bold">
-                              {firebaseConfirm
-                                ? "✓ تم إرسال كود التحقق عبر رسالة SMS إلى موبايلك."
-                                : "✓ تم إرسال كود التحقق إلى رقم موبايلك."}
-                            </p>
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                value={otpInput}
-                                onChange={(e) => setOtpInput(e.target.value)}
-                                placeholder="أدخل كود التحقق"
-                                className="flex-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-center font-mono text-sm tracking-widest text-amber-400 focus:border-sky-500 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (firebaseConfirm) {
-                                    try {
-                                      await firebaseConfirm.confirm(otpInput.trim());
-                                      setOtpVerified(true);
-                                      setSecurityError(null);
-                                    } catch {
-                                      setSecurityError("كود التحقق غير صحيح أو منتهي — تأكد من رسالة الـ SMS.");
-                                    }
-                                  } else if (otpInput.trim() === generatedOtp) {
-                                    setOtpVerified(true);
-                                    setSecurityError(null);
-                                  } else {
-                                    setSecurityError("كود التحقق غير صحيح — تأكد من الكود المرسل لموبايلك.");
-                                  }
-                                }}
-                                className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-black text-zinc-950"
-                              >
-                                تأكيد
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                        {otpVerified && (
-                          <p className="text-emerald-400 font-bold flex items-center gap-1">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> تم تأكيد رقم الموبايل ✓
+                        {customerPhone.length > 0 && !/^01[0125]\d{8}$/.test(customerPhone) && (
+                          <p className="text-[10px] font-bold text-rose-400">
+                            الرقم لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015 ({customerPhone.length}/11)
                           </p>
                         )}
                         {restaurant.deliveryZonesEnabled !== false && (

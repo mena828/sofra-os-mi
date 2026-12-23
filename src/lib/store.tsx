@@ -361,19 +361,26 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     lastLocalWriteAtRef.current = Date.now();
     setState((prev) => {
       const next = pruneStateForStorage(updater(prev));
+      const isDemoTenant = next.restaurant.slug === "nile-grill";
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        // Sync across open tabs in the same browser session
         const channel = new BroadcastChannel(CHANNEL_NAME);
         channel.postMessage({ type: "STATE_SYNC", payload: next });
         channel.close();
+        if (!isDemoTenant) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        }
       } catch {
         // Ignore storage errors
       }
-      fetch("/api/tenant-sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: next.restaurant.slug, state: next }),
-      }).catch(() => {});
+      // Never persist public demo ("nile-grill") changes to Supabase so each visitor gets a clean demo on refresh
+      if (!isDemoTenant) {
+        fetch("/api/tenant-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: next.restaurant.slug, state: next }),
+        }).catch(() => {});
+      }
       return next;
     });
   }, []);

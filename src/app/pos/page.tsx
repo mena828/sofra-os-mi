@@ -728,11 +728,22 @@ function CloudPOSInner() {
                 {inspectorTab === "details" ? (
                   <div className="space-y-4">
                     {selectedOrder.type === "delivery" && (
-                      <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-xs space-y-1">
-                        <p className="font-bold text-sky-300">
-                          {selectedOrder.customerName} — {selectedOrder.customerPhone}
-                        </p>
-                        <p className="text-zinc-300">{selectedOrder.deliveryAddress}</p>
+                      <div className="space-y-2">
+                        <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-xs space-y-1">
+                          <p className="font-bold text-sky-300">
+                            {selectedOrder.customerName} — {selectedOrder.customerPhone}
+                          </p>
+                          <p className="text-zinc-300">{selectedOrder.deliveryAddress}</p>
+                        </div>
+                        <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200 flex items-start gap-2">
+                          <span className="text-base leading-none">📞</span>
+                          <div>
+                            <p className="font-black text-amber-300">تنبيه تأكيد الطلب قبل التجهيز:</p>
+                            <p className="text-[11px] text-zinc-200 mt-0.5">
+                              برجاء الاتصال على العميل (<strong className="font-mono text-white" dir="ltr">{selectedOrder.customerPhone}</strong>) للتأكد من جدية الطلب وتأكيد العنوان قبل التجهيز والطباعة.
+                            </p>
+                          </div>
+                        </div>
                       </div>
                     )}
 
