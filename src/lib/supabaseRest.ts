@@ -68,6 +68,13 @@ export async function fetchAllTenants<T>(): Promise<
   }
 }
 
+export function normalizeEgyptPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("0020")) return "0" + digits.slice(4);
+  if (digits.startsWith("20") && digits.length >= 12) return "0" + digits.slice(2);
+  return digits;
+}
+
 export async function checkDuplicateOwner(
   email: string,
   phone: string
@@ -75,28 +82,34 @@ export async function checkDuplicateOwner(
   if (!isSupabaseConfigured()) return { duplicateEmail: false, duplicatePhone: false };
   try {
     const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone.trim();
+    const normPhone = normalizeEgyptPhone(phone);
     const filters: string[] = [];
     if (cleanEmail) filters.push(`state->restaurant->>ownerEmail.ilike.${encodeURIComponent(cleanEmail)}`);
-    if (cleanPhone) filters.push(`state->restaurant->>ownerPhone.eq.${encodeURIComponent(cleanPhone)}`);
+    if (normPhone) {
+      filters.push(`state->restaurant->>ownerPhone.eq.${encodeURIComponent(normPhone)}`);
+      if (phone.trim() !== normPhone) {
+        filters.push(`state->restaurant->>ownerPhone.eq.${encodeURIComponent(phone.trim())}`);
+      }
+    }
     if (filters.length === 0) return { duplicateEmail: false, duplicatePhone: false };
 
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/sofra_tenants?or=(${filters.join(",")})&select=slug,state->restaurant->>ownerEmail,state->restaurant->>ownerPhone&limit=5`,
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?or=(${filters.join(",")})&select=slug,restaurant:state->restaurant&limit=5`,
       { headers: getHeaders(), cache: "no-store" }
     );
     if (!res.ok) return { duplicateEmail: false, duplicatePhone: false };
     const rows = (await res.json()) as Array<{
       slug: string;
-      ownerEmail?: string;
-      ownerPhone?: string;
+      restaurant?: { ownerEmail?: string; ownerPhone?: string };
     }>;
     if (!Array.isArray(rows)) return { duplicateEmail: false, duplicatePhone: false };
     const duplicateEmail = Boolean(
-      cleanEmail && rows.some((r) => (r.ownerEmail || "").toLowerCase() === cleanEmail)
+      cleanEmail &&
+        rows.some((r) => (r.restaurant?.ownerEmail || "").trim().toLowerCase() === cleanEmail)
     );
     const duplicatePhone = Boolean(
-      cleanPhone && rows.some((r) => (r.ownerPhone || "").trim() === cleanPhone)
+      normPhone &&
+        rows.some((r) => normalizeEgyptPhone(r.restaurant?.ownerPhone || "") === normPhone)
     );
     return { duplicateEmail, duplicatePhone };
   } catch {

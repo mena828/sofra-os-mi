@@ -164,6 +164,7 @@ export function AuthSubscriptionModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [dupField, setDupField] = useState<"phone" | "email" | "both" | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
 
   // Payment Step State
@@ -238,6 +239,7 @@ export function AuthSubscriptionModal({
     e.preventDefault();
     setPayError(null);
     setFormError(null);
+    setDupField(null);
 
     if (mode === "login") {
       setLoginLoading(true);
@@ -313,6 +315,7 @@ export function AuthSubscriptionModal({
       });
       const dupData = await dupRes.json();
       if (!dupRes.ok || !dupData.ok) {
+        setDupField(dupData.field || null);
         setFormError(dupData.error || "رقم الموبايل أو البريد الإلكتروني مسجل بالفعل");
         return;
       }
@@ -335,6 +338,7 @@ export function AuthSubscriptionModal({
       // fallback to cleanSlug
     }
 
+    const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
     if (plan === "free") {
       createNewRestaurant({
         nameAr: nameAr.trim() || "مطعم سُفرة",
@@ -342,7 +346,7 @@ export function AuthSubscriptionModal({
         city,
         plan: "free",
         ownerEmail: email.trim().toLowerCase(),
-        ownerPhone: phone.trim(),
+        ownerPhone: cleanPhone || phone.trim(),
         ownerPassword: password,
       });
       onClose();
@@ -359,13 +363,14 @@ export function AuthSubscriptionModal({
       return;
     }
     const restName = nameAr.trim() || "مطعم سُفرة";
+    const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
     createNewRestaurant({
       nameAr: restName,
       slug: cleanSlug,
       city,
       plan: "free",
       ownerEmail: email.trim().toLowerCase(),
-      ownerPhone: phone.trim(),
+      ownerPhone: cleanPhone || phone.trim(),
       ownerPassword: password,
     });
     const methodLabel = payMethod === "instapay" ? "إنستاباي (InstaPay)" : "فودافون كاش";
@@ -635,7 +640,11 @@ export function AuthSubscriptionModal({
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="01012345678"
                           required
-                          className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                          className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
+                            dupField === "email" || dupField === "both"
+                              ? "border-rose-500 focus:border-rose-400"
+                              : "border-white/15 focus:border-amber-500"
+                          }`}
                         />
                       </div>
                     </>
@@ -691,7 +700,11 @@ export function AuthSubscriptionModal({
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="owner@restaurant.eg"
                           required
-                          className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                          className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
+                            dupField === "email" || dupField === "both"
+                              ? "border-rose-500 focus:border-rose-400"
+                              : "border-white/15 focus:border-amber-500"
+                          }`}
                         />
                       </div>
 
@@ -706,7 +719,11 @@ export function AuthSubscriptionModal({
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="••••••••"
                           required
-                          className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                          className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
+                            dupField === "email" || dupField === "both"
+                              ? "border-rose-500 focus:border-rose-400"
+                              : "border-white/15 focus:border-amber-500"
+                          }`}
                         />
                         {mode === "register" && (
                           <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold">

@@ -23,15 +23,33 @@ export async function POST(req: Request) {
         body.email || "",
         body.phone || ""
       );
+      if (duplicateEmail && duplicatePhone) {
+        return NextResponse.json(
+          {
+            ok: false,
+            field: "both",
+            error: "رقم الموبايل والبريد الإلكتروني مسجلين بحساب مطعم تاني بالفعل — استخدم بيانات جديدة أو سجل دخول!",
+          },
+          { status: 409 }
+        );
+      }
       if (duplicatePhone) {
         return NextResponse.json(
-          { ok: false, error: "رقم الموبايل ده مربوط بحساب مطعم تاني بالفعل!" },
+          {
+            ok: false,
+            field: "phone",
+            error: "رقم الموبايل ده مربوط بحساب مطعم تاني بالفعل — جرب رقم تاني أو سجل دخول!",
+          },
           { status: 409 }
         );
       }
       if (duplicateEmail) {
         return NextResponse.json(
-          { ok: false, error: "البريد الإلكتروني ده مسجل بحساب مطعم تاني بالفعل!" },
+          {
+            ok: false,
+            field: "email",
+            error: "البريد الإلكتروني ده مسجل بحساب مطعم تاني بالفعل — جرب إيميل تاني أو سجل دخول!",
+          },
           { status: 409 }
         );
       }
