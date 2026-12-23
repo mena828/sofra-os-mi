@@ -924,9 +924,10 @@ export default function LandingPage() {
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> منيو QR تفاعلي 3D + 3 قوالب و4 خطوط عربية</li>
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> شاشة الكاشير السحابية (POS) + إضافة حسابات الكاشير</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> حماية الصالة بالـ GPS + نداء الويتر وتقييم الطلبات</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> حماية الصالة بالـ GPS + نداء الويتر وتقييم الطلبات (1-Tap)</li>
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> تقارير المبيعات اللحظية (Z-Report) + استيراد المنيو بالـ AI</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> دعم العربية (RTL) والإنجليزية (LTR) بدون أي عمولة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> تسجيل مؤمّن بكود تحقق إيميل (OTP) + ضغط تلقائي للصور</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> دعم العربية (RTL) والإنجليزية (LTR) بدون أي عمولة</li>
               </ul>
             </div>
             <button
@@ -982,10 +983,10 @@ export default function LandingPage() {
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-100">
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> كل مميزات Starter + حتى 3 فروع بـ 0% عمولة</li>
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={1} /> مصمم البون الحراري (80mm / 58mm / A4) + QR أسفل البون</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> المساعد الذكي «سُفرة AI» + كوبونات الخصم ومولد Gemini</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> مناطق التوصيل وحساب المسافة بالكيلو + تحكم مواعيد العمل</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> الدفع كاش وإنستاباي + تأكيد أوردرات الدليفري بالـ OTP</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> هدية الفاتورة المجانية + QR مخصص لكل ترابيزة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> المساعد الذكي «سُفرة AI» + محرك Upsell الذكي لزيادة الفاتورة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> كوبونات الخصم + برومبت Gemini الجاهز لتصميم العروض</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> مناطق التوصيل وحساب المسافة بالكيلو + تحكم مواعيد العمل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> الدفع كاش وإنستاباي (مع إرسال السكرين) + OTP للدليفري + هدية الفاتورة</li>
               </ul>
             </div>
             <button

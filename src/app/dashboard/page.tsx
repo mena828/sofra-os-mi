@@ -3470,9 +3470,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       باقة سُفرة {PLAN_DISPLAY[restaurant.plan || "free"]}
                     </h2>
                     <p className="text-xs text-zinc-300 mt-1">
-                      {restaurant.subscriptionEndsAt
+                      {restaurant.plan !== "free" && restaurant.subscriptionEndsAt
                         ? `متبقي على التجديد: ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
-                        : "الاشتراك مفعل ونشط على حساب مطعمك"}
+                        : "الاشتراك مفعل مجاناً بدون مدة انتهاء"}
                     </p>
                   </div>
                 </div>
@@ -3491,10 +3491,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     period: "ابدأ فوراً بدون تكلفة",
                     highlight: false,
                     features: [
-                      "منيو QR تفاعلي بتصميم 3D كامل",
+                      "منيو QR تفاعلي بتصميم 3D + 3 قوالب",
                       "شاشة الكاشير (POS) + إضافة الكاشيرات",
                       "حماية الصالة بالـ GPS + نداء الويتر",
-                      "التقارير والـ Z-Report اللحظية",
+                      "تقارير Z-Report اللحظية + استيراد بالـ AI",
+                      "تأكيد إيميل (OTP) + ضغط تلقائي للصور",
                     ],
                   },
                   {
@@ -3504,10 +3505,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     period: "شهرياً — الأكثر طلباً",
                     highlight: true,
                     features: [
-                      "كل مميزات Starter بالكامل",
+                      "كل مميزات Starter + حتى 3 فروع",
                       "مصمم البون الحراري (80mm / 58mm / A4)",
-                      "كوبونات الخصم + المساعد الذكي سُفرة AI",
-                      "مناطق التوصيل وحساب المسافة بالكيلو",
+                      "المساعد الذكي سُفرة AI + محرك Upsell",
+                      "كوبونات الخصم + برومبت Gemini للعروض",
+                      "مناطق التوصيل بالكيلو + مواعيد العمل + OTP",
                     ],
                   },
                   {
@@ -3517,10 +3519,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     period: "شهرياً — للمطاعم الاحترافية",
                     highlight: false,
                     features: [
-                      "كل مميزات PRO بالكامل",
-                      "شاشة المطبخ التفاعلية (KDS) المباشرة",
+                      "فروع غير محدودة + كل مميزات PRO بالكامل",
+                      "شاشة المطبخ التفاعلية (KDS) بكود PIN",
                       "شاشة انتظار العملاء (Queue TV) بـ PIN",
-                      "تعدد الفروع ودومين مخصص وأولوية دعم",
+                      "صلاحيات متعددة للطاقم والمطبخ",
+                      "تخصيص متقدم للزوايا والإيموجي وأولوية دعم",
                     ],
                   },
                 ].map((tier) => {
