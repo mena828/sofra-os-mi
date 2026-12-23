@@ -977,8 +977,8 @@ export default function SuperAdminPage() {
       />
 
       {/* Floating Centered Glassmorphic Header (Matching Main Website Top Navbar) */}
-      <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-6xl px-2.5 sm:px-6">
-        <div className="flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/80 px-3 sm:px-4 py-2 sm:py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-7xl px-2.5 sm:px-6">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/80 px-3.5 sm:px-5 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           {/* Right: New Brand Crest + سُفرة من أسوان + Developer & Mena Emad */}
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -1002,17 +1002,17 @@ export default function SuperAdminPage() {
               </span>
             </button>
 
-            <div className="flex items-center gap-3 min-w-0">
-              <SofraWordmark className="text-[22px] sm:text-[25px] -translate-y-[0.06em] shrink-0" />
+            <div className="flex items-center gap-3.5 min-w-0">
+              <SofraWordmark className="text-[20px] sm:text-[23px] -translate-y-[0.06em] shrink-0" />
 
-              <div className="hidden sm:block h-7 w-px bg-white/15 shrink-0" />
+              <div className="hidden sm:block h-8 w-px bg-white/15 shrink-0" />
 
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                  <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap">
                     لوحة تحكم المطور
                   </h1>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300 whitespace-nowrap">
                     <span className="relative flex h-1.5 w-1.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                       <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
@@ -1020,11 +1020,11 @@ export default function SuperAdminPage() {
                     مباشر
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-agoka text-sm sm:text-base leading-none text-amber-300">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <span className="font-agoka text-xs sm:text-sm leading-none text-amber-300 whitespace-nowrap">
                     Mena Emad
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
                     • مدير المنصة
                     <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
                   </span>
@@ -1033,8 +1033,8 @@ export default function SuperAdminPage() {
             </div>
           </div>
 
-          {/* Center: Clean Nav Links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-zinc-300">
+          {/* Center: Clean Nav Links (Wide Desktop only; Sidebar handles lg) */}
+          <nav className="hidden xl:flex items-center gap-5 text-xs font-bold text-zinc-300">
             {navItems.map((tab) => (
               <button
                 key={tab.id}
