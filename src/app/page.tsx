@@ -4,7 +4,11 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
-import { SofraWordmark } from "@/components/SofraWordmark";
+import {
+  SofraWordmark,
+  SofraCrestIcon,
+  SOFRA_WORDMARK_VARIANT,
+} from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
@@ -84,24 +88,28 @@ export default function LandingPage() {
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           <div className="flex items-center gap-3">
-            <div className="relative shrink-0">
-              <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
-              <img
-                src="/images/logo.jpg"
-                alt="SofraOS Logo"
-                className="relative h-10 w-10 sm:h-11 sm:w-11 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
-              />
-            </div>
+            {SOFRA_WORDMARK_VARIANT === 2 ? (
+              <SofraCrestIcon className="h-11 w-11 sm:h-12 sm:w-12" />
+            ) : (
+              <div className="relative shrink-0">
+                <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
+                <img
+                  src="/images/logo.jpg"
+                  alt="SofraOS Logo"
+                  className="relative h-10 w-10 sm:h-11 sm:w-11 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                />
+              </div>
+            )}
             <div className="flex items-baseline gap-2.5">
               {isAr ? (
                 <SofraWordmark className="text-[22px] sm:text-2xl" />
               ) : (
-                <span className="font-agoka text-xl sm:text-2xl tracking-wide bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                <span className="font-agoka text-xl sm:text-2xl tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
                   Sofra
                 </span>
               )}
               {isAr && (
-                <span className="hidden sm:inline font-agoka text-sm tracking-wide text-amber-300/90">
+                <span className="hidden sm:inline font-agoka text-sm tracking-wide text-[#E5B85B]/90">
                   Sofra
                 </span>
               )}
