@@ -101,16 +101,16 @@ export default function LandingPage() {
                 />
               </div>
             )}
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex items-center gap-3">
               {isAr ? (
-                <SofraWordmark className="text-[22px] sm:text-2xl" />
+                <SofraWordmark className="text-[26px] sm:text-[30px]" />
               ) : (
-                <span className="font-agoka text-xl sm:text-2xl tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
+                <span className="font-agoka text-2xl sm:text-[28px] tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
                   Sofra
                 </span>
               )}
               {isAr && (
-                <span className="hidden sm:inline font-agoka text-sm tracking-wide text-[#E5B85B]/90">
+                <span className="hidden sm:inline font-agoka text-xl sm:text-[24px] leading-none -translate-y-[0.06em] tracking-wide text-[#E5B85B]">
                   Sofra
                 </span>
               )}

@@ -66,36 +66,40 @@ export function SofraCrestIcon({ className = "h-11 w-11" }: { className?: string
         />
 
         {/* Sunburst Rays behind Cloche */}
-        <g stroke="url(#sofraGoldLight)" strokeWidth="1.7" strokeLinecap="round" opacity="0.92">
-          <line x1="60" y1="24" x2="60" y2="33" />
-          <line x1="48" y1="26" x2="51" y2="35" />
-          <line x1="72" y1="26" x2="69" y2="35" />
-          <line x1="37" y1="32" x2="43" y2="39" />
-          <line x1="83" y1="32" x2="77" y2="39" />
-          <line x1="29" y1="41" x2="37" y2="46" />
-          <line x1="91" y1="41" x2="83" y2="46" />
+        <g stroke="url(#sofraGoldLight)" strokeWidth="1.5" strokeLinecap="round" opacity="0.82">
+          <line x1="60" y1="22" x2="60" y2="30" />
+          <line x1="47" y1="24" x2="50" y2="32" />
+          <line x1="73" y1="24" x2="70" y2="32" />
+          <line x1="35" y1="30" x2="41" y2="37" />
+          <line x1="85" y1="30" x2="79" y2="37" />
+          <line x1="27" y1="40" x2="34" y2="45" />
+          <line x1="93" y1="40" x2="86" y2="45" />
         </g>
 
-        {/* Cloche Handle */}
-        <circle cx="60" cy="39" r="3.4" fill="url(#sofraGoldLight)" />
+        {/* Cloche Handle (Prominent) */}
+        <circle cx="60" cy="36.5" r="4" fill="url(#sofraGoldLight)" stroke="#FFF8DC" strokeWidth="0.8" />
 
-        {/* Cloche Dome with metallic highlight curve */}
+        {/* Cloche Dome (Larger & Bolder 3D Metallic) */}
         <path
-          d="M32 61 C32 46, 44.5 40, 60 40 C75.5 40, 88 46, 88 61 Z"
+          d="M27 61 C27 43.5, 41.5 37.5, 60 37.5 C78.5 37.5, 93 43.5, 93 61 Z"
           fill="url(#sofraGoldMain)"
+          stroke="#FFF5CC"
+          strokeWidth="0.9"
         />
         <path
-          d="M39 58 C40 49, 47 45, 56 44"
-          stroke="#FFF7D6"
-          strokeWidth="1.8"
+          d="M34 57 C36 47, 44 42.5, 55 41.5"
+          stroke="#FFFBE6"
+          strokeWidth="2.3"
           strokeLinecap="round"
-          opacity="0.7"
+          opacity="0.85"
         />
 
-        {/* Serving Platter Base */}
+        {/* Serving Platter Base (Wider & Stronger Separation) */}
         <path
-          d="M23 63.5 H97 C95 67, 91 68.5, 86 68.5 H34 C29 68.5, 25 67, 23 63.5 Z"
+          d="M17 64 H103 C100.5 68.5, 95.5 70, 89.5 70 H30.5 C24.5 70, 19.5 68.5, 17 64 Z"
           fill="url(#sofraGoldLight)"
+          stroke="#FFF5CC"
+          strokeWidth="0.7"
         />
 
         {/* Stylized Nile Waves / Lotus Underneath */}
@@ -199,7 +203,7 @@ export function SofraWordmark({
     <span
       dir="rtl"
       aria-label="سُفرة من أسوان"
-      className={`relative inline-block font-black tracking-tight leading-[1.35] select-none ${
+      className={`relative inline-block font-black tracking-tight leading-[1.4] pb-[0.16em] select-none ${
         isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
       } ${className}`}
     >
@@ -214,14 +218,14 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان" spanning from right edge of "س" right up to before "ر" */}
+      {/* Integrated "أسوان" cleanly below "سف" without touching "س" or "ر" */}
       <span
         aria-hidden="true"
-        style={{ right: "0%", width: "54%", bottom: "-0.08em" }}
+        style={{ right: "0%", width: "52%", bottom: "-0.12em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.31em", lineHeight: 1.55 }}
+          style={{ fontSize: "0.265em", lineHeight: 1.55 }}
           className={
             isDesign2
               ? "inline-block pb-[0.18em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
@@ -232,21 +236,21 @@ export function SofraWordmark({
         </span>
       </span>
 
-      {/* Integrated "من" starting near "ر" and stretching left to the end of "ة" */}
+      {/* Integrated "من" cleanly below "ة" without touching "ر" or "ة" */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "28%", bottom: "-0.08em" }}
+        style={{ left: "0%", width: "24%", bottom: "-0.12em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.31em", lineHeight: 1.55 }}
+          style={{ fontSize: "0.265em", lineHeight: 1.55 }}
           className={
             isDesign2
               ? "inline-block pb-[0.18em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
               : "inline-block pb-[0.18em] font-black text-amber-200 whitespace-nowrap"
           }
         >
-          مـــن
+          مــن
         </span>
       </span>
     </span>
