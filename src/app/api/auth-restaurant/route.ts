@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchAllTenants } from "@/lib/supabaseRest";
+import { findTenantByEmailOrSlug } from "@/lib/supabaseRest";
 import { RestaurantConfig } from "@/lib/types";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
@@ -22,17 +22,16 @@ export async function POST(req: Request) {
       );
     }
 
-    const rows = await fetchAllTenants<TenantPersisted>();
-    const match = rows.find((r) => {
-      if (r.slug === ADMIN_ROW_SLUG || !r.state?.restaurant) return false;
-      const restEmail = (r.state.restaurant.ownerEmail || "").trim().toLowerCase();
-      const restSlug = r.slug.toLowerCase();
-      const restPass = r.state.restaurant.ownerPassword || "";
-      const emailMatches = restEmail === cleanEmail || restSlug === cleanEmail;
-      return emailMatches && restPass === cleanPass;
-    });
+    const match = await findTenantByEmailOrSlug<TenantPersisted>(cleanEmail);
+    if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+      return NextResponse.json(
+        { ok: false, error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" },
+        { status: 401 }
+      );
+    }
 
-    if (!match) {
+    const restPass = match.state.restaurant.ownerPassword || "";
+    if (restPass !== cleanPass) {
       return NextResponse.json(
         { ok: false, error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" },
         { status: 401 }

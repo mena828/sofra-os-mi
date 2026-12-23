@@ -7,6 +7,12 @@ CREATE TABLE IF NOT EXISTS public.sofra_tenants (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE INDEX IF NOT EXISTS idx_sofra_tenants_updated_at
+  ON public.sofra_tenants (updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sofra_tenants_owner_email
+  ON public.sofra_tenants ((lower(state->'restaurant'->>'ownerEmail')));
+
 CREATE TABLE IF NOT EXISTS public.sofra_gps_pairs (
   pair_id TEXT PRIMARY KEY,
   lat DOUBLE PRECISION NOT NULL,

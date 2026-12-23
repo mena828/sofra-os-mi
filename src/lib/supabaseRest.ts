@@ -68,6 +68,26 @@ export async function fetchAllTenants<T>(): Promise<
   }
 }
 
+export async function findTenantByEmailOrSlug<T>(
+  identifier: string
+): Promise<{ slug: string; state: T; updatedAt: string } | null> {
+  if (!isSupabaseConfigured() || !identifier) return null;
+  try {
+    const clean = identifier.trim().toLowerCase();
+    const enc = encodeURIComponent(clean);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?or=(slug.eq.${enc},state->restaurant->>ownerEmail.ilike.${enc})&select=slug,state,updated_at&limit=1`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ slug: string; state: T; updated_at: string }>;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return { slug: rows[0].slug, state: rows[0].state, updatedAt: rows[0].updated_at };
+  } catch {
+    return null;
+  }
+}
+
 export async function deleteTenantState(slug: string): Promise<boolean> {
   if (!isSupabaseConfigured() || !slug) return false;
   try {

@@ -88,10 +88,10 @@ function pruneStateForStorage(raw: PersistedState): PersistedState {
   );
   const archivedOrders = raw.orders
     .filter((o) => o.status === "completed" || o.status === "rejected")
-    .slice(0, 150);
+    .slice(0, 80);
 
   const unresolvedCalls = raw.waiterCalls.filter((w) => !w.resolved);
-  const resolvedCalls = raw.waiterCalls.filter((w) => w.resolved).slice(0, 10);
+  const resolvedCalls = raw.waiterCalls.filter((w) => w.resolved).slice(0, 5);
 
   return {
     ...raw,
