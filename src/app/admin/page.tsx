@@ -886,13 +886,13 @@ export default function SuperAdminPage() {
                   مباشر
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <span className="font-agoka text-sm sm:text-base leading-normal text-amber-300">
                   Mena Emad
                 </span>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold text-zinc-400">
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300">
                   • مدير المنصة
-                  <BadgeCheck className="h-3 w-3 text-emerald-400" />
+                  <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
                 </span>
               </div>
             </div>
@@ -1900,19 +1900,19 @@ export default function SuperAdminPage() {
         </button>
       </div>
 
-      {/* Non-Blocking Floating Glassmorphic AI Drawer */}
+      {/* Non-Blocking Floating Frosted Glass AI Drawer */}
       <AnimatePresence>
         {aiOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.98 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-36 lg:bottom-24 left-3 right-3 sm:right-auto sm:left-6 z-50 sm:w-[410px] max-h-[62dvh] rounded-3xl border border-white/20 border-t-white/35 bg-[#090D16]/90 backdrop-blur-2xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.2)] space-y-3"
+            className="fixed bottom-32 lg:bottom-24 left-3 right-3 sm:right-auto sm:left-6 z-50 sm:w-[400px] rounded-[24px] border border-white/25 border-t-white/45 bg-[#0B101B]/75 backdrop-blur-3xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.28)] space-y-2.5"
           >
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/15">
               <div className="flex items-center gap-2.5">
-                <div className="relative h-9 w-9 rounded-full border border-sky-300/50 overflow-hidden shrink-0">
+                <div className="relative h-9 w-9 rounded-full border border-sky-300/60 overflow-hidden shrink-0 shadow-md">
                   <img src={aiOrbAvatarSrc} alt="Mena AI" className="h-full w-full object-cover object-center" />
                 </div>
                 <div>
@@ -1926,20 +1926,20 @@ export default function SuperAdminPage() {
               <button
                 type="button"
                 onClick={() => setAiOpen(false)}
-                className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-zinc-400 hover:text-white transition"
+                className="rounded-xl border border-white/15 bg-white/10 p-1.5 text-zinc-200 hover:bg-white/20 hover:text-white transition"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-black/45 p-3 h-64 sm:h-72 overflow-y-auto space-y-2.5">
+            <div className="rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-xl p-3 h-52 sm:h-68 overflow-y-auto space-y-2.5">
               {aiMessages.map((m, idx) => (
                 <div key={idx} className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}>
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-wrap ${
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-wrap backdrop-blur-md ${
                       m.role === "user"
-                        ? "bg-amber-500/15 border border-amber-400/30 text-white"
-                        : "bg-white/[0.06] border border-white/15 text-zinc-100"
+                        ? "bg-amber-400/20 border border-amber-300/40 text-white"
+                        : "bg-white/[0.09] border border-white/20 text-zinc-100"
                     }`}
                   >
                     {m.text}
@@ -1948,7 +1948,7 @@ export default function SuperAdminPage() {
               ))}
               {aiLoading && (
                 <div className="flex justify-end">
-                  <div className="rounded-2xl bg-white/[0.06] border border-white/15 px-3.5 py-2 text-[11px] text-amber-300">
+                  <div className="rounded-2xl bg-white/[0.09] border border-white/20 px-3.5 py-2 text-[11px] text-amber-300">
                     جاري تحليل بيانات المنصة...
                   </div>
                 </div>
@@ -1961,12 +1961,12 @@ export default function SuperAdminPage() {
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}
                 placeholder="اسأل عن المطاعم، الاشتراكات، أو أي خطة..."
-                className="flex-1 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                className="flex-1 rounded-xl border border-white/20 bg-white/[0.06] backdrop-blur-md px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-400 outline-none focus:border-amber-400"
               />
               <button
                 type="submit"
                 disabled={aiLoading}
-                className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition flex items-center gap-1"
+                className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center gap-1"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>
