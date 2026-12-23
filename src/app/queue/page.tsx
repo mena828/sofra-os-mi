@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSofra } from "@/lib/store";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { ArrowRight, Clock, CheckCircle2 } from "lucide-react";
 
 export default function QueueScreenPage() {
@@ -41,12 +42,15 @@ function QueueInner() {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300 shrink-0">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span>مباشر</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <PwaInstallButton />
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300 shrink-0">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              <span>مباشر</span>
+            </div>
           </div>
         </header>
 

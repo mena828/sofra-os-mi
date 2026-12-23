@@ -11,6 +11,7 @@ import {
   SOFRA_WORDMARK_VARIANT,
 } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
 import {
@@ -132,7 +133,8 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <PwaInstallButton />
             <button
               onClick={toggleLang}
               className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-[11px] font-bold text-zinc-300 hover:bg-white/10 transition"
@@ -148,7 +150,7 @@ export default function LandingPage() {
             </button>
             <button
               onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-zinc-950 shadow-[0_6px_18px_rgba(245,158,11,0.3)] hover:brightness-110 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 sm:px-4 py-2 text-xs font-black text-zinc-950 shadow-[0_6px_18px_rgba(245,158,11,0.3)] hover:brightness-110 transition whitespace-nowrap"
             >
               {isAr ? "ابدأ مجاناً" : "Start Free"}
             </button>

@@ -73,11 +73,11 @@ export function PwaInstallButton({ className = "" }: { className?: string }) {
         type="button"
         onClick={handleClick}
         title="تثبيت الشاشة كتطبيق مستقل على الجهاز"
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-semibold transition-all cursor-pointer shrink-0 ${className}`}
+        aria-label="تثبيت التطبيق"
+        className={`flex items-center gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-semibold transition-all cursor-pointer shrink-0 ${className}`}
       >
         <Download className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">تثبيت التطبيق</span>
-        <span className="sm:hidden">تثبيت</span>
       </button>
 
       {showHelpModal && (

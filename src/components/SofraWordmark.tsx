@@ -221,7 +221,7 @@ export function SofraWordmark({
       {/* Integrated "أسوان": starts flush with "س" start and stretches up to just before "ر" */}
       <span
         aria-hidden="true"
-        style={{ right: "2%", width: "52%", bottom: "0em" }}
+        style={{ right: "2%", width: "52%", bottom: "-0.02em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
@@ -232,7 +232,16 @@ export function SofraWordmark({
               : "inline-block pb-[0.14em] font-black text-white whitespace-nowrap tracking-normal"
           }
         >
-          أســــوان
+          <span
+            className={
+              isDesign2
+                ? "inline-block scale-y-[0.78] origin-bottom translate-y-[0.03em] bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+                : "inline-block scale-y-[0.78] origin-bottom translate-y-[0.03em]"
+            }
+          >
+            أ
+          </span>
+          ســــوان
         </span>
       </span>
 

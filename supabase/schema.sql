@@ -13,6 +13,9 @@ CREATE INDEX IF NOT EXISTS idx_sofra_tenants_updated_at
 CREATE INDEX IF NOT EXISTS idx_sofra_tenants_owner_email
   ON public.sofra_tenants ((lower(state->'restaurant'->>'ownerEmail')));
 
+CREATE INDEX IF NOT EXISTS idx_sofra_tenants_owner_phone
+  ON public.sofra_tenants ((state->'restaurant'->>'ownerPhone'));
+
 CREATE TABLE IF NOT EXISTS public.sofra_gps_pairs (
   pair_id TEXT PRIMARY KEY,
   lat DOUBLE PRECISION NOT NULL,
@@ -20,6 +23,9 @@ CREATE TABLE IF NOT EXISTS public.sofra_gps_pairs (
   accuracy INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_sofra_gps_pairs_created_at
+  ON public.sofra_gps_pairs (created_at DESC);
 
 ALTER TABLE public.sofra_tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sofra_gps_pairs ENABLE ROW LEVEL SECURITY;
