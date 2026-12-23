@@ -1659,6 +1659,37 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       />
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => updateRestaurant({ isOpen: !restaurant.isOpen })}
+                      className={`rounded-xl border py-2 px-2.5 text-[11px] font-bold transition ${
+                        restaurant.isOpen
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                      }`}
+                    >
+                      {restaurant.isOpen ? "🟢 المطعم مفتوح أونلاين" : "🔴 المطعم مغلق مؤقتاً"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRestaurant({
+                          allowCashierStoreToggle: restaurant.allowCashierStoreToggle === false,
+                        })
+                      }
+                      className={`rounded-xl border py-2 px-2.5 text-[11px] font-bold transition ${
+                        restaurant.allowCashierStoreToggle !== false
+                          ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                          : "border-white/10 bg-white/5 text-zinc-400"
+                      }`}
+                    >
+                      {restaurant.allowCashierStoreToggle !== false
+                        ? "إذن الكاشير للفتح/الإغلاق ✓"
+                        : "الإغلاق للمدير فقط 🔒"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Free Gift Progress Bar Settings */}

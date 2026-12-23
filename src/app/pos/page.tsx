@@ -323,6 +323,37 @@ function CloudPOSInner() {
                 </div>
               </div>
 
+              {/* Store Open/Closed Online Toggle (if permitted by Owner) */}
+              {restaurant.allowCashierStoreToggle !== false && (
+                <div className="relative group">
+                  <button
+                    onClick={() => updateRestaurant({ isOpen: !restaurant.isOpen })}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                      restaurant.isOpen
+                        ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                        : "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                    }`}
+                  >
+                    <span className="relative flex h-2 w-2">
+                      {restaurant.isOpen && (
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      )}
+                      <span
+                        className={`relative inline-flex rounded-full h-2 w-2 ${
+                          restaurant.isOpen ? "bg-emerald-500" : "bg-rose-500"
+                        }`}
+                      />
+                    </span>
+                    <span className="hidden sm:inline">
+                      {restaurant.isOpen ? "المطعم مفتوح" : "المطعم مغلق"}
+                    </span>
+                  </button>
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                    فتح أو إغلاق استقبال أوردرات المنيو أونلاين فوراً لو حصل ظرف أو مفيش حد قدام الكاشير.
+                  </div>
+                </div>
+              )}
+
               {/* Online/Offline */}
               <div className="relative group">
                 <button

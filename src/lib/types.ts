@@ -87,6 +87,7 @@ export interface RestaurantConfig {
   kitchenMode: KitchenMode;
   plan: PlanTier;
   isOpen: boolean;
+  allowCashierStoreToggle?: boolean;
   vatRate: number; // e.g., 14
   vatEnabled?: boolean;
   serviceRate: number; // e.g., 12

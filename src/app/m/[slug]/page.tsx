@@ -488,7 +488,8 @@ function CustomerMenuPage() {
         />
 
         {/* Top Bar Controls */}
-        <div className="absolute top-3 inset-x-3 flex items-center justify-between">
+        <div className="absolute top-3 inset-x-0">
+          <div className="mx-auto max-w-3xl px-4 flex items-center justify-between">
           <Link
             href="/"
             className="flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-white border border-white/15 hover:bg-black/70"
@@ -512,26 +513,28 @@ function CustomerMenuPage() {
               {isAr ? "EN" : "عربي"}
             </button>
           </div>
+          </div>
         </div>
 
         {/* Restaurant Identity */}
-        <div className="absolute bottom-3 inset-x-4 flex items-end gap-3">
+        <div className="absolute bottom-4 inset-x-0">
+          <div className="mx-auto max-w-3xl px-4 flex items-end gap-3.5">
           {restaurant.logoUrl ? (
             <img
               src={restaurant.logoUrl}
               alt={restaurant.nameAr}
-              className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-xl border-2 border-white/20"
+              className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-2xl object-cover shadow-xl border-2 border-white/20"
             />
           ) : (
             <div
               style={{ backgroundColor: restaurant.primaryColor }}
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-zinc-950 font-black text-xl shadow-xl border-2 border-white/20"
+              className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl text-zinc-950 font-black text-xl shadow-xl border-2 border-white/20"
             >
               {restaurant.logoText}
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1
                 className={`truncate text-xl sm:text-2xl font-extrabold ${
                   isLight ? "text-zinc-900" : "text-white"
@@ -539,13 +542,20 @@ function CustomerMenuPage() {
               >
                 {isAr ? restaurant.nameAr : restaurant.nameEn}
               </h1>
-              <span className="shrink-0 rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                {restaurant.isOpen ? (isAr ? "مفتوح الآن" : "Open") : isAr ? "مغلق" : "Closed"}
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                  !isRestaurantClosedNow
+                    ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400"
+                    : "bg-rose-500/20 border-rose-500/40 text-rose-300"
+                }`}
+              >
+                {!isRestaurantClosedNow ? (isAr ? "مفتوح الآن" : "Open") : isAr ? "مغلق الآن" : "Closed"}
               </span>
             </div>
-            <p className={`truncate text-xs ${isLight ? "text-zinc-600" : "text-zinc-300"}`}>
+            <p className={`truncate text-xs mt-0.5 ${isLight ? "text-zinc-600" : "text-zinc-300"}`}>
               {isAr ? restaurant.taglineAr : restaurant.taglineEn}
             </p>
+          </div>
           </div>
         </div>
       </div>

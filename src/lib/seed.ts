@@ -19,6 +19,7 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   kitchenMode: "printer-only", // Default for restaurants without a kitchen screen
   plan: "business",
   isOpen: true,
+  allowCashierStoreToggle: true,
   vatRate: 14,
   vatEnabled: true,
   serviceRate: 12,
