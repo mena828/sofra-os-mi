@@ -143,14 +143,6 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
                 <span>{order.serviceAmount.toFixed(0)} ج.م</span>
               </div>
             )}
-            {order.type === "delivery" && (
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span>التوصيل:</span>
-                <span>
-                  {order.deliveryFee > 0 ? `${order.deliveryFee.toFixed(0)} ج.م` : "يُحدد هاتفياً"}
-                </span>
-              </div>
-            )}
             <div
               style={{
                 display: "flex",

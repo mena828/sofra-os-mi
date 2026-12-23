@@ -253,13 +253,9 @@ function CustomerMenuPage() {
   const deliveryZoneObj = isOtherZone
     ? null
     : restaurant.deliveryZones.find((z) => z.id === selectedZoneId);
-  const deliveryFee =
-    orderType === "delivery" && restaurant.deliveryZonesEnabled !== false
-      ? isOtherZone
-        ? 0
-        : deliveryZoneObj?.fee || 25
-      : 0;
-  const grandTotal = afterDiscount + vatAmount + serviceAmount + deliveryFee;
+  // Delivery fee is shown as an estimate to the customer only and NOT added to Cashier order total
+  const deliveryFee = 0;
+  const grandTotal = afterDiscount + vatAmount + serviceAmount;
 
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
 
@@ -1611,9 +1607,6 @@ function CustomerMenuPage() {
                                 </span>
                               </span>
                               <span className="flex items-center gap-2 shrink-0">
-                                <span className="rounded-lg bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-black text-sky-300">
-                                  {isOtherZone ? "يُحدد هاتفياً" : `+${deliveryZoneObj?.fee ?? 25} ج.م`}
-                                </span>
                                 <span
                                   className={`text-[10px] text-zinc-400 transition-transform ${
                                     zoneDropdownOpen ? "rotate-180 text-sky-400" : ""
@@ -1643,12 +1636,7 @@ function CustomerMenuPage() {
                                       }`}
                                     >
                                       <span className="truncate">{z.nameAr}</span>
-                                      <span className="flex items-center gap-1.5 shrink-0">
-                                        <span className="rounded-md bg-white/5 px-2 py-0.5 text-[11px] font-mono font-bold text-amber-400">
-                                          +{z.fee} ج.م
-                                        </span>
-                                        {isSelected && <Check className="h-3.5 w-3.5 text-sky-400" />}
-                                      </span>
+                                      {isSelected && <Check className="h-3.5 w-3.5 text-sky-400 shrink-0" />}
                                     </button>
                                   );
                                 })}
@@ -1664,13 +1652,8 @@ function CustomerMenuPage() {
                                       : "text-zinc-200 hover:bg-white/[0.06] border border-transparent"
                                   }`}
                                 >
-                                  <span>📍 منطقة أخرى (يُحدد مع الكاشير)</span>
-                                  <span className="flex items-center gap-1.5 shrink-0">
-                                    <span className="rounded-md bg-white/5 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                                      يُحدد هاتفياً
-                                    </span>
-                                    {isOtherZone && <Check className="h-3.5 w-3.5 text-amber-400" />}
-                                  </span>
+                                  <span>📍 منطقة أخرى</span>
+                                  {isOtherZone && <Check className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
                                 </button>
                               </div>
                             )}
@@ -1783,16 +1766,10 @@ function CustomerMenuPage() {
                           <span>{serviceAmount} ج.م</span>
                         </div>
                       )}
-                      {orderType === "delivery" && restaurant.deliveryZonesEnabled !== false && (
-                        <div className="flex justify-between text-zinc-400">
-                          <span>رسوم التوصيل</span>
-                          <span>
-                            {isOtherZone ? (
-                              <span className="text-amber-300 font-bold">يُحدد هاتفياً مع الكاشير</span>
-                            ) : (
-                              `${deliveryFee} ج.م`
-                            )}
-                          </span>
+                      {orderType === "delivery" && estimatedDistanceFee !== null && (
+                        <div className="flex justify-between text-sky-300 font-bold">
+                          <span>توصيل تقريبي (للعميل فقط — ~{deliveryDistanceKm} كم)</span>
+                          <span>~{estimatedDistanceFee} ج.م</span>
                         </div>
                       )}
                       <div className="flex justify-between text-base font-extrabold text-white pt-2 border-t border-white/10">

@@ -3057,12 +3057,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </button>
               </div>
 
-              {/* Per-KM Estimated Delivery Pricing */}
-              <div className="grid gap-4 sm:grid-cols-2 rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 text-xs">
-                <div>
-                  <label className="block text-[11px] font-bold text-zinc-300 mb-1.5">
-                    سعر الكيلومتر الواحد (ج.م / كم) — يُضرب في المسافة
-                  </label>
+              {/* Per-KM Estimated Delivery Pricing (Customer Estimate Only) */}
+              <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 text-xs space-y-2">
+                <label className="block text-[11px] font-bold text-zinc-300">
+                  سعر الكيلومتر الواحد (ج.م / كم) — لحساب السعر التقريبي للعميل فقط
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
                   <input
                     type="number"
                     min={0}
@@ -3071,28 +3071,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     onChange={(e) =>
                       updateRestaurant({ deliveryPricePerKm: Number(e.target.value) || 0 })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-amber-400 font-black"
+                    className="w-36 rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-amber-400 font-black"
                   />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-zinc-300 mb-1.5">
-                    حد أدنى للتوصيل (اختياري — 0 للضرب المباشر)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={restaurant.deliveryBaseFee ?? 0}
-                    onChange={(e) =>
-                      updateRestaurant({ deliveryBaseFee: Number(e.target.value) || 0 })
-                    }
-                    className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white font-bold"
-                  />
+                  <span className="text-[11px] text-zinc-400">
+                    السعر ده بيظهر للعميل فقط كتكلفة تقريبية للتوصيل ومش بيتضاف على فاتورة الكاشير.
+                  </span>
                 </div>
               </div>
 
-              {/* Add Delivery Zone */}
+              {/* Add Delivery Zone (Name only, no fixed prices) */}
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-white">الأحياء والمناطق الثابتة</h3>
+                <h3 className="text-sm font-bold text-white">المناطق والأحياء المتاحة للتوصيل</h3>
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <input
                     type="text"
@@ -3100,13 +3089,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     onChange={(e) => setZoneName(e.target.value)}
                     placeholder="اسم المنطقة (مثلاً: المسلة)"
                     className="w-full sm:flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-xs text-white"
-                  />
-                  <input
-                    type="number"
-                    value={zoneFee}
-                    onChange={(e) => setZoneFee(e.target.value)}
-                    placeholder="الرسوم (ج.م)"
-                    className="w-full sm:w-28 rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-xs text-amber-400 font-bold"
                   />
                   <button
                     type="button"
@@ -3119,7 +3101,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             id: `z-${Date.now()}`,
                             nameAr: zoneName.trim(),
                             nameEn: zoneName.trim(),
-                            fee: Number(zoneFee) || 20,
+                            fee: 0,
                           },
                         ],
                       });
@@ -3138,22 +3120,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs"
                     >
                       <span className="font-bold text-white">{z.nameAr}</span>
-                      <div className="flex items-center gap-2.5">
-                        <span className="rounded-lg bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-300 font-black">
-                          {z.fee} ج.م
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateRestaurant({
-                              deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
-                            })
-                          }
-                          className="text-zinc-500 hover:text-rose-400 p-1"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRestaurant({
+                            deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
+                          })
+                        }
+                        className="text-zinc-500 hover:text-rose-400 p-1"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>
