@@ -76,7 +76,7 @@ export function AuthSubscriptionModal({
   initialBilling = "monthly",
 }: Props) {
   const router = useRouter();
-  const { restaurant, staffAccounts, updateRestaurant, toggleShift } = useSofra();
+  const { restaurant, staffAccounts, createNewRestaurant, toggleShift } = useSofra();
 
   const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
   const [step, setStep] = useState<"form" | "payment">("form");
@@ -186,7 +186,7 @@ export function AuthSubscriptionModal({
     }
 
     if (plan === "free") {
-      updateRestaurant({
+      createNewRestaurant({
         nameAr: nameAr.trim() || "مطعم سُفرة",
         slug: cleanSlug,
         city,
@@ -205,7 +205,7 @@ export function AuthSubscriptionModal({
       setPayError("يرجى إدخال رقم العملية / المرجع لتأكيد التحويل وتفعيل الباقة");
       return;
     }
-    updateRestaurant({
+    createNewRestaurant({
       nameAr: nameAr.trim() || "مطعم سُفرة",
       slug: cleanSlug,
       city,

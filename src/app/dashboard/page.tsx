@@ -46,7 +46,17 @@ import {
   Crown,
 } from "lucide-react";
 
-type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr" | "promos" | "delivery";
+type TabId =
+  | "overview"
+  | "branding"
+  | "menu"
+  | "operations"
+  | "receipt"
+  | "staff"
+  | "qr"
+  | "promos"
+  | "delivery"
+  | "plans";
 
 const PLAN_ORDER: Record<PlanTier, number> = { free: 0, growth: 1, business: 2 };
 const PLAN_DISPLAY: Record<PlanTier, string> = { free: "Starter", growth: "PRO", business: "ULTRA" };
@@ -54,7 +64,6 @@ const TAB_REQUIRED_PLAN: Partial<Record<TabId, PlanTier>> = {
   receipt: "growth",
   promos: "growth",
   delivery: "growth",
-  staff: "business",
 };
 
 function NumericInput({
@@ -453,13 +462,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </span>
                   تحديثات لحظية • مباشر مع المنيو والكاشير والمطبخ
                 </p>
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("plans")}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300 hover:bg-amber-500/25 transition"
+                >
                   <Crown className="h-3 w-3" />
                   باقة {PLAN_DISPLAY[restaurant.plan] || "Starter"}
                   {restaurant.subscriptionEndsAt
                     ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
                     : ""}
-                </span>
+                </button>
               </div>
             </div>
           </div>
@@ -531,6 +544,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             { id: "qr", label: "مركز الـ QR والترابيزات", icon: QrCode },
             { id: "promos", label: "كوبونات الخصم والـ AI", icon: Sparkles },
             { id: "delivery", label: "مناطق التوصيل وأسعارها", icon: Bike },
+            { id: "plans", label: "الباقات والاشتراك", icon: Crown },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -589,9 +603,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 self-start sm:self-center rounded-full border border-amber-300/50 bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg">
-                  متاح في {PLAN_DISPLAY[reqPlan]}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("plans")}
+                  className="shrink-0 self-start sm:self-center rounded-full border border-amber-300/50 bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
+                >
+                  متاح في {PLAN_DISPLAY[reqPlan]} — عرض الباقات ←
+                </button>
               </div>
             );
           })()}
@@ -2531,56 +2549,80 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     const pinVal =
                       restaurant.screenPins?.[scr.key as "pos" | "kds" | "queue"] || "1122";
                     const fullLink = `${baseUrl}${scr.path}`;
+                    const isUltraScreen = scr.key === "kds" || scr.key === "queue";
+                    const isScreenLocked = isUltraScreen && restaurant.plan !== "business";
                     return (
                       <div
                         key={scr.key}
-                        className={`rounded-2xl border border-white/10 border-t-2 ${scr.accent} bg-[#13161F] p-4 space-y-3.5`}
+                        className={`relative rounded-2xl border border-white/10 border-t-2 ${scr.accent} bg-[#13161F] p-4 space-y-3.5 overflow-hidden`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-extrabold text-sm text-white">{scr.title}</span>
                           <Icon className="h-4 w-4 opacity-80" />
                         </div>
-                        <div>
-                          <label className="block text-[11px] text-zinc-400 mb-1">كود الـ PIN</label>
-                          <input
-                            type="text"
-                            maxLength={4}
-                            value={pinVal}
-                            onChange={(e) =>
-                              updateRestaurant({
-                                screenPins: {
-                                  pos: restaurant.screenPins?.pos || "1122",
-                                  kds: restaurant.screenPins?.kds || "3344",
-                                  queue: restaurant.screenPins?.queue || "5566",
-                                  [scr.key]: e.target.value,
-                                },
-                              })
-                            }
-                            className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-base font-black text-amber-400 tracking-widest text-center focus:border-amber-500 focus:outline-none"
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(fullLink);
-                              setCopiedLink(scr.key);
-                              setTimeout(() => setCopiedLink(null), 1500);
-                            }}
-                            className="flex items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                            <span>{copiedLink === scr.key ? "تم النسخ" : "نسخ الرابط"}</span>
-                          </button>
-                          <Link
-                            href={scr.path}
-                            target="_blank"
-                            className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>فتح</span>
-                          </Link>
-                        </div>
+                        {isScreenLocked ? (
+                          <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-center space-y-2.5">
+                            <p className="text-xs font-black text-amber-300 flex items-center justify-center gap-1.5">
+                              <Lock className="h-3.5 w-3.5" />
+                              مقفولة في باقتك الحالية
+                            </p>
+                            <p className="text-[11px] text-zinc-300 leading-relaxed">
+                              شاشة {scr.key === "kds" ? "المطبخ KDS" : "انتظار العملاء TV"} متاحة في باقة{" "}
+                              <strong className="text-amber-300">ULTRA</strong>.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab("plans")}
+                              className="w-full rounded-xl bg-amber-400 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                            >
+                              متاح في ULTRA — ترقية الباقة
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div>
+                              <label className="block text-[11px] text-zinc-400 mb-1">كود الـ PIN</label>
+                              <input
+                                type="text"
+                                maxLength={4}
+                                value={pinVal}
+                                onChange={(e) =>
+                                  updateRestaurant({
+                                    screenPins: {
+                                      pos: restaurant.screenPins?.pos || "1122",
+                                      kds: restaurant.screenPins?.kds || "3344",
+                                      queue: restaurant.screenPins?.queue || "5566",
+                                      [scr.key]: e.target.value,
+                                    },
+                                  })
+                                }
+                                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-base font-black text-amber-400 tracking-widest text-center focus:border-amber-500 focus:outline-none"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(fullLink);
+                                  setCopiedLink(scr.key);
+                                  setTimeout(() => setCopiedLink(null), 1500);
+                                }}
+                                className="flex items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>{copiedLink === scr.key ? "تم النسخ" : "نسخ الرابط"}</span>
+                              </button>
+                              <Link
+                                href={scr.path}
+                                target="_blank"
+                                className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                                <span>فتح</span>
+                              </Link>
+                            </div>
+                          </>
+                        )}
                       </div>
                     );
                   })}
@@ -2642,23 +2684,35 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     {/* Custom Dark Segmented Role Pills (No ugly <select>!) */}
                     <div className="flex items-center gap-1.5 rounded-xl bg-zinc-950 p-1 border border-white/10 text-xs font-bold">
                       {[
-                        { id: "cashier", label: "كاشير POS" },
-                        { id: "kitchen", label: "شاشة المطبخ" },
-                        { id: "manager", label: "مدير" },
-                      ].map((r) => (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => setStaffRole(r.id as StaffRole)}
-                          className={`rounded-lg px-3.5 py-1.5 transition ${
-                            staffRole === r.id
-                              ? "bg-amber-500 text-zinc-950 font-black"
-                              : "text-zinc-400 hover:text-white"
-                          }`}
-                        >
-                          {r.label}
-                        </button>
-                      ))}
+                        { id: "cashier", label: "كاشير POS", ultraOnly: false },
+                        { id: "kitchen", label: "شاشة المطبخ", ultraOnly: true },
+                        { id: "manager", label: "مدير", ultraOnly: false },
+                      ].map((r) => {
+                        const lockedRole = r.ultraOnly && restaurant.plan !== "business";
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => {
+                              if (lockedRole) {
+                                setActiveTab("plans");
+                              } else {
+                                setStaffRole(r.id as StaffRole);
+                              }
+                            }}
+                            className={`rounded-lg px-3.5 py-1.5 transition flex items-center gap-1 ${
+                              staffRole === r.id
+                                ? "bg-amber-500 text-zinc-950 font-black"
+                                : lockedRole
+                                  ? "text-amber-300/80 hover:bg-amber-500/10"
+                                  : "text-zinc-400 hover:text-white"
+                            }`}
+                          >
+                            {lockedRole && <Lock className="h-3 w-3" />}
+                            <span>{r.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <button
@@ -3363,6 +3417,138 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <p className="text-[11px] text-zinc-400 pt-2">
                   💡 بالإضافة للمناطق دي، العميل بيظهرله خيار <strong className="text-amber-300">«منطقة أخرى (يُحدد مع الكاشير)»</strong> وبيحسب المسافة بالكيلومتر تلقائياً.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* 10. PLANS & SUBSCRIPTION */}
+          {activeTab === "plans" && (
+            <div className="space-y-6">
+              {/* Current Subscription Hero Card */}
+              <div className="rounded-[26px] border border-amber-400/35 border-t-amber-200/40 bg-gradient-to-br from-amber-500/15 via-[#10131C] to-emerald-500/10 backdrop-blur-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_20px_60px_rgba(245,158,11,0.14)]">
+                <div className="flex items-start gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+                    <Crown className="h-6 w-6 text-amber-300" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-amber-300">اشتراكك الحالي في سُفرة</p>
+                    <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+                      باقة سُفرة {PLAN_DISPLAY[restaurant.plan || "free"]}
+                    </h2>
+                    <p className="text-xs text-zinc-300 mt-1">
+                      {restaurant.subscriptionEndsAt
+                        ? `متبقي على التجديد: ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
+                        : "الاشتراك مفعل ونشط على حساب مطعمك"}
+                    </p>
+                  </div>
+                </div>
+                <span className="self-start sm:self-center rounded-full border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-black text-emerald-300">
+                  ● نشط حالياً
+                </span>
+              </div>
+
+              {/* All 3 Plans Grid */}
+              <div className="grid gap-4 md:grid-cols-3">
+                {[
+                  {
+                    id: "free" as PlanTier,
+                    name: "Sofra Starter",
+                    price: "مجانية",
+                    period: "ابدأ فوراً بدون تكلفة",
+                    highlight: false,
+                    features: [
+                      "منيو QR تفاعلي بتصميم 3D كامل",
+                      "شاشة الكاشير (POS) + إضافة الكاشيرات",
+                      "حماية الصالة بالـ GPS + نداء الويتر",
+                      "التقارير والـ Z-Report اللحظية",
+                    ],
+                  },
+                  {
+                    id: "growth" as PlanTier,
+                    name: "Sofra PRO",
+                    price: "499 ج.م",
+                    period: "شهرياً — الأكثر طلباً",
+                    highlight: true,
+                    features: [
+                      "كل مميزات Starter بالكامل",
+                      "مصمم البون الحراري (80mm / 58mm / A4)",
+                      "كوبونات الخصم + المساعد الذكي سُفرة AI",
+                      "مناطق التوصيل وحساب المسافة بالكيلو",
+                    ],
+                  },
+                  {
+                    id: "business" as PlanTier,
+                    name: "Sofra ULTRA",
+                    price: "1199 ج.م",
+                    period: "شهرياً — للمطاعم الاحترافية",
+                    highlight: false,
+                    features: [
+                      "كل مميزات PRO بالكامل",
+                      "شاشة المطبخ التفاعلية (KDS) المباشرة",
+                      "شاشة انتظار العملاء (Queue TV) بـ PIN",
+                      "تعدد الفروع ودومين مخصص وأولوية دعم",
+                    ],
+                  },
+                ].map((tier) => {
+                  const isCurrent = (restaurant.plan || "free") === tier.id;
+                  const isHigher = PLAN_ORDER[tier.id] > PLAN_ORDER[restaurant.plan || "free"];
+                  return (
+                    <div
+                      key={tier.id}
+                      className={`rounded-[24px] border p-5 flex flex-col justify-between space-y-5 transition ${
+                        isCurrent
+                          ? "border-2 border-emerald-400/70 bg-emerald-500/[0.08] shadow-[0_20px_50px_rgba(16,185,129,0.16)]"
+                          : tier.highlight
+                            ? "border-amber-400/40 bg-[#121622]"
+                            : "border-white/10 bg-[#0E1117]"
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-base font-black text-white">{tier.name}</h3>
+                          {isCurrent && (
+                            <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-[10px] font-black text-zinc-950">
+                              ✓ باقتك الحالية
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-2xl font-black text-amber-400">{tier.price}</p>
+                          <p className="text-[11px] text-zinc-400 mt-0.5">{tier.period}</p>
+                        </div>
+                        <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-zinc-200">
+                          {tier.features.map((f) => (
+                            <li key={f} className="flex items-start gap-2">
+                              <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {isCurrent ? (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 py-2.5 text-center text-xs font-black text-emerald-300">
+                          أنت مشترك في هذه الباقة ✓
+                        </div>
+                      ) : isHigher ? (
+                        <a
+                          href={`https://wa.me/201000000000?text=${encodeURIComponent(
+                            `أهلاً إدارة سُفرة، عايز أرقّي باقة مطعم "${restaurant.nameAr}" (/${restaurant.slug}) إلى باقة ${tier.name}`
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-center text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                        >
+                          طلب الترقية إلى {tier.name}
+                        </a>
+                      ) : (
+                        <div className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-center text-[11px] font-bold text-zinc-400">
+                          باقة أقل من اشتراكك الحالي
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

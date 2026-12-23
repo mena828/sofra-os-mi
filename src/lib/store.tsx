@@ -6,6 +6,7 @@ import {
   MenuItem,
   Order,
   OrderStatus,
+  PlanTier,
   RestaurantConfig,
   ShiftState,
   StaffAccount,
@@ -35,6 +36,7 @@ interface PersistedState {
 
 interface SofraContextValue extends PersistedState {
   updateRestaurant: (patch: Partial<RestaurantConfig>) => void;
+  createNewRestaurant: (patch: { nameAr: string; slug: string; city: string; plan: PlanTier }) => void;
   addStaffAccount: (staff: StaffAccount) => void;
   updateStaffAccount: (id: string, patch: Partial<StaffAccount>) => void;
   deleteStaffAccount: (id: string) => void;
@@ -568,11 +570,48 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     commitState(() => initialPersistedState);
   }, [commitState]);
 
+  const createNewRestaurant = useCallback(
+    (patch: { nameAr: string; slug: string; city: string; plan: PlanTier }) => {
+      try {
+        localStorage.setItem("sofra_active_slug", patch.slug);
+      } catch {
+        // ignore
+      }
+      commitState(() => ({
+        restaurant: {
+          ...DEFAULT_RESTAURANT,
+          nameAr: patch.nameAr,
+          nameEn: patch.slug,
+          slug: patch.slug,
+          city: patch.city,
+          plan: patch.plan,
+          isOpen: true,
+          subscriptionMonths: 1,
+          subscriptionEndsAt: Date.now() + 30 * 86400000,
+        },
+        categories: DEFAULT_CATEGORIES,
+        menuItems: DEFAULT_MENU_ITEMS,
+        orders: [],
+        waiterCalls: [],
+        shift: {
+          isOpen: true,
+          openedAt: Date.now(),
+          cashierName: "المدير",
+          openingCash: 0,
+        },
+        staffAccounts: DEFAULT_STAFF,
+        nextOrderNumber: 101,
+      }));
+    },
+    [commitState]
+  );
+
   return (
     <SofraContext.Provider
       value={{
         ...state,
         updateRestaurant,
+        createNewRestaurant,
         addStaffAccount,
         updateStaffAccount,
         deleteStaffAccount,
