@@ -89,6 +89,14 @@ export const DEFAULT_STAFF: StaffAccount[] = [
     password: "1234",
     role: "cashier",
     active: true,
+    isOnline: true,
+    permissions: {
+      canOpenCloseStore: true,
+      canAcceptRejectOrders: true,
+      canRefundOrCancel: false,
+      canViewZReport: true,
+      canEditMenuAvailability: true,
+    },
   },
   {
     id: "st-2",
@@ -97,6 +105,11 @@ export const DEFAULT_STAFF: StaffAccount[] = [
     password: "1234",
     role: "kitchen",
     active: true,
+    isOnline: true,
+    permissions: {
+      canAcceptRejectOrders: true,
+      canEditMenuAvailability: true,
+    },
   },
 ];
 

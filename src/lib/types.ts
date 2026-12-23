@@ -7,6 +7,14 @@ export type PaymentMethod = "cash" | "instapay" | "card";
 export type PlanTier = "free" | "growth" | "business";
 export type StaffRole = "cashier" | "kitchen" | "manager";
 
+export interface StaffPermissions {
+  canOpenCloseStore?: boolean;
+  canAcceptRejectOrders?: boolean;
+  canRefundOrCancel?: boolean;
+  canViewZReport?: boolean;
+  canEditMenuAvailability?: boolean;
+}
+
 export interface StaffAccount {
   id: string;
   name: string;
@@ -14,6 +22,8 @@ export interface StaffAccount {
   password: string;
   role: StaffRole;
   active: boolean;
+  isOnline?: boolean;
+  permissions?: StaffPermissions;
 }
 
 export interface ScreenPins {

@@ -465,24 +465,60 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <p className="text-xs text-zinc-400">إجمالي المبيعات</p>
-                  <p className="text-2xl font-black text-amber-400 mt-1 tabular-nums">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-zinc-400">إجمالي المبيعات</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
+                  </div>
+                  <p className="text-2xl font-black text-amber-400 mt-1.5 tabular-nums">
                     {totalRevenue.toFixed(0)} ج.م
                   </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <p className="text-xs text-zinc-400">عدد الأوردرات</p>
-                  <p className="text-2xl font-black text-white mt-1 tabular-nums">{validOrders.length}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-zinc-400">عدد الأوردرات</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
+                  </div>
+                  <p className="text-2xl font-black text-white mt-1.5 tabular-nums">{validOrders.length}</p>
                 </div>
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <p className="text-xs text-zinc-400">متوسط الفاتورة</p>
-                  <p className="text-2xl font-black text-emerald-400 mt-1 tabular-nums">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-zinc-400">متوسط الفاتورة</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
+                  </div>
+                  <p className="text-2xl font-black text-emerald-400 mt-1.5 tabular-nums">
                     {avgOrder.toFixed(0)} ج.م
                   </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <p className="text-xs text-zinc-400">تقييم العملاء</p>
-                  <p className="text-2xl font-black text-amber-400 mt-1 flex items-center gap-1 tabular-nums">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-zinc-400">تقييم العملاء</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
+                  </div>
+                  <p className="text-2xl font-black text-amber-400 mt-1.5 flex items-center gap-1 tabular-nums">
                     {avgRating} <Star className="h-5 w-5 fill-amber-400" />
                   </p>
                 </div>
@@ -490,11 +526,20 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
               <div className="grid gap-6 md:grid-cols-2">
                 <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
-                  <div>
-                    <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      توضيح أكتر الأوقات اللي بيكون فيها ضغط أوردرات في مطعمك
-                    </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        توضيح أكتر الأوقات اللي بيكون فيها ضغط أوردرات في مطعمك
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
                   </div>
                   <div className="flex items-end justify-between gap-2 h-40 pt-4">
                     {peakHours.map((p) => (
@@ -510,22 +555,31 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
 
                 <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
                       <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
                         ملخص مبيعات الكاش وإنستاباي للوردية الحالية
                       </p>
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        shift.isOpen
-                          ? "bg-emerald-500/20 text-emerald-400"
-                          : "bg-zinc-700 text-zinc-300"
-                      }`}
-                    >
-                      {shift.isOpen ? "وردية مفتوحة" : "وردية مغلقة"}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        </span>
+                        مباشر
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          shift.isOpen
+                            ? "bg-emerald-500/20 text-emerald-400"
+                            : "bg-zinc-700 text-zinc-300"
+                        }`}
+                      >
+                        {shift.isOpen ? "وردية مفتوحة" : "وردية مغلقة"}
+                      </span>
+                    </div>
                   </div>
                   <div className="space-y-2 text-xs pt-2">
                     <div className="flex justify-between text-zinc-300">
@@ -563,9 +617,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               {/* Accounting Review: Top Dishes & Exact Date/Time Order Log */}
               <div className="grid gap-6 lg:grid-cols-12">
                 <div className="lg:col-span-4 rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
-                  <div>
-                    <h3 className="font-bold text-white text-sm">الأصناف الأكثر طلباً</h3>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">ترتيب الأكلات الأعلى مبيعاً وإيراداً</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-white text-sm">الأصناف الأكثر طلباً</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">ترتيب الأكلات الأعلى مبيعاً وإيراداً</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
                   </div>
                   {topDishes.length === 0 ? (
                     <p className="text-xs text-zinc-500 py-6 text-center">لا توجد مبيعات مسجلة بعد</p>
@@ -593,16 +656,25 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
 
                 <div className="lg:col-span-8 rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
                       <h3 className="font-bold text-white text-sm">سجل المراجعة والحسابات التفصيلي</h3>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
                         مراجعة كاملة لكل الأوردرات بالتاريخ والساعة الدقيقة وطريقة الدفع
                       </p>
                     </div>
-                    <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-bold text-zinc-300">
-                      {validOrders.length} أوردر
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        </span>
+                        مباشر
+                      </span>
+                      <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-bold text-zinc-300">
+                        {validOrders.length} أوردر
+                      </span>
+                    </div>
                   </div>
                   <div className="overflow-x-auto max-h-72 overflow-y-auto">
                     <table className="w-full text-right text-xs">
@@ -2400,6 +2472,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           password: staffPassword.trim() || "1234",
                           role: staffRole,
                           active: true,
+                          isOnline: true,
+                          permissions: {
+                            canOpenCloseStore: staffRole === "manager",
+                            canAcceptRejectOrders: true,
+                            canRefundOrCancel: staffRole === "manager",
+                            canViewZReport: staffRole !== "kitchen",
+                            canEditMenuAvailability: true,
+                          },
                         });
                         setStaffUsername("");
                       }}
@@ -2411,88 +2491,160 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
                 </div>
 
-                {/* Staff List with Inline Password Edit */}
-                <div className="space-y-2.5">
+                {/* Staff List with Live Status, Inline Password Edit & Granular Permissions */}
+                <div className="space-y-3">
                   {(staffAccounts || []).map((st) => {
                     const isEditing = editingStaffId === st.id;
+                    const isWorkingNow = st.active && st.isOnline !== false;
+                    const perms = st.permissions || {};
                     return (
                       <div
                         key={st.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#13161F] p-3.5 text-xs"
+                        className="rounded-2xl border border-white/10 bg-[#13161F] p-4 text-xs space-y-3"
                       >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-black text-sm text-white">
-                              {st.username}
-                            </span>
-                            <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                              {st.role === "cashier"
-                                ? "كاشير POS"
-                                : st.role === "kitchen"
-                                ? "شاشة المطبخ"
-                                : "مدير"}
-                            </span>
-                          </div>
-                          {isEditing ? (
-                            <div className="flex items-center gap-2 pt-1">
-                              <input
-                                type="text"
-                                dir="ltr"
-                                value={editPassVal}
-                                onChange={(e) => setEditPassVal(e.target.value)}
-                                placeholder="الباسورد الجديد"
-                                className="w-32 rounded-lg border border-amber-500/50 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-amber-400 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (editPassVal.trim()) {
-                                    updateStaffAccount(st.id, { password: editPassVal.trim() });
-                                  }
-                                  setEditingStaffId(null);
-                                }}
-                                className="flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-zinc-950"
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono font-black text-sm text-white">
+                                {st.username}
+                              </span>
+                              <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                                {st.role === "cashier"
+                                  ? "كاشير POS"
+                                  : st.role === "kitchen"
+                                  ? "شاشة المطبخ"
+                                  : "مدير"}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                                  isWorkingNow
+                                    ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                                    : "bg-zinc-800 border-white/10 text-zinc-400"
+                                }`}
                               >
-                                <Check className="h-3 w-3" /> حفظ
-                              </button>
+                                <span className="relative flex h-1.5 w-1.5">
+                                  {isWorkingNow && (
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                  )}
+                                  <span
+                                    className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                                      isWorkingNow ? "bg-emerald-500" : "bg-zinc-500"
+                                    }`}
+                                  />
+                                </span>
+                                {isWorkingNow ? "شغال الآن (مباشر)" : "متوقف / أوفلاين"}
+                              </span>
                             </div>
-                          ) : (
-                            <p className="text-[11px] text-zinc-400 font-mono">
-                              Password: <strong className="text-zinc-200">{st.password}</strong>
-                            </p>
-                          )}
+                            {isEditing ? (
+                              <div className="flex items-center gap-2 pt-1">
+                                <input
+                                  type="text"
+                                  dir="ltr"
+                                  value={editPassVal}
+                                  onChange={(e) => setEditPassVal(e.target.value)}
+                                  placeholder="الباسورد الجديد"
+                                  className="w-32 rounded-lg border border-amber-500/50 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-amber-400 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (editPassVal.trim()) {
+                                      updateStaffAccount(st.id, { password: editPassVal.trim() });
+                                    }
+                                    setEditingStaffId(null);
+                                  }}
+                                  className="flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-zinc-950"
+                                >
+                                  <Check className="h-3 w-3" /> حفظ
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-zinc-400 font-mono">
+                                Password: <strong className="text-zinc-200">{st.password}</strong>
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateStaffAccount(st.id, { isOnline: st.isOnline === false })
+                              }
+                              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
+                                st.isOnline !== false
+                                  ? "border-sky-500/35 bg-sky-500/15 text-sky-300"
+                                  : "border-white/10 bg-white/5 text-zinc-400"
+                              }`}
+                            >
+                              {st.isOnline !== false ? "متصل بالشيفت ✓" : "خارج الشيفت"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStaffId(isEditing ? null : st.id);
+                                setEditPassVal(st.password);
+                              }}
+                              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-amber-400/50"
+                            >
+                              <Edit3 className="h-3 w-3 text-amber-400" />
+                              <span>تعديل</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateStaffAccount(st.id, { active: !st.active })}
+                              className={`rounded-lg px-3 py-1.5 font-bold ${
+                                st.active
+                                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                                  : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                              }`}
+                            >
+                              {st.active ? "مُفعّل" : "موقوف"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteStaffAccount(st.id)}
+                              className="rounded-lg bg-white/5 p-2 text-zinc-400 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingStaffId(isEditing ? null : st.id);
-                              setEditPassVal(st.password);
-                            }}
-                            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-amber-400/50"
-                          >
-                            <Edit3 className="h-3 w-3 text-amber-400" />
-                            <span>تعديل</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateStaffAccount(st.id, { active: !st.active })}
-                            className={`rounded-lg px-3 py-1.5 font-bold ${
-                              st.active
-                                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                                : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                            }`}
-                          >
-                            {st.active ? "مُفعّل" : "موقوف"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteStaffAccount(st.id)}
-                            className="rounded-lg bg-white/5 p-2 text-zinc-400 hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        {/* Granular Permissions Bar */}
+                        <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-bold text-zinc-400 ml-1">الصلاحيات:</span>
+                          {[
+                            { key: "canOpenCloseStore", label: "فتح/إغلاق المطعم أونلاين" },
+                            { key: "canAcceptRejectOrders", label: "قبول وطباعة الأوردرات" },
+                            { key: "canRefundOrCancel", label: "إلغاء/تعديل حالة الأوردر" },
+                            { key: "canViewZReport", label: "عرض تقرير الوردية Z-Report" },
+                            { key: "canEditMenuAvailability", label: "إخفاء/إظهار الأصناف" },
+                          ].map((perm) => {
+                            const hasPerm = Boolean(perms[perm.key as keyof typeof perms]);
+                            return (
+                              <button
+                                key={perm.key}
+                                type="button"
+                                onClick={() =>
+                                  updateStaffAccount(st.id, {
+                                    permissions: {
+                                      ...perms,
+                                      [perm.key]: !hasPerm,
+                                    },
+                                  })
+                                }
+                                className={`rounded-full px-2.5 py-1 text-[10px] font-bold border transition ${
+                                  hasPerm
+                                    ? "border-amber-500/45 bg-amber-500/15 text-amber-300"
+                                    : "border-white/10 bg-white/[0.02] text-zinc-500 hover:text-zinc-300"
+                                }`}
+                              >
+                                {hasPerm ? "✓ " : "+ "}
+                                {perm.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     );
