@@ -92,17 +92,19 @@ export default function LandingPage() {
                 className="relative h-10 w-10 sm:h-11 sm:w-11 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
               />
             </div>
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-baseline gap-2.5">
               {isAr ? (
-                <SofraWordmark className="text-lg" />
+                <SofraWordmark className="text-[22px] sm:text-2xl" />
               ) : (
-                <span className="text-lg font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
-                  SofraOS
+                <span className="font-agoka text-xl sm:text-2xl tracking-wide bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                  Sofra
                 </span>
               )}
-              <span className="hidden sm:inline text-[11px] font-mono font-bold text-amber-400/80">
-                SofraOS
-              </span>
+              {isAr && (
+                <span className="hidden sm:inline font-agoka text-sm tracking-wide text-amber-300/90">
+                  Sofra
+                </span>
+              )}
             </div>
           </div>
 

@@ -37,28 +37,28 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان" under "سف" (stops strictly before "ر" stem, flush right with "س") */}
+      {/* Integrated "أسوان" spanning from right edge of "س" right up to before "ر" */}
       <span
         aria-hidden="true"
-        style={{ right: "0%", bottom: "0.06em" }}
+        style={{ right: "0%", width: "54%", bottom: "0.05em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.28em", lineHeight: 1 }}
-          className="font-black text-white whitespace-nowrap"
+          style={{ fontSize: "0.31em", lineHeight: 1 }}
+          className="font-black text-white whitespace-nowrap tracking-normal"
         >
-          أســوان
+          أســــوان
         </span>
       </span>
 
-      {/* Integrated "من" centered strictly underneath "ة" */}
+      {/* Integrated "من" centered strictly between "ر" and left edge of "ة" */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "24%", bottom: "0.06em" }}
+        style={{ left: "1%", width: "25%", bottom: "0.05em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.28em", lineHeight: 1 }}
+          style={{ fontSize: "0.31em", lineHeight: 1 }}
           className="font-black text-amber-200 whitespace-nowrap"
         >
           من
