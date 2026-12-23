@@ -100,6 +100,11 @@ export default function OwnerDashboardPage() {
   // Dynamic QR Tables State
   const [customTableNum, setCustomTableNum] = useState("");
 
+  // Printer Connection State inside Receipt Designer
+  const [printerType, setPrinterType] = useState<"silent-usb" | "wifi" | "kiosk-browser">("silent-usb");
+  const [printerIpVal, setPrinterIpVal] = useState("192.168.1.200:9100");
+  const [printerStatusMsg, setPrinterStatusMsg] = useState<string | null>(null);
+
   const validOrders = orders.filter((o) => o.status !== "rejected");
   const totalRevenue = validOrders.reduce((s, o) => s + o.total, 0);
   const avgOrder = validOrders.length > 0 ? totalRevenue / validOrders.length : 0;
@@ -1333,41 +1338,114 @@ export default function OwnerDashboardPage() {
                   </p>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-2">مقاس ورق الطابعة</label>
-                  <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
-                    {[
-                      { id: "80mm", label: "80mm — طابعة كاشير قياسية" },
-                      { id: "58mm", label: "58mm — طابعة بلوتوث صغيرة" },
-                    ].map((pw) => {
-                      const active = (restaurant.receiptConfig?.paperWidth || "80mm") === pw.id;
-                      return (
-                        <button
-                          key={pw.id}
-                          type="button"
-                          onClick={() =>
-                            updateRestaurant({
-                              receiptConfig: {
-                                paperWidth: pw.id as "80mm" | "58mm",
-                                headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                                footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                                printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                                showPricesOnCustomerCopy:
-                                  restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                              },
-                            })
-                          }
-                          className={`rounded-xl border py-3 px-3 transition ${
-                            active
-                              ? "border-amber-500 bg-amber-500/15 text-amber-400 font-black"
-                              : "border-white/10 bg-zinc-950 text-zinc-300"
-                          }`}
-                        >
-                          {pw.label}
-                        </button>
-                      );
-                    })}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-2">مقاس ورق الطابعة</label>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+                      {[
+                        { id: "80mm", label: "80mm قياسي" },
+                        { id: "58mm", label: "58mm صغير" },
+                      ].map((pw) => {
+                        const active = (restaurant.receiptConfig?.paperWidth || "80mm") === pw.id;
+                        return (
+                          <button
+                            key={pw.id}
+                            type="button"
+                            onClick={() =>
+                              updateRestaurant({
+                                receiptConfig: {
+                                  ...restaurant.receiptConfig,
+                                  paperWidth: pw.id as "80mm" | "58mm",
+                                  headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                                  footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                                  printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                                  showPricesOnCustomerCopy:
+                                    restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                                },
+                              })
+                            }
+                            className={`rounded-xl border py-2.5 px-2 transition ${
+                              active
+                                ? "border-amber-500 bg-amber-500/15 text-amber-400 font-black"
+                                : "border-white/10 bg-zinc-950 text-zinc-300"
+                            }`}
+                          >
+                            {pw.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-2">حجم خط البون</label>
+                    <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
+                      {[
+                        { id: "sm", label: "صغير" },
+                        { id: "md", label: "متوسط" },
+                        { id: "lg", label: "كبير" },
+                      ].map((fs) => {
+                        const active = (restaurant.receiptConfig?.fontSize || "md") === fs.id;
+                        return (
+                          <button
+                            key={fs.id}
+                            type="button"
+                            onClick={() =>
+                              updateRestaurant({
+                                receiptConfig: {
+                                  ...restaurant.receiptConfig,
+                                  paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                                  headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                                  footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                                  printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                                  showPricesOnCustomerCopy:
+                                    restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                                  fontSize: fs.id as "sm" | "md" | "lg",
+                                },
+                              })
+                            }
+                            className={`rounded-xl border py-2.5 transition ${
+                              active
+                                ? "border-amber-500 bg-amber-500/15 text-amber-400 font-black"
+                                : "border-white/10 bg-zinc-950 text-zinc-300"
+                            }`}
+                          >
+                            {fs.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Transparent PNG Logo Upload for Receipt */}
+                <div className="rounded-2xl border border-white/10 bg-zinc-950/70 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={restaurant.logoUrl || "/images/nile-grill-logo.jpg"}
+                      alt="Receipt Logo"
+                      className="h-11 w-11 rounded-xl object-contain bg-white/5 p-1 border border-white/10 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">لوجو البون (يفضل PNG مفرغ)</p>
+                      <p className="text-[10px] text-zinc-400">يظهر أعلى فاتورة العميل باللون الأسود</p>
+                    </div>
+                  </div>
+                  <label className="shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-[11px] font-bold text-amber-300 cursor-pointer hover:bg-amber-500/25 transition">
+                    رفع PNG مفرغ
+                    <input
+                      type="file"
+                      accept="image/png,image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const r = new FileReader();
+                        r.onload = () => updateRestaurant({ logoUrl: String(r.result || "") });
+                        r.readAsDataURL(f);
+                      }}
+                    />
+                  </label>
                 </div>
 
                 <div>
@@ -1414,12 +1492,14 @@ export default function OwnerDashboardPage() {
 
                 <div className="space-y-2.5 pt-2">
                   {[
-                    { key: "printKitchenCopy", label: "طباعة نسخة مطبخ ثانية بدون أسعار تلقائياً" },
-                    { key: "showPricesOnCustomerCopy", label: "إظهار تفاصيل الأسعار في بون العميل" },
+                    { key: "showLogoOnReceipt", label: "إظهار لوجو المطعم أعلى البون", def: true },
+                    { key: "showQrOnReceipt", label: "طباعة كود QR المنيو أسفل البون", def: false },
+                    { key: "printKitchenCopy", label: "طباعة نسخة مطبخ ثانية بدون أسعار تلقائياً", def: true },
+                    { key: "showPricesOnCustomerCopy", label: "إظهار تفاصيل الأسعار في بون العميل", def: true },
                   ].map((sw) => {
                     const val = (restaurant.receiptConfig?.[
-                      sw.key as "printKitchenCopy" | "showPricesOnCustomerCopy"
-                    ] ?? true) as boolean;
+                      sw.key as "printKitchenCopy" | "showPricesOnCustomerCopy" | "showLogoOnReceipt" | "showQrOnReceipt"
+                    ] ?? sw.def) as boolean;
                     return (
                       <button
                         key={sw.key}
@@ -1427,6 +1507,7 @@ export default function OwnerDashboardPage() {
                         onClick={() =>
                           updateRestaurant({
                             receiptConfig: {
+                              ...restaurant.receiptConfig,
                               paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
                               headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
                               footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
@@ -1463,8 +1544,8 @@ export default function OwnerDashboardPage() {
                 </div>
               </div>
 
-              {/* LIVE 3D THERMAL RECEIPT PREVIEW */}
-              <div className="xl:col-span-5 flex flex-col items-center justify-center sticky top-24">
+              {/* LIVE 3D THERMAL RECEIPT PREVIEW + PRINTER CONNECTION UNDERNEATH */}
+              <div className="xl:col-span-5 flex flex-col items-center justify-center sticky top-24 space-y-6">
                 <div className="relative">
                   <div className="pointer-events-none absolute -inset-8 rounded-full bg-amber-500/15 blur-2xl" />
                   <motion.div
@@ -1474,9 +1555,22 @@ export default function OwnerDashboardPage() {
                       transform: "perspective(1000px) rotateY(6deg)",
                       width: (restaurant.receiptConfig?.paperWidth || "80mm") === "58mm" ? "240px" : "290px",
                     }}
-                    className="relative bg-white text-black rounded-2xl p-5 shadow-[0_25px_60px_rgba(0,0,0,0.85)] text-xs transition-all duration-300"
+                    className={`relative bg-white text-black rounded-2xl p-5 shadow-[0_25px_60px_rgba(0,0,0,0.85)] transition-all duration-300 ${
+                      restaurant.receiptConfig?.fontSize === "lg"
+                        ? "text-sm"
+                        : restaurant.receiptConfig?.fontSize === "sm"
+                        ? "text-[10px]"
+                        : "text-xs"
+                    }`}
                   >
                     <div className="text-center border-b border-dashed border-black pb-2.5 mb-2.5">
+                      {(restaurant.receiptConfig?.showLogoOnReceipt ?? true) && restaurant.logoUrl && (
+                        <img
+                          src={restaurant.logoUrl}
+                          alt={restaurant.nameAr}
+                          className="h-11 w-11 mx-auto mb-1.5 object-contain grayscale contrast-125"
+                        />
+                      )}
                       <p className="font-black text-base">{restaurant.nameAr}</p>
                       <p className="text-[10px] text-zinc-600 mt-0.5">
                         {restaurant.receiptConfig?.headerNote || restaurant.nameAr}
@@ -1510,11 +1604,99 @@ export default function OwnerDashboardPage() {
                     <p className="text-center text-[10px] text-zinc-700">
                       {restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم"}
                     </p>
+
+                    {restaurant.receiptConfig?.showQrOnReceipt && (
+                      <div className="mt-2.5 pt-2 border-t border-dashed border-zinc-400 flex flex-col items-center">
+                        <QRCodeSVG value={`${baseUrl}/m/${restaurant.slug}`} size={58} />
+                        <span className="text-[9px] text-zinc-600 mt-1">امسح للطلب أونلاين</span>
+                      </div>
+                    )}
                   </motion.div>
                 </div>
-                <p className="mt-4 text-[11px] text-zinc-400">
-                  معاينة 3D مباشرة لمقاس {restaurant.receiptConfig?.paperWidth || "80mm"}
-                </p>
+
+                {/* Printer Connection Card Directly Under 3D Receipt */}
+                <div className="w-full rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                      <Printer className="h-4 w-4 text-amber-400" />
+                      <span>ربط الطابعة الحرارية ({restaurant.receiptConfig?.paperWidth || "80mm"})</span>
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
+                    {[
+                      { id: "silent-usb", label: "USB / بلوتوث" },
+                      { id: "wifi", label: "شبكة Wi-Fi" },
+                      { id: "kiosk-browser", label: "متصفح Kiosk" },
+                    ].map((pt) => (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        onClick={() => setPrinterType(pt.id as typeof printerType)}
+                        className={`rounded-lg border py-2 transition ${
+                          printerType === pt.id
+                            ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                            : "border-white/10 bg-zinc-950 text-zinc-400"
+                        }`}
+                      >
+                        {pt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {printerType === "silent-usb" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const nav = navigator as unknown as {
+                            serial?: { requestPort: () => Promise<unknown> };
+                          };
+                          if (!nav.serial) {
+                            setPrinterStatusMsg("استخدم Chrome / Edge على الكمبيوتر لربط منفذ الطابعة.");
+                            return;
+                          }
+                          await nav.serial.requestPort();
+                          setPrinterStatusMsg("تم ربط الطابعة بنجاح ✓");
+                        } catch {
+                          setPrinterStatusMsg("لم يتم اختيار منفذ طابعة.");
+                        }
+                      }}
+                      className="w-full rounded-xl bg-amber-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      ربط الطابعة الحرارية الآن
+                    </button>
+                  )}
+
+                  {printerType === "wifi" && (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={printerIpVal}
+                        onChange={(e) => setPrinterIpVal(e.target.value)}
+                        className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPrinterStatusMsg(`تم حفظ عنوان الطابعة ${printerIpVal} ✓`)}
+                        className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-zinc-950"
+                      >
+                        حفظ
+                      </button>
+                    </div>
+                  )}
+
+                  {printerType === "kiosk-browser" && (
+                    <p className="text-[11px] text-zinc-400">
+                      افتح الكاشير من Chrome مع <code className="text-amber-400 font-mono">--kiosk-printing</code> للطباعة الصامتة على طابعة ويندوز الافتراضية.
+                    </p>
+                  )}
+
+                  {printerStatusMsg && (
+                    <p className="text-[11px] font-bold text-emerald-400">{printerStatusMsg}</p>
+                  )}
+                </div>
               </div>
             </div>
           )}

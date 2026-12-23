@@ -105,6 +105,9 @@ export interface RestaurantConfig {
     footerNote: string;
     printKitchenCopy: boolean;
     showPricesOnCustomerCopy: boolean;
+    showLogoOnReceipt?: boolean;
+    showQrOnReceipt?: boolean;
+    fontSize?: "sm" | "md" | "lg";
   };
   deliveryZones: DeliveryZone[];
   promoCodes: PromoCode[];

@@ -17,9 +17,13 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
     footerNote: `شكراً لزيارتكم — ${restaurant.nameAr}`,
     printKitchenCopy: true,
     showPricesOnCustomerCopy: true,
+    showLogoOnReceipt: true,
+    showQrOnReceipt: false,
+    fontSize: "md",
   };
 
   const widthStyle = rc.paperWidth === "58mm" ? "54mm" : "76mm";
+  const baseFontSize = rc.fontSize === "lg" ? "13px" : rc.fontSize === "sm" ? "10px" : "11px";
 
   const dateStr = new Date(order.createdAt).toLocaleString("ar-EG", {
     hour: "2-digit",
@@ -29,10 +33,23 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
   });
 
   return (
-    <div className="print-only-80mm" dir="rtl" style={{ width: widthStyle }}>
+    <div className="print-only-80mm" dir="rtl" style={{ width: widthStyle, fontSize: baseFontSize }}>
       {/* COPY 1: CUSTOMER / CASHIER RECEIPT */}
       <div className={rc.printKitchenCopy ? "print-page-break" : ""}>
         <div style={{ textAlign: "center", borderBottom: "1px dashed #000", paddingBottom: "6px" }}>
+          {rc.showLogoOnReceipt !== false && restaurant.logoUrl && (
+            <img
+              src={restaurant.logoUrl}
+              alt={restaurant.nameAr}
+              style={{
+                width: "44px",
+                height: "44px",
+                objectFit: "contain",
+                margin: "0 auto 4px",
+                filter: "grayscale(100%) contrast(140%)",
+              }}
+            />
+          )}
           <div style={{ fontSize: "16px", fontWeight: 900 }}>{restaurant.nameAr}</div>
           <div style={{ fontSize: "10px" }}>{rc.headerNote}</div>
           <div style={{ fontSize: "20px", fontWeight: 900, marginTop: "4px" }}>
