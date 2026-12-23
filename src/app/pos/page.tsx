@@ -283,12 +283,23 @@ function CloudPOSInner() {
   const pendingCount = orders.filter((o) => o.status === "pending").length;
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-zinc-100 flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#050609] text-zinc-100 flex flex-col relative">
+      {/* Subtle dark architectural grid & ambient corner glow (zero distraction for cashier) */}
+      <div
+        className="pointer-events-none fixed inset-0 opacity-[0.025]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+        }}
+      />
+      <div className="pointer-events-none fixed -top-40 right-1/4 h-80 w-80 rounded-full bg-amber-500/[0.04] blur-[150px]" />
+
       <ThermalReceipt80mm order={printOrder} restaurant={restaurant} />
 
-      <div className="no-print flex-1 flex flex-col">
+      <div className="no-print relative flex-1 flex flex-col">
         {/* Compact Enterprise POS Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#111318] px-4 py-2.5">
+        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-4 py-2.5">
           <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Link
@@ -764,7 +775,7 @@ function CloudPOSInner() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           selectedOrder.paymentMethod === "instapay"
-                            ? "bg-purple-500/20 text-purple-300"
+                            ? "bg-amber-500/20 text-amber-300"
                             : "bg-emerald-500/20 text-emerald-300"
                         }`}
                       >

@@ -609,8 +609,8 @@ export default function LandingPage() {
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-purple-400">05 • شاشة انتظار العملاء (TV)</span>
-                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-purple-400 transition" />
+                <span className="text-xs font-extrabold text-amber-300">05 • شاشة انتظار العملاء (TV)</span>
+                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
               </div>
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-center text-[11px] font-black">
                 <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 py-2 text-amber-300">
@@ -764,7 +764,7 @@ export default function LandingPage() {
                 : "Fixed horizontal grid with color-coded timers so zero orders ever get buried.",
             },
             {
-              icon: <CreditCard className="h-6 w-6 text-purple-400" />,
+              icon: <CreditCard className="h-6 w-6 text-amber-400" />,
               title: isAr ? "ضرائب، توصيل، وإنستاباي" : "VAT, Zones & InstaPay",
               desc: isAr
                 ? "حساب تلقائي للضريبة 14% والخدمة 12%، مناطق توصيل، كوبونات خصم، ودفع كاش/فيزا/إنستاباي."
