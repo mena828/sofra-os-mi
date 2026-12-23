@@ -99,6 +99,7 @@ export interface RestaurantConfig {
   subscriptionMonths?: number;
   subscriptionEndsAt?: number;
   ownerEmail?: string;
+  ownerPhone?: string;
   ownerPassword?: string;
   isSuspended?: boolean;
   isOpen: boolean;

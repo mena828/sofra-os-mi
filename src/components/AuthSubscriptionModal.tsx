@@ -167,9 +167,10 @@ export function AuthSubscriptionModal({
   const [loginLoading, setLoginLoading] = useState(false);
 
   // Payment Step State
-  const [payMethod, setPayMethod] = useState<"instapay" | "wallet" | "card">("instapay");
+  const [payMethod, setPayMethod] = useState<"instapay" | "wallet">("instapay");
   const [txRef, setTxRef] = useState("");
   const [payError, setPayError] = useState<string | null>(null);
+  const [copiedPayNum, setCopiedPayNum] = useState(false);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -205,6 +206,12 @@ export function AuthSubscriptionModal({
     }
     return `${base}-${Math.floor(100 + Math.random() * 900)}`;
   }, [nameAr]);
+
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasDigit = /[0-9]/.test(password);
+  const hasMinLen = password.length >= 8;
+  const isStrongPassword = hasUpper && hasLower && hasDigit && hasMinLen;
 
   const filteredGovs = EGYPT_GOVERNORATES.filter((g) => g.includes(citySearch.trim()));
 
@@ -264,6 +271,34 @@ export function AuthSubscriptionModal({
       return;
     }
 
+    // Registration validations: strong password + duplicate phone/email check
+    if (!isStrongPassword) {
+      setFormError("كلمة المرور لازم تحتوي على 8 أحرف على الأقل: حرف كبير (A-Z) وحرف صغير (a-z) ورقم (0-9)");
+      return;
+    }
+
+    setLoginLoading(true);
+    try {
+      const dupRes = await fetch("/api/auth-restaurant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "check-duplicate",
+          email: email.trim().toLowerCase(),
+          phone: phone.trim(),
+        }),
+      });
+      const dupData = await dupRes.json();
+      if (!dupRes.ok || !dupData.ok) {
+        setFormError(dupData.error || "رقم الموبايل أو البريد الإلكتروني مسجل بالفعل");
+        return;
+      }
+    } catch {
+      // proceed if network check fails
+    } finally {
+      setLoginLoading(false);
+    }
+
     let finalSlug = cleanSlug;
     try {
       const checkRes = await fetch(`/api/tenant-sync?slug=${encodeURIComponent(finalSlug)}`, {
@@ -284,6 +319,7 @@ export function AuthSubscriptionModal({
         city,
         plan: "free",
         ownerEmail: email.trim().toLowerCase(),
+        ownerPhone: phone.trim(),
         ownerPassword: password,
       });
       onClose();
@@ -295,18 +331,25 @@ export function AuthSubscriptionModal({
 
   const handleConfirmPayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if ((payMethod === "instapay" || payMethod === "wallet") && txRef.trim().length < 4) {
-      setPayError("يرجى إدخال رقم العملية / المرجع لتأكيد التحويل وتفعيل الباقة");
+    if (txRef.trim().length < 4) {
+      setPayError("يرجى إدخال رقم العملية / الرقم المحول منه لتسجيل الطلب");
       return;
     }
+    const restName = nameAr.trim() || "مطعم سُفرة";
     createNewRestaurant({
-      nameAr: nameAr.trim() || "مطعم سُفرة",
+      nameAr: restName,
       slug: cleanSlug,
       city,
-      plan,
+      plan: "free",
       ownerEmail: email.trim().toLowerCase(),
+      ownerPhone: phone.trim(),
       ownerPassword: password,
     });
+    const methodLabel = payMethod === "instapay" ? "إنستاباي (InstaPay)" : "فودافون كاش";
+    const waText = `أهلاً أ/ مينا عماد، قمت بتحويل اشتراك باقة (${currentPlanInfo.label} - ${
+      billing === "yearly" ? "سنوي" : "شهري"
+    }) بمبلغ ${amountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${cleanSlug}\nرقم الموبايل: ${phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nمرفق سكرين التحويل لتفعيل الباقة.`;
+    window.open(`https://wa.me/201282892924?text=${encodeURIComponent(waText)}`, "_blank");
     onClose();
     router.push("/dashboard");
   };
@@ -642,6 +685,22 @@ export function AuthSubscriptionModal({
                           required
                           className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
                         />
+                        {mode === "register" && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                            <span className={hasMinLen ? "text-emerald-400" : "text-zinc-500"}>
+                              {hasMinLen ? "✓" : "•"} 8+ أحرف
+                            </span>
+                            <span className={hasUpper ? "text-emerald-400" : "text-zinc-500"}>
+                              {hasUpper ? "✓" : "•"} حرف كبير (A-Z)
+                            </span>
+                            <span className={hasLower ? "text-emerald-400" : "text-zinc-500"}>
+                              {hasLower ? "✓" : "•"} حرف صغير (a-z)
+                            </span>
+                            <span className={hasDigit ? "text-emerald-400" : "text-zinc-500"}>
+                              {hasDigit ? "✓" : "•"} رقم
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -699,23 +758,23 @@ export function AuthSubscriptionModal({
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-zinc-300">اختر وسيلة الدفع:</label>
-                  <div className="grid grid-cols-3 gap-2 text-xs font-bold">
+                  <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => setPayMethod("instapay")}
-                      className={`rounded-xl border py-2.5 flex flex-col items-center gap-1 transition ${
+                      className={`rounded-xl border py-3 flex flex-col items-center gap-1 transition ${
                         payMethod === "instapay"
                           ? "border-amber-500 bg-amber-500/15 text-amber-400"
                           : "border-white/10 bg-white/5 text-zinc-300"
                       }`}
                     >
                       <Zap className="h-4 w-4" />
-                      <span>إنستاباي</span>
+                      <span>إنستاباي (InstaPay)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setPayMethod("wallet")}
-                      className={`rounded-xl border py-2.5 flex flex-col items-center gap-1 transition ${
+                      className={`rounded-xl border py-3 flex flex-col items-center gap-1 transition ${
                         payMethod === "wallet"
                           ? "border-amber-500 bg-amber-500/15 text-amber-400"
                           : "border-white/10 bg-white/5 text-zinc-300"
@@ -724,80 +783,49 @@ export function AuthSubscriptionModal({
                       <Smartphone className="h-4 w-4" />
                       <span>فودافون كاش</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayMethod("card")}
-                      className={`rounded-xl border py-2.5 flex flex-col items-center gap-1 transition ${
-                        payMethod === "card"
-                          ? "border-amber-500 bg-amber-500/15 text-amber-400"
-                          : "border-white/10 bg-white/5 text-zinc-300"
-                      }`}
-                    >
-                      <CreditCard className="h-4 w-4" />
-                      <span>فيزا / ماستر</span>
-                    </button>
                   </div>
                 </div>
 
-                {payMethod === "instapay" && (
-                  <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3.5 space-y-2 text-xs">
-                    <p className="text-zinc-300">
-                      حوّل المبلغ على حساب إنستاباي الرسمي:{" "}
-                      <strong className="font-mono text-amber-400">sofraos@instapay</strong>
-                    </p>
-                    <input
-                      type="text"
-                      value={txRef}
-                      onChange={(e) => setTxRef(e.target.value)}
-                      placeholder="اكتب رقم المرجع / العملية (مثال: IPN-84920)"
-                      className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-white focus:border-amber-500 focus:outline-none"
-                    />
-                  </div>
-                )}
-
-                {payMethod === "wallet" && (
-                  <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3.5 space-y-2 text-xs">
-                    <p className="text-zinc-300">
-                      حوّل المبلغ على محفظة فودافون كاش:{" "}
-                      <strong className="font-mono text-amber-400">01000000000</strong>
-                    </p>
-                    <input
-                      type="text"
-                      value={txRef}
-                      onChange={(e) => setTxRef(e.target.value)}
-                      placeholder="اكتب الرقم المحول منه أو رقم العملية"
-                      className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-white focus:border-amber-500 focus:outline-none"
-                    />
-                  </div>
-                )}
-
-                {payMethod === "card" && (
-                  <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3.5 space-y-2.5 text-xs">
-                    <input
-                      type="text"
-                      dir="ltr"
-                      placeholder="Card Number (4532 •••• •••• ••••)"
-                      required
-                      className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-white font-mono"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        dir="ltr"
-                        placeholder="MM / YY"
-                        required
-                        className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-white font-mono"
-                      />
-                      <input
-                        type="text"
-                        dir="ltr"
-                        placeholder="CVV"
-                        required
-                        className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-white font-mono"
-                      />
+                <div className="rounded-2xl border border-white/15 bg-zinc-900/90 p-4 space-y-3 text-xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <p className="text-[11px] text-zinc-400">
+                        {payMethod === "instapay"
+                          ? "حوّل عبر إنستاباي على الرقم:"
+                          : "حوّل فودافون كاش على الرقم:"}
+                      </p>
+                      <p className="text-base font-mono font-black text-amber-400 mt-0.5" dir="ltr">
+                        01282892924
+                      </p>
+                      <p className="text-[11px] text-emerald-300 font-bold mt-0.5">
+                        الاسم الظاهر في التحويل: مينا عماد
+                      </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText("01282892924");
+                        setCopiedPayNum(true);
+                        setTimeout(() => setCopiedPayNum(false), 2000);
+                      }}
+                      className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                    >
+                      {copiedPayNum ? "تم نسخ الرقم ✓" : "نسخ الرقم"}
+                    </button>
                   </div>
-                )}
+
+                  <input
+                    type="text"
+                    value={txRef}
+                    onChange={(e) => setTxRef(e.target.value)}
+                    placeholder="اكتب الرقم المحول منه أو رقم العملية (مثال: 010...)"
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-white focus:border-amber-500 focus:outline-none"
+                  />
+
+                  <p className="text-[11px] text-zinc-300 leading-relaxed bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-2.5">
+                    📸 بعد التحويل، خُد سكرين شوت واضغط الزرار بالأسفل — هيفتحلك واتساب مباشرة برسالة جاهزة عشان تبعت السكرين وتتفعّل باقتك فوراً!
+                  </p>
+                </div>
 
                 {payError && (
                   <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5">
@@ -816,9 +844,9 @@ export function AuthSubscriptionModal({
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-600 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-600 py-3 text-xs sm:text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
                   >
-                    تأكيد الدفع وتفعيل الاشتراك ✓
+                    تم الدفع وإرسال السكرين واتساب ✓
                   </button>
                 </div>
               </form>

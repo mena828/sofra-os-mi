@@ -68,6 +68,42 @@ export async function fetchAllTenants<T>(): Promise<
   }
 }
 
+export async function checkDuplicateOwner(
+  email: string,
+  phone: string
+): Promise<{ duplicateEmail: boolean; duplicatePhone: boolean }> {
+  if (!isSupabaseConfigured()) return { duplicateEmail: false, duplicatePhone: false };
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = phone.trim();
+    const filters: string[] = [];
+    if (cleanEmail) filters.push(`state->restaurant->>ownerEmail.ilike.${encodeURIComponent(cleanEmail)}`);
+    if (cleanPhone) filters.push(`state->restaurant->>ownerPhone.eq.${encodeURIComponent(cleanPhone)}`);
+    if (filters.length === 0) return { duplicateEmail: false, duplicatePhone: false };
+
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?or=(${filters.join(",")})&select=slug,state->restaurant->>ownerEmail,state->restaurant->>ownerPhone&limit=5`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return { duplicateEmail: false, duplicatePhone: false };
+    const rows = (await res.json()) as Array<{
+      slug: string;
+      ownerEmail?: string;
+      ownerPhone?: string;
+    }>;
+    if (!Array.isArray(rows)) return { duplicateEmail: false, duplicatePhone: false };
+    const duplicateEmail = Boolean(
+      cleanEmail && rows.some((r) => (r.ownerEmail || "").toLowerCase() === cleanEmail)
+    );
+    const duplicatePhone = Boolean(
+      cleanPhone && rows.some((r) => (r.ownerPhone || "").trim() === cleanPhone)
+    );
+    return { duplicateEmail, duplicatePhone };
+  } catch {
+    return { duplicateEmail: false, duplicatePhone: false };
+  }
+}
+
 export async function findTenantByEmailOrSlug<T>(
   identifier: string
 ): Promise<{ slug: string; state: T; updatedAt: string } | null> {

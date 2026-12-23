@@ -595,7 +595,7 @@ export default function SuperAdminPage() {
                 <img src="/images/logo.jpg" alt="SofraOS" className="h-full w-full rounded-xl object-cover" />
               </div>
               <div>
-                <h1 className="text-lg font-black text-white">لوحة تحكم المطور</h1>
+                <h1 className="font-hamdy text-xl sm:text-2xl text-white">لوحة تحكم المطور</h1>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="font-agoka text-lg leading-normal text-amber-300">
                     Mena Emad
@@ -746,7 +746,7 @@ export default function SuperAdminPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#05070B] text-zinc-100 pb-24 lg:pb-12 relative overflow-x-clip">
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 pb-24 lg:pb-12 relative overflow-x-clip">
       {/* Subtle Executive Background Grid & Glow */}
       <div
         className="pointer-events-none fixed inset-0 opacity-[0.03]"
@@ -811,7 +811,7 @@ export default function SuperAdminPage() {
 
             <div className="min-w-0 flex flex-col gap-0.5">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-sm sm:text-base font-black text-white">لوحة تحكم المطور</h1>
+                <h1 className="font-hamdy text-lg sm:text-xl text-white">لوحة تحكم المطور</h1>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
                   <span className="relative flex h-1.5 w-1.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />

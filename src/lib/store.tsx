@@ -42,6 +42,7 @@ interface SofraContextValue extends PersistedState {
     city: string;
     plan: PlanTier;
     ownerEmail?: string;
+    ownerPhone?: string;
     ownerPassword?: string;
   }) => void;
   switchRestaurantState: (nextState: PersistedState) => void;
@@ -584,6 +585,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       city: string;
       plan: PlanTier;
       ownerEmail?: string;
+      ownerPhone?: string;
       ownerPassword?: string;
     }) => {
       try {
@@ -600,6 +602,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           city: patch.city,
           plan: patch.plan,
           ownerEmail: patch.ownerEmail,
+          ownerPhone: patch.ownerPhone,
           ownerPassword: patch.ownerPassword,
           isOpen: true,
           subscriptionMonths: 1,

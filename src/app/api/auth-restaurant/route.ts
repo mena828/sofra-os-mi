@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { findTenantByEmailOrSlug } from "@/lib/supabaseRest";
+import { checkDuplicateOwner, findTenantByEmailOrSlug } from "@/lib/supabaseRest";
 import { RestaurantConfig } from "@/lib/types";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
@@ -11,7 +11,34 @@ interface TenantPersisted {
 
 export async function POST(req: Request) {
   try {
-    const { email, password } = (await req.json()) as { email?: string; password?: string };
+    const body = (await req.json()) as {
+      action?: string;
+      email?: string;
+      phone?: string;
+      password?: string;
+    };
+
+    if (body.action === "check-duplicate") {
+      const { duplicateEmail, duplicatePhone } = await checkDuplicateOwner(
+        body.email || "",
+        body.phone || ""
+      );
+      if (duplicatePhone) {
+        return NextResponse.json(
+          { ok: false, error: "رقم الموبايل ده مربوط بحساب مطعم تاني بالفعل!" },
+          { status: 409 }
+        );
+      }
+      if (duplicateEmail) {
+        return NextResponse.json(
+          { ok: false, error: "البريد الإلكتروني ده مسجل بحساب مطعم تاني بالفعل!" },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    const { email, password } = body;
     const cleanEmail = (email || "").trim().toLowerCase();
     const cleanPass = password || "";
 
