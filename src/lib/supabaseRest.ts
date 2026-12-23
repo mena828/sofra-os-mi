@@ -51,6 +51,39 @@ export async function upsertTenantState<T>(slug: string, state: T): Promise<bool
   }
 }
 
+export async function fetchAllTenants<T>(): Promise<
+  Array<{ slug: string; state: T; updated_at: string }>
+> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?select=slug,state,updated_at&order=updated_at.desc`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as Array<{ slug: string; state: T; updated_at: string }>;
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteTenantState(slug: string): Promise<boolean> {
+  if (!isSupabaseConfigured() || !slug) return false;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?slug=eq.${encodeURIComponent(slug)}`,
+      {
+        method: "DELETE",
+        headers: getHeaders({ Prefer: "return=minimal" }),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveGpsPairToSupabase(
   pairId: string,
   lat: number,
