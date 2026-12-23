@@ -81,6 +81,7 @@ function CloudPOSInner() {
   const [serialPort, setSerialPort] = useState<SerialPortLike | null>(null);
   const [serialStatus, setSerialStatus] = useState<string | null>(null);
   const [printToast, setPrintToast] = useState<string | null>(null);
+  const [printError, setPrintError] = useState<string | null>(null);
 
   const prevOrderCountRef = useRef(orders.length);
   const prevWaiterCountRef = useRef(waiterCalls.filter((w) => !w.resolved).length);
@@ -125,33 +126,60 @@ function CloudPOSInner() {
     prevWaiterCountRef.current = activeCalls;
   }, [waiterCalls, soundEnabled]);
 
-  const triggerPrint = async (order: Order) => {
+  const triggerPrint = async (order: Order): Promise<boolean> => {
+    setPrintError(null);
+
+    // 1. Direct USB / Bluetooth ESC/POS thermal printer (must be connected!)
+    if (printerConnType === "silent-usb") {
+      if (!serialPort) {
+        setPrintError(
+          "⚠️ لا توجد طابعة متصلة! اربط الطابعة الحرارية أولاً ليتم قبول وطباعة الأوردر."
+        );
+        setPrinterModalOpen(true);
+        setTimeout(() => setPrintError(null), 5000);
+        return false;
+      }
+      const ok = await sendSilentEscPos(serialPort, order, restaurant);
+      if (!ok) {
+        setSerialPort(null);
+        setSerialStatus("انقطع الاتصال بالطابعة — أعد التوصيل وتأكد من تشغيلها.");
+        setPrintError(
+          "⚠️ فشل الإرسال للطابعة الحرارية — تأكد أن الطابعة متصلة ومشغلة وبها ورق."
+        );
+        setPrinterModalOpen(true);
+        setTimeout(() => setPrintError(null), 5000);
+        return false;
+      }
+      setPrintOrder(order);
+      markOrderPrinted(order.id);
+      setPrintToast(
+        `✓ طُبع أوردر #${order.orderNumber} نسختين (عميل + مطبخ • ${restaurant.receiptConfig?.paperWidth || "80mm"}) بنجاح`
+      );
+      setTimeout(() => setPrintToast(null), 3500);
+      return true;
+    }
+
+    // 2. Network / Wi-Fi printer cannot be opened via raw TCP from an HTTPS browser without OS spooler
+    if (printerConnType === "wifi") {
+      setPrintError(
+        "⚠️ الطباعة المباشرة عبر IP من المتصفح تتطلب اختيار «متصفح النظام (Kiosk / Wi-Fi)» أو ربط USB."
+      );
+      setPrinterModalOpen(true);
+      setTimeout(() => setPrintError(null), 5500);
+      return false;
+    }
+
+    // 3. Chrome Kiosk / System Print (USB / Wi-Fi / Network installed on OS)
     setPrintOrder(order);
     markOrderPrinted(order.id);
-
-    // 1. If connected via WebSerial/Bluetooth, send raw ESC/POS bytes silently (Zero popup!)
-    if (serialPort) {
-      const ok = await sendSilentEscPos(serialPort, order, restaurant);
-      if (ok) {
-        setPrintToast(`✓ طُبع أوردر #${order.orderNumber} بصمت مباشرة على الطابعة الحرارية`);
-        setTimeout(() => setPrintToast(null), 3500);
-        return;
-      }
-    }
-
-    // 2. If Chrome Kiosk Browser mode is explicitly chosen, call window.print()
-    if (printerConnType === "kiosk-browser") {
-      setTimeout(() => {
-        window.print();
-      }, 150);
-      return;
-    }
-
-    // 3. Silent queue/network dispatch without blocking dialog popup
+    setTimeout(() => {
+      window.print();
+    }, 150);
     setPrintToast(
-      `✓ تم إرسال أوردر #${order.orderNumber} (${restaurant.receiptConfig?.paperWidth || "80mm"} عميل + مطبخ) للطباعة الصامتة`
+      `✓ جاري طباعة أوردر #${order.orderNumber} (${restaurant.receiptConfig?.paperWidth || "80mm"} عميل + مطبخ)`
     );
     setTimeout(() => setPrintToast(null), 3500);
+    return true;
   };
 
   const spawnSampleOrder = () => {
@@ -444,8 +472,13 @@ function CloudPOSInner() {
         </header>
 
         {/* Fixed Bottom-Right Notifications Stack (Never pushes header or POS grid down) */}
-        {(newOrderAlert || printToast || activeWaiterCalls.length > 0) && (
+        {(printError || newOrderAlert || printToast || activeWaiterCalls.length > 0) && (
           <div className="fixed bottom-4 right-4 z-50 w-[min(360px,calc(100vw-2rem))] space-y-2 pointer-events-none no-print">
+            {printError && (
+              <div className="pointer-events-auto rounded-2xl border border-rose-500/60 bg-[#1B090C]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-rose-200 shadow-2xl">
+                {printError}
+              </div>
+            )}
             {newOrderAlert && (
               <div className="pointer-events-auto rounded-2xl border border-amber-400/50 bg-[#14110B]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-amber-300 shadow-2xl animate-pulse">
                 {newOrderAlert}
@@ -902,14 +935,15 @@ function CloudPOSInner() {
                   {selectedOrder.status === "pending" ? (
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
-                        onClick={() => {
+                        onClick={async () => {
+                          const printed = await triggerPrint(selectedOrder);
+                          if (!printed) return;
                           updateOrderStatus(selectedOrder.id, "preparing");
-                          triggerPrint(selectedOrder);
                         }}
                         className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
                       >
                         <Check className="h-4 w-4" />
-                        قبول وطباعة 80mm
+                        قبول وطباعة {restaurant.receiptConfig?.paperWidth || "80mm"}
                       </button>
                       <button
                         onClick={() => updateOrderStatus(selectedOrder.id, "rejected")}
