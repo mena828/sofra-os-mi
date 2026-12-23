@@ -471,7 +471,7 @@ function CloudPOSInner() {
                     {wc.reason === "bill"
                       ? "طلب الفاتورة"
                       : wc.reason === "water"
-                      ? "مية / مناديل"
+                      ? `مياه إضافية (عدّ الموجودين على ترابيزة ${wc.tableNumber})`
                       : "نداء ويتر"}
                   </span>
                   <button

@@ -1136,28 +1136,55 @@ function CustomerMenuPage() {
                   {waiterSentMsg}
                 </div>
               ) : (
-                <div className="grid gap-2.5">
-                  <button
-                    onClick={() => handleWaiterCall("waiter")}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3.5 text-sm font-bold hover:border-amber-500/50 transition"
-                  >
-                    <span>🙋‍♂️ محتاج الويتر للمساعدة</span>
-                    <Bell className="h-4 w-4 text-amber-400" />
-                  </button>
-                  <button
-                    onClick={() => handleWaiterCall("bill")}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3.5 text-sm font-bold hover:border-amber-500/50 transition"
-                  >
-                    <span>🧾 طلب الفاتورة (الشيك)</span>
-                    <Receipt className="h-4 w-4 text-emerald-400" />
-                  </button>
-                  <button
-                    onClick={() => handleWaiterCall("water")}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3.5 text-sm font-bold hover:border-amber-500/50 transition"
-                  >
-                    <span>💧 مية / مناديل إضافية</span>
-                    <Sparkles className="h-4 w-4 text-sky-400" />
-                  </button>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-300">
+                    <span>الطلب مربوط تلقائياً بـ QR الصالة:</span>
+                    <span className="rounded-md bg-amber-400 px-2 py-0.5 font-black text-zinc-950">
+                      ترابيزة {tableNumber}
+                    </span>
+                  </div>
+                  <div className="grid gap-2.5">
+                    <button
+                      onClick={() => handleWaiterCall("waiter")}
+                      className="flex items-center justify-between rounded-2xl border border-white/20 border-t-white/35 bg-white/[0.06] backdrop-blur-2xl p-4 text-right shadow-[0_10px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] hover:border-amber-400/60 hover:bg-amber-500/10 transition"
+                    >
+                      <div>
+                        <p className="text-sm font-black text-white">🙋‍♂️ نداء الويتر للمساعدة</p>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">يصل تنبيه فوري لترابيزة {tableNumber}</p>
+                      </div>
+                      <span className="h-9 w-9 rounded-xl border border-amber-400/35 bg-amber-500/15 flex items-center justify-center shrink-0">
+                        <Bell className="h-4 w-4 text-amber-400" />
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => handleWaiterCall("bill")}
+                      className="flex items-center justify-between rounded-2xl border border-white/20 border-t-white/35 bg-white/[0.06] backdrop-blur-2xl p-4 text-right shadow-[0_10px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] hover:border-emerald-400/60 hover:bg-emerald-500/10 transition"
+                    >
+                      <div>
+                        <p className="text-sm font-black text-white">🧾 طلب الفاتورة (الشيك)</p>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">تجهيز حساب ترابيزة {tableNumber} فوراً</p>
+                      </div>
+                      <span className="h-9 w-9 rounded-xl border border-emerald-400/35 bg-emerald-500/15 flex items-center justify-center shrink-0">
+                        <Receipt className="h-4 w-4 text-emerald-400" />
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => handleWaiterCall("water")}
+                      className="flex items-center justify-between rounded-2xl border border-white/20 border-t-white/35 bg-white/[0.06] backdrop-blur-2xl p-4 text-right shadow-[0_10px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] hover:border-sky-400/60 hover:bg-sky-500/10 transition"
+                    >
+                      <div>
+                        <p className="text-sm font-black text-white">💧 مياه إضافية للترابيزة</p>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">
+                          الويتر هيبص على ترابيزة {tableNumber} ويعد الموجودين وينزل المياه فوراً
+                        </p>
+                      </div>
+                      <span className="h-9 w-9 rounded-xl border border-sky-400/35 bg-sky-500/15 flex items-center justify-center shrink-0">
+                        <Sparkles className="h-4 w-4 text-sky-400" />
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1287,8 +1314,26 @@ function CustomerMenuPage() {
 
               <div className="flex-1 overflow-y-auto p-4 space-y-5">
                 {cart.length === 0 ? (
-                  <div className="text-center py-12 text-zinc-500 text-sm">
-                    السلة فارغة — أضف أطباقك المفضلة من المنيو!
+                  <div className="flex flex-col items-center justify-center text-center py-12 px-4 space-y-4">
+                    <div className="relative">
+                      <span className="absolute -inset-2 rounded-3xl bg-amber-500/20 blur-xl" />
+                      <div className="relative h-16 w-16 rounded-3xl border border-white/20 border-t-white/40 bg-white/[0.06] backdrop-blur-2xl flex items-center justify-center shadow-[0_16px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.25)]">
+                        <ShoppingBag className="h-7 w-7 text-amber-400" />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="text-base font-black text-white">سلتك لسه فاضية!</h4>
+                      <p className="text-xs text-zinc-400 max-w-[260px] leading-relaxed">
+                        تصفح المنيو واختار أطباقك المفضلة، أو لو قاعد في الصالة تقدر تطلب الويتر بضغطة واحدة.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsCartOpen(false)}
+                      className="rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 px-6 py-2.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
+                    >
+                      تصفح المنيو الآن
+                    </button>
                   </div>
                 ) : (
                   <>
