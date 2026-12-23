@@ -188,6 +188,11 @@ export default function OwnerDashboardPage() {
   const [platformAnnouncement, setPlatformAnnouncement] = useState("");
   const [dismissedAnnouncement, setDismissedAnnouncement] = useState("");
 
+  // Developer & Support Contact Modal
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportTopic, setSupportTopic] = useState("مشكلة فنية");
+  const [supportNote, setSupportNote] = useState("");
+
   React.useEffect(() => {
     const fetchAnnouncement = () => {
       fetch("/api/platform-config", { cache: "no-store" })
@@ -525,6 +530,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </Link>
             <button
               type="button"
+              onClick={() => setSupportOpen(true)}
+              className="flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 transition"
+              title="تواصل مع المطور والدعم الفني"
+            >
+              <MessageCircle className="h-3.5 w-3.5 text-sky-300" />
+              <span>تواصل مع المطور</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 updateRestaurant({});
                 setSaveToast(true);
@@ -626,6 +640,24 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </button>
             );
           })}
+
+          {/* Developer / Support Quick Contact Card (Desktop Sidebar) */}
+          <div className="hidden lg:block mt-2 rounded-2xl border border-sky-400/25 bg-gradient-to-br from-sky-500/10 via-[#0E1117] to-emerald-500/10 p-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-black text-white">
+              <MessageCircle className="h-4 w-4 text-sky-300 shrink-0" />
+              <span>محتاج مساعدة أو تطوير؟</span>
+            </div>
+            <p className="text-[11px] text-zinc-300 leading-relaxed">
+              تواصل مباشرة مع <strong className="text-amber-300">مطور ومدير المنصة</strong> لحل أي مشكلة أو إضافة ميزة لمطعمك — برسالة جاهزة فيها بيانات مطعمك.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="w-full rounded-xl bg-gradient-to-r from-sky-400 to-emerald-400 py-2 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+            >
+              تواصل مع المطور واتساب
+            </button>
+          </div>
         </aside>
 
         {/* Main Content Area */}
@@ -3760,6 +3792,104 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
         </div>
       )}
+      {/* Developer & Technical Support Modal */}
+      {supportOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xl p-4 no-print"
+          onClick={() => setSupportOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-white/15 border-t-white/25 bg-[#0C0F18]/95 backdrop-blur-2xl p-5 sm:p-6 shadow-[0_32px_90px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.2)] space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-2xl border border-sky-400/40 bg-sky-500/15 flex items-center justify-center shrink-0">
+                  <MessageCircle className="h-5 w-5 text-sky-300" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">تواصل مع مطور ومدير المنصة</h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    دعم فني مباشر لحل المشاكل أو طلب تطوير خاص لمطعمك
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSupportOpen(false)}
+                className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-bold text-zinc-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] text-emerald-200 leading-relaxed">
+              💡 <strong>رسالة جاهزة تلقائياً:</strong> هتتبعت بيانات مطعمك (<strong>{restaurant.nameAr}</strong>، الرابط <span dir="ltr">/{restaurant.slug}</span>، الباقة <strong>{PLAN_DISPLAY[restaurant.plan || "free"]}</strong>) — اكتب بس مشكلتك أو طلبك تحت!
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-zinc-300">نوع التواصل:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {["مشكلة فنية", "طلب تطوير / ميزة جديدة", "مساعدة في الإعدادات", "ترقية أو تجديد الباقة"].map(
+                  (topic) => (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => setSupportTopic(topic)}
+                      className={`rounded-xl px-3 py-1.5 text-[11px] font-bold border transition ${
+                        supportTopic === topic
+                          ? "border-amber-400 bg-amber-400 text-zinc-950 font-black"
+                          : "border-white/10 bg-white/5 text-zinc-300 hover:border-white/25"
+                      }`}
+                    >
+                      {topic}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1.5">
+                اكتب تفاصيل المشكلة أو التطوير المطلوب:
+              </label>
+              <textarea
+                rows={4}
+                value={supportNote}
+                onChange={(e) => setSupportNote(e.target.value)}
+                placeholder="مثال: محتاج مساعدة في ربط الطابعة الحرارية أو حابب أضيف ميزة جديدة في المنيو..."
+                className="w-full rounded-2xl border border-white/15 bg-black/55 p-3 text-xs sm:text-sm text-white outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const msg = [
+                  `السلام عليكم أ/ مينا عماد (مطور ومدير منصة سُفرة SofraOS)،`,
+                  `أتواصل مع حضرتك بخصوص: *${supportTopic}*`,
+                  ``,
+                  `📌 *بيانات المطعم:*`,
+                  `• الاسم: ${restaurant.nameAr}`,
+                  `• الرابط: /m/${restaurant.slug}`,
+                  `• المدينة: ${restaurant.city}`,
+                  `• الباقة الحالية: ${PLAN_DISPLAY[restaurant.plan || "free"]}`,
+                  ``,
+                  `📝 *التفاصيل / المشكلة:*`,
+                  supportNote.trim() || "برجاء التواصل معي للمساعدة الفنية.",
+                ].join("\n");
+                window.open(`https://wa.me/201064434517?text=${encodeURIComponent(msg)}`, "_blank");
+                setSupportOpen(false);
+              }}
+              className="w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3.5 text-sm font-black text-zinc-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>إرسال الرسالة على واتساب الآن ←</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile App-Like Bottom Navigation Bar */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl px-2 py-1.5 flex items-center justify-around no-print shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
         {[
