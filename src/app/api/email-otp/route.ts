@@ -73,6 +73,28 @@ export async function POST(req: Request) {
       const expiresAt = Date.now() + 10 * 60 * 1000;
       const token = signOtp(cleanEmail, code, expiresAt);
 
+      const brevoKey = process.env.BREVO_API_KEY;
+      if (brevoKey) {
+        const senderEmail = process.env.BREVO_SENDER_EMAIL || "minaemad4p@gmail.com";
+        const brevoRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+          method: "POST",
+          headers: {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            sender: { name: "سُفرة | SofraOS", email: senderEmail },
+            to: [{ email: cleanEmail }],
+            subject: `🔐 كود تفعيل حسابك في سُفرة: ${code}`,
+            htmlContent: buildOtpEmailHtml(code, body.restaurantName || "مطعمك"),
+          }),
+        });
+        if (brevoRes.ok) {
+          return NextResponse.json({ ok: true, token, expiresAt });
+        }
+      }
+
       const apiKey = process.env.RESEND_API_KEY;
       if (apiKey) {
         const res = await fetch("https://api.resend.com/emails", {
