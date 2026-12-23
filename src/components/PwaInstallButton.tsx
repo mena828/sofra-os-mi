@@ -159,8 +159,8 @@ export function PwaInstallButton({
                     يمكنك تثبيت هذه الشاشة على الكمبيوتر أو الأندرويد في خطوة واحدة:
                   </p>
                   <div className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 leading-relaxed">
-                    افتح قائمة المتصفح (<strong>⋮</strong>) أو اضغط على أيقونة التثبيت في شريط العنوان بالأعلى، ثم اختر{" "}
-                    <strong className="text-amber-400">تثبيت التطبيق / Install SofraOS</strong>.
+                    من قائمة المتصفح (<strong>⋮</strong> أو <strong>⋯</strong>) اختر{" "}
+                    <strong className="text-amber-400">Apps / التطبيقات ← تثبيت هذا الموقع كتطبيق</strong>، أو اضغط أيقونة التثبيت في شريط العنوان بالأعلى.
                   </div>
                 </div>
               )}
