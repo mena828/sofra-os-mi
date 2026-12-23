@@ -7,6 +7,7 @@ import { useSofra, playNotificationChime } from "@/lib/store";
 import { Order } from "@/lib/types";
 import { ThermalReceipt80mm } from "@/components/ThermalReceipt80mm";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { sendSilentEscPos, SerialPortLike } from "@/lib/escpos";
 import {
   Printer,
@@ -290,6 +291,7 @@ function CloudPOSInner() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <PwaInstallButton />
               {/* + Sample Order with hover description */}
               <div className="relative group">
                 <button

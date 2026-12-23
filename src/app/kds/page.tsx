@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSofra } from "@/lib/store";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { ChefHat, Clock, CheckCircle2, ArrowRight, Flame, AlertCircle } from "lucide-react";
 
 export default function KDSPage() {
@@ -80,6 +81,7 @@ function KDSInner() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PwaInstallButton />
             {lateCount > 0 && (
               <div className="flex items-center gap-1 rounded-xl bg-rose-500/20 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-black text-rose-300">
                 <AlertCircle className="h-3.5 w-3.5" />

@@ -31,6 +31,16 @@ export const metadata: Metadata = {
   title: "سُفرة | SofraOS — نظام إدارة المطاعم والمنيو الذكي",
   description:
     "منصة SaaS سحابية لمطاعم وكافيهات مصر والوطن العربي: منيو 3D ذكي، كاشير سحابي، طباعة حرارية 80mm، وشاشة مطبخ بدون عمولات.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "SofraOS",
+  },
+  icons: {
+    icon: "/images/logo.jpg",
+    apple: "/images/logo.jpg",
+  },
 };
 
 export default function RootLayout({

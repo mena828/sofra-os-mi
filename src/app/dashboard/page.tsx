@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FontFamilyKey, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
@@ -528,6 +529,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             >
               الكاشير POS
             </Link>
+            <PwaInstallButton />
             <button
               type="button"
               onClick={() => setSupportOpen(true)}

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanTier } from "@/lib/types";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import {
   ShieldCheck,
   Lock,
@@ -1044,6 +1045,7 @@ export default function SuperAdminPage() {
 
           {/* Left: Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PwaInstallButton />
             <Link
               href="/"
               className="hidden sm:inline-flex rounded-xl border border-white/10 bg-white/[0.06] p-2 text-zinc-300 hover:bg-white/10 hover:text-white transition"
