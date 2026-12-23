@@ -23,7 +23,9 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   serviceRate: 12,
   tableCount: 10,
   geofencingEnabled: true,
-  geofenceRadiusMeters: 80,
+  geofenceRadiusMeters: 50,
+  latitude: 24.0889,
+  longitude: 32.8998,
   dailyPin: "4829",
   pinRequired: true,
   rateLimitMaxOrders: 2,
@@ -31,6 +33,11 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   autoPrintDineIn: true,
   deliveryOtpRequired: true,
   instapayHandle: "nilegrill.aswan@instapay",
+  cashWalletNumber: "01012345678",
+  cashAccountName: "نيل جريل — أسوان",
+  paymentWhatsapp: "201012345678",
+  acceptCash: true,
+  acceptInstapay: true,
   receiptConfig: {
     paperWidth: "80mm",
     headerNote: "أهلاً بكم في نيل جريل — أسوان",
@@ -44,8 +51,18 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
     { id: "z3", nameAr: "أسوان الجديدة", nameEn: "New Aswan", fee: 45 },
   ],
   promoCodes: [
-    { code: "SOFRA15", discountPercent: 15, active: true },
-    { code: "ASWAN10", discountPercent: 10, active: true },
+    {
+      code: "SOFRA15",
+      discountPercent: 15,
+      description: "خصم 15% على جميع طلبات الدليفري والتيك أواي طوال الأسبوع",
+      active: true,
+    },
+    {
+      code: "ASWAN10",
+      discountPercent: 10,
+      description: "خصم 10% خاص لعملاء أسوان على المشويات",
+      active: true,
+    },
   ],
   screenPins: {
     pos: "1122",

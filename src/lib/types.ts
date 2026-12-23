@@ -3,7 +3,7 @@ export type MenuTemplateKey = "modern-dark" | "classic-light" | "street-fast";
 export type KitchenMode = "printer-only" | "kds";
 export type OrderType = "dine-in" | "delivery" | "takeaway";
 export type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "rejected";
-export type PaymentMethod = "cash" | "card" | "instapay";
+export type PaymentMethod = "cash" | "instapay" | "card";
 export type PlanTier = "free" | "growth" | "business";
 export type StaffRole = "cashier" | "kitchen" | "manager";
 
@@ -64,6 +64,7 @@ export interface DeliveryZone {
 export interface PromoCode {
   code: string;
   discountPercent: number;
+  description?: string;
   active: boolean;
 }
 
@@ -92,6 +93,8 @@ export interface RestaurantConfig {
   // Security settings
   geofencingEnabled: boolean;
   geofenceRadiusMeters: number;
+  latitude?: number;
+  longitude?: number;
   dailyPin: string;
   pinRequired: boolean;
   rateLimitMaxOrders: number;
@@ -99,6 +102,11 @@ export interface RestaurantConfig {
   autoPrintDineIn: boolean;
   deliveryOtpRequired: boolean;
   instapayHandle: string;
+  cashWalletNumber?: string;
+  cashAccountName?: string;
+  paymentWhatsapp?: string;
+  acceptCash?: boolean;
+  acceptInstapay?: boolean;
   receiptConfig?: {
     paperWidth: "80mm" | "76mm" | "58mm" | "a4";
     headerNote: string;

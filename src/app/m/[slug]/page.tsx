@@ -6,7 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
 import { SofraAiWidget } from "@/components/SofraAiWidget";
-import { AddonOption, MenuItem, OrderItem, OrderType, PaymentMethod } from "@/lib/types";
+import { AddonOption, MenuItem, Order, OrderItem, OrderType, PaymentMethod } from "@/lib/types";
 import {
   Search,
   ShoppingBag,
@@ -26,7 +26,22 @@ import {
   Receipt,
   AlertTriangle,
   ArrowRight,
+  Copy,
+  Check,
+  Navigation,
+  MessageCircle,
 } from "lucide-react";
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
 
 interface CartLine {
   key: string;
@@ -80,14 +95,24 @@ function CustomerMenuPage() {
 
   // Checkout & Security state
   const [promoInput, setPromoInput] = useState("");
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; percent: number } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    percent: number;
+    description?: string;
+  } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [generalNotes, setGeneralNotes] = useState("");
 
-  // Dine-in security
-  const [simInsideGeofence, setSimInsideGeofence] = useState(true);
+  // Dine-in real GPS security
+  const [gpsDistanceMeters, setGpsDistanceMeters] = useState<number | null>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState("");
   const [dineInOrderCount, setDineInOrderCount] = useState(0);
+
+  // Post-Order Payment Details Modal
+  const [paymentScreenOrder, setPaymentScreenOrder] = useState<Order | null>(null);
+  const [copiedPayVal, setCopiedPayVal] = useState(false);
 
   // Delivery security & info
   const [customerName, setCustomerName] = useState("");
@@ -224,12 +249,43 @@ function CustomerMenuPage() {
     );
   };
 
+  const requestRealGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsError(isAr ? "المتصفح لا يدعم الـ GPS" : "Geolocation unsupported");
+      return;
+    }
+    setGpsLoading(true);
+    setGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const restLat = restaurant.latitude ?? 24.0889;
+        const restLng = restaurant.longitude ?? 32.8998;
+        const dist = haversineMeters(pos.coords.latitude, pos.coords.longitude, restLat, restLng);
+        setGpsDistanceMeters(dist);
+        setGpsLoading(false);
+      },
+      () => {
+        setGpsLoading(false);
+        setGpsError(
+          isAr
+            ? "برجاء تفعيل الـ GPS والسماح للمتصفح بتحديد موقعك للتأكد إنك داخل المطعم."
+            : "Please enable GPS location permission to verify you are inside the restaurant."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
   const applyPromoCode = () => {
     const found = restaurant.promoCodes.find(
       (p) => p.active && p.code.toUpperCase() === promoInput.trim().toUpperCase()
     );
     if (found) {
-      setAppliedPromo({ code: found.code, percent: found.discountPercent });
+      setAppliedPromo({
+        code: found.code,
+        percent: found.discountPercent,
+        description: found.description,
+      });
       setSecurityError(null);
     } else {
       setSecurityError(isAr ? "كود الخصم غير صحيح أو منتهي" : "Invalid promo code");
@@ -250,13 +306,24 @@ function CustomerMenuPage() {
     }
 
     if (orderType === "dine-in") {
-      if (restaurant.geofencingEnabled && !simInsideGeofence) {
-        setSecurityError(
-          isAr
-            ? "📍 الطلب في الصالة متاح فقط داخل المطعم (نطاق 80 متر). يمكنك التحويل إلى دليفري من الأسفل."
-            : "Dine-in ordering is only available inside the restaurant."
-        );
-        return;
+      if (restaurant.geofencingEnabled) {
+        if (gpsDistanceMeters === null) {
+          requestRealGps();
+          setSecurityError(
+            isAr
+              ? "📍 جاري طلب تفعيل الـ GPS... اسمح للمتصفح بتحديد موقعك ثم اضغط تأكيد مرة أخرى."
+              : "Requesting GPS permission — please allow location and try again."
+          );
+          return;
+        }
+        if (gpsDistanceMeters > restaurant.geofenceRadiusMeters) {
+          setSecurityError(
+            isAr
+              ? `📍 أنت على بُعد ${gpsDistanceMeters} متر من المطعم — الطلب في الصالة متاح داخل نطاق ${restaurant.geofenceRadiusMeters} متر فقط. يمكنك التحويل إلى دليفري.`
+              : `You are ${gpsDistanceMeters}m away — Dine-in is only allowed within ${restaurant.geofenceRadiusMeters}m.`
+          );
+          return;
+        }
       }
       if (restaurant.pinRequired && pinInput.trim() !== restaurant.dailyPin) {
         setSecurityError(
@@ -331,6 +398,9 @@ function CustomerMenuPage() {
     setCart([]);
     setIsCartOpen(false);
     setActiveOrderId(created.id);
+    if (orderType !== "dine-in" || paymentMethod === "instapay") {
+      setPaymentScreenOrder(created);
+    }
     setFeedbackDone(false);
     setRatingValue(0);
   };
@@ -1206,44 +1276,62 @@ function CustomerMenuPage() {
                     )}
 
                     {/* Promo Code */}
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={promoInput}
-                        onChange={(e) => setPromoInput(e.target.value)}
-                        placeholder="كود الخصم (جرّب SOFRA15)"
-                        className="flex-1 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
-                      />
-                      <button
-                        onClick={applyPromoCode}
-                        className="rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-amber-400 hover:bg-white/15"
-                      >
-                        تطبيق
-                      </button>
+                    <div className="space-y-1.5">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={promoInput}
+                          onChange={(e) => setPromoInput(e.target.value)}
+                          placeholder="كود الخصم (جرّب SOFRA15)"
+                          className="flex-1 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                        />
+                        <button
+                          onClick={applyPromoCode}
+                          className="rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-amber-400 hover:bg-white/15"
+                        >
+                          تطبيق
+                        </button>
+                      </div>
+                      {appliedPromo && (
+                        <p className="text-[11px] font-bold text-emerald-400">
+                          ✓ تم تطبيق كود {appliedPromo.code} ({appliedPromo.percent}% خصم)
+                          {appliedPromo.description ? ` — ${appliedPromo.description}` : ""}
+                        </p>
+                      )}
                     </div>
 
                     {/* Security & Order Type Specific Fields */}
                     {orderType === "dine-in" ? (
                       <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-3 text-xs">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="font-bold text-amber-300 flex items-center gap-1.5">
                             <ShieldCheck className="h-4 w-4" />
-                            حماية أوردرات الصالة
+                            حماية أوردرات الصالة (GPS)
                           </span>
                           <button
                             type="button"
-                            onClick={() => setSimInsideGeofence(!simInsideGeofence)}
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                              simInsideGeofence
-                                ? "bg-emerald-500/20 text-emerald-300"
-                                : "bg-rose-500/20 text-rose-300"
+                            onClick={requestRealGps}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                              gpsDistanceMeters !== null && gpsDistanceMeters <= restaurant.geofenceRadiusMeters
+                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                : gpsDistanceMeters !== null
+                                ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                : "bg-amber-500 text-zinc-950"
                             }`}
                           >
-                            {simInsideGeofence
-                              ? "📍 محاكاة GPS: داخل المطعم (25م)"
-                              : "📍 محاكاة GPS: خارج المطعم (350م)"}
+                            <Navigation className="h-3 w-3" />
+                            {gpsLoading
+                              ? "جاري التحديد..."
+                              : gpsDistanceMeters === null
+                              ? "تفعيل الـ GPS للتحقق"
+                              : gpsDistanceMeters <= restaurant.geofenceRadiusMeters
+                              ? `📍 داخل النطاق (${gpsDistanceMeters}م ✓)`
+                              : `📍 خارج النطاق (${gpsDistanceMeters}م)`}
                           </button>
                         </div>
+                        {gpsError && (
+                          <p className="text-[11px] text-rose-300 font-semibold">{gpsError}</p>
+                        )}
 
                         <div className="grid grid-cols-2 gap-2">
                           <div>
@@ -1354,22 +1442,25 @@ function CustomerMenuPage() {
                       </div>
                     )}
 
-                    {/* Payment Method */}
+                    {/* Payment Method (Cash & InstaPay only) */}
                     <div className="space-y-2 text-xs">
                       <p className="font-bold text-zinc-300">طريقة الدفع:</p>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 gap-2">
                         {[
-                          { id: "cash", label: "💵 كاش" },
-                          { id: "card", label: "💳 فيزا" },
-                          { id: "instapay", label: "⚡ إنستاباي" },
+                          ...(restaurant.acceptCash !== false
+                            ? [{ id: "cash", label: "💵 كاش / محفظة كاش" }]
+                            : []),
+                          ...(restaurant.acceptInstapay !== false
+                            ? [{ id: "instapay", label: "⚡ إنستاباي (InstaPay)" }]
+                            : []),
                         ].map((pm) => (
                           <button
                             key={pm.id}
                             type="button"
                             onClick={() => setPaymentMethod(pm.id as PaymentMethod)}
-                            className={`rounded-xl border py-2 font-bold transition ${
+                            className={`rounded-xl border py-2.5 font-bold transition ${
                               paymentMethod === pm.id
-                                ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                                ? "border-amber-500 bg-amber-500/15 text-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.18)]"
                                 : "border-white/10 bg-white/5 text-zinc-300"
                             }`}
                           >
@@ -1377,9 +1468,9 @@ function CustomerMenuPage() {
                           </button>
                         ))}
                       </div>
-                      {paymentMethod === "instapay" && (
-                        <p className="rounded-lg bg-purple-500/15 border border-purple-500/30 p-2 text-[11px] text-purple-200">
-                          حساب التحويل: <span className="font-mono font-bold">{restaurant.instapayHandle}</span>
+                      {(orderType !== "dine-in" || paymentMethod === "instapay") && (
+                        <p className="rounded-lg bg-white/5 border border-white/10 p-2 text-[11px] text-zinc-300">
+                          بعد الضغط على <strong className="text-amber-400">تأكيد وإرسال الطلب</strong>، هتظهرلك شاشة بيانات الدفع ونسخ الرقم وإرسال سكرين الدفع على الواتساب مباشرة.
                         </p>
                       )}
                     </div>
@@ -1438,6 +1529,128 @@ function CustomerMenuPage() {
                   </button>
                 </div>
               )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Post-Order 3D Glassmorphic Payment Details & WhatsApp Screenshot Modal */}
+      <AnimatePresence>
+        {paymentScreenOrder && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            onClick={() => setPaymentScreenOrder(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.94, y: 16 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.94, y: 16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-white/15 border-t-white/30 bg-gradient-to-br from-[#161922] via-[#101218] to-[#0B0C10] p-6 space-y-5 text-zinc-100 shadow-[0_30px_80px_rgba(0,0,0,0.85)]"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    تم إرسال أوردر #{paymentScreenOrder.orderNumber} للكاشير
+                  </span>
+                  <h3 className="text-lg font-black text-white mt-1.5">
+                    بيانات الدفع وإرسال السكرين
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setPaymentScreenOrder(null)}
+                  className="rounded-xl bg-white/5 p-2 text-zinc-400 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center justify-between">
+                <span className="text-xs font-bold text-zinc-300">المبلغ المطلوب دفعه:</span>
+                <span className="text-2xl font-black text-amber-400">
+                  {paymentScreenOrder.total} ج.م
+                </span>
+              </div>
+
+              {paymentScreenOrder.paymentMethod === "instapay" ? (
+                <div className="rounded-2xl border border-purple-500/30 bg-purple-500/10 p-4 space-y-3">
+                  <p className="text-xs font-bold text-purple-200">
+                    ⚡ التحويل عبر إنستاباي (InstaPay):
+                  </p>
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-black/50 border border-white/10 px-3 py-2.5">
+                    <span dir="ltr" className="font-mono text-sm font-black text-white truncate">
+                      {restaurant.instapayHandle}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(restaurant.instapayHandle);
+                        setCopiedPayVal(true);
+                        setTimeout(() => setCopiedPayVal(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-purple-500 px-3 py-1.5 text-xs font-black text-white shrink-0"
+                    >
+                      {copiedPayVal ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedPayVal ? "تم النسخ" : "نسخ"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
+                  <p className="text-xs font-bold text-emerald-200">
+                    💵 الدفع عبر محفظة الكاش / عند الاستلام:
+                  </p>
+                  {restaurant.cashAccountName && (
+                    <p className="text-[11px] text-zinc-300">
+                      اسم الحساب: <strong className="text-white">{restaurant.cashAccountName}</strong>
+                    </p>
+                  )}
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-black/50 border border-white/10 px-3 py-2.5">
+                    <span dir="ltr" className="font-mono text-sm font-black text-white">
+                      {restaurant.cashWalletNumber || "01012345678"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(restaurant.cashWalletNumber || "01012345678");
+                        setCopiedPayVal(true);
+                        setTimeout(() => setCopiedPayVal(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-black text-zinc-950 shrink-0"
+                    >
+                      {copiedPayVal ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedPayVal ? "تم النسخ" : "نسخ"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2.5 pt-1">
+                <a
+                  href={`https://wa.me/${(restaurant.paymentWhatsapp || "201012345678").replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
+                    `مرحباً ${restaurant.nameAr}، ده سكرين الدفع الخاص بأوردر رقم #${paymentScreenOrder.orderNumber} بقيمة ${paymentScreenOrder.total} ج.م (${
+                      paymentScreenOrder.paymentMethod === "instapay" ? "إنستاباي" : "كاش"
+                    }).`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#25D366] py-3.5 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  إرسال سكرين الدفع عبر واتساب
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPaymentScreenOrder(null)}
+                  className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                >
+                  متابعة حالة الطلب لايف
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

@@ -49,6 +49,7 @@ function CloudPOSInner() {
     shift,
     placeOrder,
     updateOrderStatus,
+    updateRestaurant,
     markOrderPrinted,
     resolveWaiterCall,
     toggleShift,
@@ -501,8 +502,16 @@ function CloudPOSInner() {
                         <p className="text-base font-black text-amber-400">
                           {order.total.toFixed(0)} ج.م
                         </p>
-                        <p className="text-[11px] text-zinc-500 flex items-center justify-end gap-1 mt-0.5">
+                        <p className="text-[11px] text-zinc-400 flex items-center justify-end gap-1 mt-0.5">
                           <Clock className="h-3 w-3" /> {minsAgo} د
+                        </p>
+                        <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
+                          {new Date(order.createdAt).toLocaleString("ar-EG", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </p>
                       </div>
                     </div>
@@ -527,11 +536,33 @@ function CloudPOSInner() {
                     <h2 className="text-lg font-black text-white">
                       تفاصيل أوردر #{selectedOrder.orderNumber}
                     </h2>
-                    <p className="text-xs text-zinc-400">
-                      {selectedOrder.type === "dine-in"
-                        ? `صالة — ترابيزة ${selectedOrder.tableNumber}`
-                        : `دليفري — ${selectedOrder.deliveryZone || ""}`}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5">
+                      <span>
+                        {selectedOrder.type === "dine-in"
+                          ? `صالة — ترابيزة ${selectedOrder.tableNumber}`
+                          : `دليفري — ${selectedOrder.deliveryZone || ""}`}
+                      </span>
+                      <span>•</span>
+                      <span className="font-mono text-zinc-300">
+                        {new Date(selectedOrder.createdAt).toLocaleString("ar-EG", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <span>•</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          selectedOrder.paymentMethod === "instapay"
+                            ? "bg-purple-500/20 text-purple-300"
+                            : "bg-emerald-500/20 text-emerald-300"
+                        }`}
+                      >
+                        {selectedOrder.paymentMethod === "instapay" ? "⚡ إنستاباي" : "💵 كاش"}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex rounded-lg bg-white/5 p-1 border border-white/10 text-[11px] font-bold">
@@ -837,6 +868,44 @@ function CloudPOSInner() {
                 </p>
               </div>
             )}
+
+            {/* Paper Width Selector right inside POS Printer Settings */}
+            <div className="space-y-2 text-xs">
+              <p className="font-bold text-zinc-300">مقاس ورق الطابعة:</p>
+              <div className="grid grid-cols-4 gap-2">
+                {(["80mm", "76mm", "58mm", "a4"] as const).map((sz) => {
+                  const active = (restaurant.receiptConfig?.paperWidth || "80mm") === sz;
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() =>
+                        updateRestaurant({
+                          receiptConfig: {
+                            paperWidth: sz,
+                            headerNote: restaurant.receiptConfig?.headerNote || "",
+                            footerNote: restaurant.receiptConfig?.footerNote || "",
+                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                            showPricesOnCustomerCopy:
+                              restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                            showLogoOnReceipt: restaurant.receiptConfig?.showLogoOnReceipt ?? true,
+                            showQrOnReceipt: restaurant.receiptConfig?.showQrOnReceipt ?? true,
+                            fontSize: restaurant.receiptConfig?.fontSize || "md",
+                          },
+                        })
+                      }
+                      className={`rounded-xl border py-2 font-mono font-bold transition ${
+                        active
+                          ? "border-amber-500 bg-amber-500/20 text-amber-300"
+                          : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      {sz.toUpperCase()}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {selectedOrder && (
               <button

@@ -36,6 +36,11 @@ import {
   Tv,
   Receipt,
   Image as ImageIcon,
+  MapPin,
+  Navigation,
+  Wallet,
+  MessageCircle,
+  Clock,
 } from "lucide-react";
 
 type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr";
@@ -87,7 +92,18 @@ export default function OwnerDashboardPage() {
   const [zoneName, setZoneName] = useState("");
   const [zoneFee, setZoneFee] = useState("25");
   const [promoCodeInput, setPromoCodeInput] = useState("");
-  const [promoDiscountInput, setPromoDiscountInput] = useState("15");
+  const [promoDiscountInput, setPromoDiscountInput] = useState("20");
+  const [promoDescInput, setPromoDescInput] = useState("");
+  const [activePromoPrompt, setActivePromoPrompt] = useState<{
+    code: string;
+    prompt: string;
+    styleIdx: number;
+  } | null>(null);
+  const [copiedPromoPrompt, setCopiedPromoPrompt] = useState(false);
+
+  // GPS & Maps input state
+  const [mapsLinkInput, setMapsLinkInput] = useState("");
+  const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
 
   // Staff Account State
   const [staffUsername, setStaffUsername] = useState("");
@@ -117,6 +133,81 @@ export default function OwnerDashboardPage() {
 
   const baseUrl =
     typeof window !== "undefined" ? window.location.origin : "https://sofraos.com";
+
+  // Top Selling Items for Accounting & Review
+  const topDishes = React.useMemo(() => {
+    const counts = new Map<string, { name: string; qty: number; revenue: number }>();
+    validOrders.forEach((o) => {
+      o.items.forEach((it) => {
+        const cur = counts.get(it.menuItemId) || { name: it.nameAr, qty: 0, revenue: 0 };
+        cur.qty += it.quantity;
+        cur.revenue += it.unitPrice * it.quantity;
+        counts.set(it.menuItemId, cur);
+      });
+    });
+    return Array.from(counts.values()).sort((a, b) => b.qty - a.qty).slice(0, 5);
+  }, [validOrders]);
+
+  const buildGeminiPromoPrompt = (
+    code: string,
+    discountPercent: number,
+    description: string | undefined,
+    styleIdx: number
+  ) => {
+    const styles = [
+      "Luxury dark matte studio photography with warm golden rim-lighting, floating roasted spices, dramatic shallow depth of field, high-end culinary magazine aesthetic",
+      "Vibrant modern 3D glassmorphic promotional poster with glowing amber & emerald neon accents, dynamic floating food elements, sleek frosted glass badge",
+      "Warm golden-hour Nile-side editorial food scene, authentic charcoal grill smoke wisps, rich copper and warm wood textures, inviting upscale atmosphere",
+      "Bold street-food pop-art commercial layout with crisp kinetic typography, high-contrast studio lighting, appetizing close-up gourmet platter",
+      "Minimalist Swiss-style luxury restaurant campaign, clean negative space, precision geometric framing, soft diffused overhead lighting",
+      "Festive modern Arabic hospitality flat-lay with ornate brass accents, warm lantern glow, rich culinary spread, premium social media square banner",
+    ];
+    const chosenStyle = styles[styleIdx % styles.length];
+    const descLine = description?.trim()
+      ? `Offer details: "${description.trim()}".`
+      : `Special ${discountPercent}% OFF discount on direct orders.`;
+    return `Create a unique, ultra-high-resolution promotional social media poster (1:1 square) for the restaurant "${restaurant.nameAr}" (${restaurant.nameEn}).
+CRITICAL BRANDING: Use the attached restaurant LOGO prominently at the top/corner in a clean, natural way and display the restaurant name "${restaurant.nameAr}".
+OFFER TEXT TO FEATURE CLEARLY: "${discountPercent}% خصم" and Promo Code: "${code}" inside a high-contrast badge. ${descLine}
+VISUAL STYLE (make it completely unique and appetizing): ${chosenStyle}.
+Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and balanced for Instagram & WhatsApp status.`;
+  };
+
+  const handleDetectOwnerGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatusMsg("المتصفح لا يدعم تحديد الموقع الجغرافي (GPS).");
+      return;
+    }
+    setGpsStatusMsg("جاري تحديد موقع المطعم بدقة...");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        updateRestaurant({ latitude: lat, longitude: lng });
+        setGpsStatusMsg(`✓ تم حفظ إحداثيات المطعم بنجاح (${lat}, ${lng})`);
+      },
+      () => {
+        setGpsStatusMsg("تعذر الوصول للـ GPS — تأكد من السماح للمتصفح بالموقع أو أضف الإحداثيات من خرائط جوجل.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleParseMapsLink = () => {
+    const raw = mapsLinkInput.trim();
+    if (!raw) return;
+    // Matches @lat,lng or q=lat,lng or plain "lat, lng"
+    const match = raw.match(/(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+    if (match) {
+      const lat = Number(parseFloat(match[1]).toFixed(6));
+      const lng = Number(parseFloat(match[2]).toFixed(6));
+      updateRestaurant({ latitude: lat, longitude: lng });
+      setGpsStatusMsg(`✓ تم استخراج الإحداثيات من خرائط جوجل وحفظها (${lat}, ${lng})`);
+      setMapsLinkInput("");
+    } else {
+      setGpsStatusMsg("لم يتم العثور على إحداثيات في الرابط — انسخ رابط خرائط جوجل أو اكتب خط العرض والطول مثل: 24.0889, 32.8998");
+    }
+  };
 
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -367,7 +458,7 @@ export default function OwnerDashboardPage() {
                     <div>
                       <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
-                        ملخص مبيعات الكاش والفيزا وإنستاباي للوردية الحالية
+                        ملخص مبيعات الكاش وإنستاباي للوردية الحالية
                       </p>
                     </div>
                     <span
@@ -400,7 +491,7 @@ export default function OwnerDashboardPage() {
                       </span>
                     </div>
                     <div className="flex justify-between text-zinc-300">
-                      <span>فيزا / إنستاباي:</span>
+                      <span>إنستاباي (InstaPay):</span>
                       <span className="font-bold text-sky-400">
                         {validOrders
                           .filter((o) => o.paymentMethod !== "cash")
@@ -409,6 +500,106 @@ export default function OwnerDashboardPage() {
                         ج.م
                       </span>
                     </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Accounting Review: Top Dishes & Exact Date/Time Order Log */}
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-4 rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
+                  <div>
+                    <h3 className="font-bold text-white text-sm">الأصناف الأكثر طلباً</h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">ترتيب الأكلات الأعلى مبيعاً وإيراداً</p>
+                  </div>
+                  {topDishes.length === 0 ? (
+                    <p className="text-xs text-zinc-500 py-6 text-center">لا توجد مبيعات مسجلة بعد</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {topDishes.map((d, idx) => (
+                        <div
+                          key={d.name}
+                          className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-black text-amber-400">
+                              {idx + 1}
+                            </span>
+                            <span className="font-bold text-white truncate">{d.name}</span>
+                          </div>
+                          <div className="text-left shrink-0">
+                            <span className="font-black text-emerald-400">{d.qty} طلب</span>
+                            <span className="block text-[10px] text-zinc-400">{d.revenue.toFixed(0)} ج.م</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-8 rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-bold text-white text-sm">سجل المراجعة والحسابات التفصيلي</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        مراجعة كاملة لكل الأوردرات بالتاريخ والساعة الدقيقة وطريقة الدفع
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-bold text-zinc-300">
+                      {validOrders.length} أوردر
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                    <table className="w-full text-right text-xs">
+                      <thead className="border-b border-white/10 text-zinc-400">
+                        <tr>
+                          <th className="py-2 font-bold">رقم</th>
+                          <th className="py-2 font-bold">النوع</th>
+                          <th className="py-2 font-bold">التاريخ والوقت</th>
+                          <th className="py-2 font-bold">الدفع</th>
+                          <th className="py-2 font-bold">الإجمالي</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {validOrders.map((o) => {
+                          const dt = new Date(o.createdAt);
+                          const dateStr = dt.toLocaleDateString("ar-EG", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                          });
+                          const timeStr = dt.toLocaleTimeString("ar-EG", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          });
+                          return (
+                            <tr key={o.id} className="hover:bg-white/[0.02]">
+                              <td className="py-2.5 font-mono font-bold text-amber-400">#{o.orderNumber}</td>
+                              <td className="py-2.5 text-zinc-200">
+                                {o.type === "dine-in" ? `صالة (${o.tableNumber || "-"})` : "دليفري"}
+                              </td>
+                              <td className="py-2.5 text-zinc-400 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3 w-3 text-zinc-500" />
+                                  {dateStr} • {timeStr}
+                                </span>
+                              </td>
+                              <td className="py-2.5">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    o.paymentMethod === "instapay"
+                                      ? "bg-purple-500/20 text-purple-300"
+                                      : "bg-emerald-500/20 text-emerald-300"
+                                  }`}
+                                >
+                                  {o.paymentMethod === "instapay" ? "إنستاباي" : "كاش"}
+                                </span>
+                              </td>
+                              <td className="py-2.5 font-black text-white">{o.total.toFixed(0)} ج.م</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
@@ -1154,6 +1345,193 @@ export default function OwnerDashboardPage() {
                 </div>
               </div>
 
+              <div className="space-y-4 border-t border-white/10 pt-5 text-sm">
+                <div>
+                  <h3 className="font-bold text-white flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-amber-400" />
+                    موقع المطعم وإحداثيات الـ GPS (Geofencing)
+                  </h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    حدد موقع مطعمك بدقة عشان السيستم يتأكد من GPS العميل ويمنع أي طلب صالة من بره المطعم
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.04] p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDetectOwnerGps}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      <Navigation className="h-3.5 w-3.5" />
+                      تحديد موقعي الحالي (GPS)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.open(
+                          `https://www.google.com/maps/search/?api=1&query=${restaurant.latitude || 24.0889},${restaurant.longitude || 32.8998}`,
+                          "_blank"
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 font-bold text-white hover:bg-white/10 transition"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-emerald-400" />
+                      فتح خرائط جوجل (Google Maps)
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={mapsLinkInput}
+                      onChange={(e) => setMapsLinkInput(e.target.value)}
+                      placeholder="الصق رابط خرائط جوجل هنا أو الإحداثيات (مثلاً: 24.0889, 32.8998)"
+                      className="flex-1 min-w-[200px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleParseMapsLink}
+                      className="rounded-xl bg-white/10 px-3.5 py-2 font-bold text-amber-300 hover:bg-white/15 transition"
+                    >
+                      استخراج الإحداثيات
+                    </button>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">خط العرض (Latitude)</label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        dir="ltr"
+                        value={restaurant.latitude ?? 24.0889}
+                        onChange={(e) => updateRestaurant({ latitude: parseFloat(e.target.value) || 0 })}
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">خط الطول (Longitude)</label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        dir="ltr"
+                        value={restaurant.longitude ?? 32.8998}
+                        onChange={(e) => updateRestaurant({ longitude: parseFloat(e.target.value) || 0 })}
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">نطاق الصالة المسموح</label>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[20, 50, 100, 150].map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => updateRestaurant({ geofenceRadiusMeters: r })}
+                            className={`rounded-lg py-2 font-bold border transition ${
+                              restaurant.geofenceRadiusMeters === r
+                                ? "border-amber-500 bg-amber-500/20 text-amber-300"
+                                : "border-white/10 bg-zinc-950 text-zinc-400"
+                            }`}
+                          >
+                            {r}م
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {gpsStatusMsg && (
+                    <p className="text-emerald-400 font-bold text-[11px]">{gpsStatusMsg}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Payment Settings (Cash / InstaPay / WhatsApp Receipt) */}
+              <div className="space-y-3 border-t border-white/10 pt-5 text-sm">
+                <div>
+                  <h3 className="font-bold text-white flex items-center gap-2">
+                    <Wallet className="h-4 w-4 text-emerald-400" />
+                    طرق الدفع والتحويل (كاش / إنستاباي / واتساب السكرينات)
+                  </h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    أضف رقم الكاش وحساب إنستاباي ورقم الواتساب اللي العميل هيبعت عليه سكرين الدفع بعد تأكيد الطلب
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">رقم محفظة الكاش / التحويل (فودافون كاش / إلخ)</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={restaurant.cashWalletNumber || ""}
+                      onChange={(e) => updateRestaurant({ cashWalletNumber: e.target.value })}
+                      placeholder="01012345678"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">اسم صاحب الحساب (يظهر للعميل)</label>
+                    <input
+                      type="text"
+                      value={restaurant.cashAccountName || ""}
+                      onChange={(e) => updateRestaurant({ cashAccountName: e.target.value })}
+                      placeholder="مطعم نيل جريل — أسوان"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">حساب إنستاباي (InstaPay Handle / IPA)</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={restaurant.instapayHandle}
+                      onChange={(e) => updateRestaurant({ instapayHandle: e.target.value })}
+                      placeholder="restaurant@instapay"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-purple-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">رقم الواتساب لاستلام سكرينات الدفع (بالكود الدولي)</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={restaurant.paymentWhatsapp || ""}
+                      onChange={(e) => updateRestaurant({ paymentWhatsapp: e.target.value })}
+                      placeholder="201012345678"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-emerald-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => updateRestaurant({ acceptCash: restaurant.acceptCash === false })}
+                    className={`rounded-xl border px-3.5 py-2 font-bold transition ${
+                      restaurant.acceptCash !== false
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    💵 الدفع كاش {restaurant.acceptCash !== false ? "(مفعل ✓)" : "(معطل)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateRestaurant({ acceptInstapay: restaurant.acceptInstapay === false })}
+                    className={`rounded-xl border px-3.5 py-2 font-bold transition ${
+                      restaurant.acceptInstapay !== false
+                        ? "border-purple-500/40 bg-purple-500/15 text-purple-300"
+                        : "border-white/10 bg-white/5 text-zinc-400"
+                    }`}
+                  >
+                    ⚡ الدفع إنستاباي {restaurant.acceptInstapay !== false ? "(مفعل ✓)" : "(معطل)"}
+                  </button>
+                </div>
+              </div>
+
               <div className="space-y-2.5 border-t border-white/10 pt-5 text-sm">
                 <div className="mb-2">
                   <h3 className="font-bold text-white">إعدادات منظومة الحماية (Anti-Spam)</h3>
@@ -1164,8 +1542,8 @@ export default function OwnerDashboardPage() {
                 {[
                   {
                     key: "geofencingEnabled",
-                    label: "التحقق من الموقع الجغرافي للصالة (Geofencing 80m)",
-                    hint: "يرفض أي أوردر صالة لو العميل بره المطعم بأكتر من 80 متر.",
+                    label: `التحقق من الموقع الجغرافي للصالة (Geofencing ${restaurant.geofenceRadiusMeters}m)`,
+                    hint: `يرفض أي أوردر صالة لو العميل بره المطعم بأكتر من ${restaurant.geofenceRadiusMeters} متر.`,
                   },
                   {
                     key: "pinRequired",
@@ -1296,69 +1674,171 @@ export default function OwnerDashboardPage() {
               {/* Promo Codes */}
               <div className="border-t border-white/10 pt-5 space-y-3">
                 <div>
-                  <h3 className="font-bold text-white text-sm">كوبونات الخصم (Promo Codes)</h3>
+                  <h3 className="font-bold text-white text-sm">كوبونات الخصم + مولد برومبت Gemini الإعلاني</h3>
                   <p className="text-[11px] text-zinc-400 mt-0.5">
-                    أنشئ أكواد خصم تشجيعية لعملائك لزيادة طلبات الدليفري المباشرة بدون عمولة
+                    أنشئ أكواد خصم تشجيعية مع الوصف، وخد برومبت احترافي مختلف في كل مرة تبعته لـ Gemini مع لوجو مطعمك لعمل تصميم إعلاني فوري!
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid gap-2 sm:grid-cols-12">
                   <input
                     type="text"
                     value={promoCodeInput}
                     onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
                     placeholder="كود الخصم (مثلاً: VIP20)"
-                    className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white"
+                    className="sm:col-span-3 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white"
                   />
                   <input
                     type="number"
                     value={promoDiscountInput}
                     onChange={(e) => setPromoDiscountInput(e.target.value)}
                     placeholder="نسبة %"
-                    className="w-24 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    className="sm:col-span-2 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    value={promoDescInput}
+                    onChange={(e) => setPromoDescInput(e.target.value)}
+                    placeholder="وصف/شرح الكوبون (مثلاً: خصم 20% على المشويات والطلبات المباشرة)"
+                    className="sm:col-span-5 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
                   />
                   <button
                     type="button"
                     onClick={() => {
                       if (!promoCodeInput.trim()) return;
+                      const code = promoCodeInput.trim();
+                      const discount = Number(promoDiscountInput) || 20;
+                      const desc = promoDescInput.trim() || `خصم ${discount}% على طلباتك المباشرة`;
                       updateRestaurant({
                         promoCodes: [
                           ...restaurant.promoCodes,
                           {
-                            code: promoCodeInput.trim(),
-                            discountPercent: Number(promoDiscountInput) || 10,
+                            code,
+                            discountPercent: discount,
+                            description: desc,
                             active: true,
                           },
                         ],
                       });
+                      const seedIdx = Math.floor(Math.random() * 6);
+                      setActivePromoPrompt({
+                        code,
+                        styleIdx: seedIdx,
+                        prompt: buildGeminiPromoPrompt(code, discount, desc, seedIdx),
+                      });
                       setPromoCodeInput("");
+                      setPromoDescInput("");
                     }}
-                    className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950"
+                    className="sm:col-span-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                   >
                     إنشاء كوبون
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {restaurant.promoCodes.map((p) => (
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {restaurant.promoCodes.map((p, idx) => (
                     <div
                       key={p.code}
-                      className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs"
+                      className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs space-y-2"
                     >
-                      <span className="font-mono font-bold text-amber-400">{p.code}</span>
-                      <span className="text-zinc-300">({p.discountPercent}%)</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateRestaurant({
-                            promoCodes: restaurant.promoCodes.filter((x) => x.code !== p.code),
-                          })
-                        }
-                        className="text-zinc-500 hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-black text-amber-400 text-sm">{p.code}</span>
+                          <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                            خصم {p.discountPercent}%
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextIdx = (idx + Math.floor(Math.random() * 5) + 1) % 6;
+                              setActivePromoPrompt({
+                                code: p.code,
+                                styleIdx: nextIdx,
+                                prompt: buildGeminiPromoPrompt(p.code, p.discountPercent, p.description, nextIdx),
+                              });
+                              setCopiedPromoPrompt(false);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25 transition"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            برومبت Gemini
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRestaurant({
+                                promoCodes: restaurant.promoCodes.filter((x) => x.code !== p.code),
+                              })
+                            }
+                            className="text-zinc-500 hover:text-rose-400 p-1"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {p.description && (
+                        <p className="text-[11px] text-zinc-400 leading-relaxed">{p.description}</p>
+                      )}
                     </div>
                   ))}
                 </div>
+
+                {activePromoPrompt && (
+                  <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-zinc-900 to-zinc-950 p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-amber-300 flex items-center gap-1.5">
+                        <Sparkles className="h-4 w-4" />
+                        برومبت Gemini الإعلاني لكود ({activePromoPrompt.code})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const promoObj = restaurant.promoCodes.find((x) => x.code === activePromoPrompt.code);
+                            const nextIdx = (activePromoPrompt.styleIdx + 1) % 6;
+                            setActivePromoPrompt({
+                              code: activePromoPrompt.code,
+                              styleIdx: nextIdx,
+                              prompt: buildGeminiPromoPrompt(
+                                activePromoPrompt.code,
+                                promoObj?.discountPercent || 20,
+                                promoObj?.description,
+                                nextIdx
+                              ),
+                            });
+                            setCopiedPromoPrompt(false);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-bold text-white hover:bg-white/10"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          صياغة وتصميم مختلف
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(activePromoPrompt.prompt);
+                            setCopiedPromoPrompt(true);
+                            setTimeout(() => setCopiedPromoPrompt(false), 2500);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1 font-black text-zinc-950"
+                        >
+                          {copiedPromoPrompt ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          {copiedPromoPrompt ? "تم النسخ ✓" : "نسخ البرومبت"}
+                        </button>
+                      </div>
+                    </div>
+                    <pre
+                      dir="ltr"
+                      className="whitespace-pre-wrap rounded-xl border border-white/10 bg-black/60 p-3 font-mono text-[11px] text-zinc-200 leading-relaxed"
+                    >
+                      {activePromoPrompt.prompt}
+                    </pre>
+                    <p className="text-[11px] text-emerald-300 font-semibold">
+                      💡 طريقة الاستخدام: انسخ البرومبت وافتح Gemini، وارفع معاه <strong>صورة لوجو مطعمك</strong> مع كتابة اسم المكان، وهينشئلك تصميم إعلاني فوري تنزله وتنشره على صفحتك!
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}
