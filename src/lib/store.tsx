@@ -18,11 +18,6 @@ import {
   DEFAULT_STAFF,
   INITIAL_ORDERS,
 } from "./seed";
-import {
-  fetchTenantState,
-  isSupabaseConfigured,
-  upsertTenantState,
-} from "./supabaseRest";
 
 const STORAGE_KEY = "sofra_os_state_v1";
 const CHANNEL_NAME = "sofra_os_realtime_sync";
@@ -157,21 +152,29 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     }
     setHydrated(true);
 
-    if (isSupabaseConfigured()) {
-      fetchTenantState<PersistedState>(activeSlug).then((remote) => {
-        if (remote?.state && remote.state.restaurant) {
-          lastRemoteUpdatedRef.current = remote.updatedAt;
+    fetch(`/api/tenant-sync?slug=${encodeURIComponent(activeSlug)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((remote) => {
+        if (remote?.found && remote?.state?.restaurant) {
+          lastRemoteUpdatedRef.current = remote.updatedAt || "";
           setState(remote.state);
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
           } catch {
             // ignore
           }
-        } else {
-          upsertTenantState(activeSlug, localParsed || initialPersistedState);
+        } else if (remote?.configured) {
+          fetch("/api/tenant-sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              slug: activeSlug,
+              state: localParsed || initialPersistedState,
+            }),
+          }).catch(() => {});
         }
-      });
-    }
+      })
+      .catch(() => {});
   }, []);
 
   // BroadcastChannel + storage event + Supabase Cloud Realtime Sync
@@ -200,31 +203,38 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("storage", onStorage);
 
-    const cloudPoll = isSupabaseConfigured()
-      ? setInterval(async () => {
-          // Skip polling right after a local write to prevent stale overwrite
-          if (Date.now() - lastLocalWriteAtRef.current < 2500) return;
-          const remote = await fetchTenantState<PersistedState>(state.restaurant.slug);
-          if (
-            remote?.state &&
-            remote.updatedAt &&
-            remote.updatedAt !== lastRemoteUpdatedRef.current
-          ) {
-            lastRemoteUpdatedRef.current = remote.updatedAt;
-            setState(remote.state);
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
-            } catch {
-              // ignore
-            }
+    const cloudPoll = setInterval(async () => {
+      // Skip polling right after a local write to prevent stale overwrite
+      if (Date.now() - lastLocalWriteAtRef.current < 2500) return;
+      try {
+        const res = await fetch(
+          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}`,
+          { cache: "no-store" }
+        );
+        const remote = await res.json();
+        if (
+          remote?.found &&
+          remote?.state?.restaurant &&
+          remote.updatedAt &&
+          remote.updatedAt !== lastRemoteUpdatedRef.current
+        ) {
+          lastRemoteUpdatedRef.current = remote.updatedAt;
+          setState(remote.state);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+          } catch {
+            // ignore
           }
-        }, 3000)
-      : null;
+        }
+      } catch {
+        // ignore network hiccup
+      }
+    }, 3000);
 
     return () => {
       window.removeEventListener("storage", onStorage);
       channel?.close();
-      if (cloudPoll) clearInterval(cloudPoll);
+      clearInterval(cloudPoll);
     };
   }, [hydrated, state.restaurant.slug]);
 
@@ -240,9 +250,11 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage errors
       }
-      if (isSupabaseConfigured()) {
-        upsertTenantState(next.restaurant.slug, next);
-      }
+      fetch("/api/tenant-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: next.restaurant.slug, state: next }),
+      }).catch(() => {});
       return next;
     });
   }, []);
