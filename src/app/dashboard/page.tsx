@@ -583,6 +583,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
         {/* Main Content Area */}
         <main className="lg:col-span-9 space-y-6 min-w-0">
+          {restaurant.isSuspended && (
+            <div className="rounded-[24px] border-2 border-rose-500/60 bg-gradient-to-br from-rose-500/20 via-[#150B10] to-black p-5 sm:p-6 shadow-[0_20px_60px_rgba(244,63,94,0.25)] space-y-2">
+              <h3 className="text-base sm:text-lg font-black text-rose-300">
+                ⛔ حساب المطعم معلّق مؤقتاً من إدارة منصة سُفرة
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+                تم إيقاف لوحة التحكم مؤقتاً لحين مراجعة الاشتراك أو التواصل مع إدارة المنصة. بمجرد فك التعليق هتفتحلك فوراً خلال ثانيتين.
+              </p>
+            </div>
+          )}
           {(() => {
             const reqPlan = TAB_REQUIRED_PLAN[activeTab];
             const isLocked = reqPlan ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan] : false;
@@ -616,8 +626,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
           <div
             className={
-              TAB_REQUIRED_PLAN[activeTab] &&
-              PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[TAB_REQUIRED_PLAN[activeTab]!]
+              restaurant.isSuspended ||
+              (TAB_REQUIRED_PLAN[activeTab] &&
+                PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[TAB_REQUIRED_PLAN[activeTab]!])
                 ? "pointer-events-none select-none opacity-30 blur-[2px] transition space-y-6"
                 : "space-y-6"
             }

@@ -25,7 +25,15 @@ import {
   Crown,
   Users,
   ShoppingBag,
+  LayoutDashboard,
+  Search,
+  Ban,
+  PlayCircle,
+  Minus,
+  Plus,
 } from "lucide-react";
+
+type AdminTab = "overview" | "restaurants" | "subscriptions" | "settings";
 
 interface AdminRestaurantRow {
   slug: string;
@@ -35,6 +43,7 @@ interface AdminRestaurantRow {
   plan: PlanTier;
   subscriptionMonths?: number;
   subscriptionEndsAt?: number | null;
+  isSuspended?: boolean;
   isOpen: boolean;
   ordersCount: number;
   gmv: number;
@@ -67,11 +76,12 @@ const PLAN_LABELS: Record<PlanTier, { label: string; color: string }> = {
 
 function getRemainingDays(endsAt?: number | null): number | null {
   if (!endsAt) return null;
-  return Math.ceil((endsAt - Date.now()) / 86400000);
+  return Math.max(0, Math.ceil((endsAt - Date.now()) / 86400000));
 }
 
 export default function SuperAdminPage() {
   const [authed, setAuthed] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
@@ -89,6 +99,8 @@ export default function SuperAdminPage() {
   const [health, setHealth] = useState<AdminHealth | null>(null);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [customDaysInput, setCustomDaysInput] = useState<Record<string, string>>({});
 
   // Settings form
   const [editUser, setEditUser] = useState("");
@@ -104,7 +116,7 @@ export default function SuperAdminPage() {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 3000);
   };
 
   const fetchDashboard = useCallback(
@@ -139,7 +151,6 @@ export default function SuperAdminPage() {
     [username, password]
   );
 
-  // Restore session from sessionStorage
   useEffect(() => {
     const saved = sessionStorage.getItem("sofra_super_admin_creds");
     if (saved) {
@@ -156,7 +167,6 @@ export default function SuperAdminPage() {
     }
   }, [fetchDashboard]);
 
-  // Live background refresh every 15s while authenticated
   useEffect(() => {
     if (!authed || !username || !password) return;
     const timer = setInterval(() => {
@@ -230,35 +240,53 @@ export default function SuperAdminPage() {
 
   const handleUpdateRestaurant = async (
     slug: string,
-    patch: { plan?: PlanTier; isOpen?: boolean; addMonths?: number }
+    patch: {
+      plan?: PlanTier;
+      isOpen?: boolean;
+      isSuspended?: boolean;
+      addMonths?: number;
+      setDays?: number;
+      adjustDays?: number;
+    }
   ) => {
-    // Optimistic update
     setRestaurants((prev) =>
       prev.map((r) => {
         if (r.slug !== slug) return r;
-        const baseEnds =
-          r.subscriptionEndsAt && r.subscriptionEndsAt > Date.now() ? r.subscriptionEndsAt : Date.now();
+        let nextEndsAt = r.subscriptionEndsAt;
+        if (typeof patch.setDays === "number") {
+          nextEndsAt = Date.now() + Math.max(0, patch.setDays) * 86400000;
+        } else if (typeof patch.adjustDays === "number") {
+          const base = r.subscriptionEndsAt && r.subscriptionEndsAt > Date.now() ? r.subscriptionEndsAt : Date.now();
+          nextEndsAt = Math.max(Date.now(), base + patch.adjustDays * 86400000);
+        } else if (patch.addMonths) {
+          const base = r.subscriptionEndsAt && r.subscriptionEndsAt > Date.now() ? r.subscriptionEndsAt : Date.now();
+          nextEndsAt = base + patch.addMonths * 30 * 86400000;
+        }
         return {
           ...r,
           ...(patch.plan ? { plan: patch.plan } : {}),
           ...(typeof patch.isOpen === "boolean" ? { isOpen: patch.isOpen } : {}),
-          ...(patch.addMonths
-            ? {
-                subscriptionEndsAt: baseEnds + patch.addMonths * 30 * 86400000,
-                subscriptionMonths: (r.subscriptionMonths ?? 0) + patch.addMonths,
-              }
-            : {}),
+          ...(typeof patch.isSuspended === "boolean" ? { isSuspended: patch.isSuspended } : {}),
+          ...(typeof nextEndsAt === "number" ? { subscriptionEndsAt: nextEndsAt } : {}),
         };
       })
     );
 
-    showToast(
-      patch.addMonths
-        ? `تم تمديد الاشتراك +${patch.addMonths} شهر لحظياً ✓`
-        : patch.plan
-          ? `تم تغيير الباقة إلى ${PLAN_LABELS[patch.plan].label} لحظياً ✓`
-          : "تم تحديث حالة المطعم لحظياً ✓"
-    );
+    if (typeof patch.setDays === "number") {
+      showToast(`تم تثبيت مدة الاشتراك على ${patch.setDays} يوم لحظياً ✓`);
+    } else if (typeof patch.adjustDays === "number") {
+      showToast(
+        patch.adjustDays > 0
+          ? `تمت إضافة +${patch.adjustDays} يوم لحظياً ✓`
+          : `تم خصم ${Math.abs(patch.adjustDays)} يوم لحظياً ✓`
+      );
+    } else if (patch.plan) {
+      showToast(`تم تغيير الباقة إلى ${PLAN_LABELS[patch.plan].label} لحظياً ✓`);
+    } else if (typeof patch.isSuspended === "boolean") {
+      showToast(patch.isSuspended ? "تم تعليق حساب المطعم فوراً ⛔" : "تم فك تعليق الحساب وتفعيله ✓");
+    } else {
+      showToast("تم التحديث لحظياً ✓");
+    }
 
     const res = await fetch("/api/admin", {
       method: "PATCH",
@@ -381,7 +409,16 @@ export default function SuperAdminPage() {
     return rem !== null && rem <= 5;
   }).length;
 
-  // LOGIN / RECOVERY SCREEN
+  const filteredRestaurants = restaurants.filter((r) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.nameAr.toLowerCase().includes(q) ||
+      r.slug.toLowerCase().includes(q) ||
+      r.city.toLowerCase().includes(q)
+    );
+  });
+
   if (!authed) {
     return (
       <div className="min-h-screen bg-[#06080E] text-zinc-100 flex items-center justify-center p-4 relative overflow-hidden">
@@ -393,7 +430,7 @@ export default function SuperAdminPage() {
         <motion.div
           initial={{ opacity: 0, y: 20, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.4 }}
+          transition={{ duration: 0.35 }}
           className="relative w-full max-w-md rounded-[30px] border border-white/15 border-t-white/25 bg-[#0C101A]/85 backdrop-blur-2xl p-6 sm:p-8 shadow-[0_32px_90px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.18)] space-y-6"
         >
           <div className="flex items-center justify-between">
@@ -546,27 +583,24 @@ export default function SuperAdminPage() {
 
   return (
     <div className="min-h-screen bg-[#06080E] text-zinc-100 pb-16 relative overflow-x-clip">
-      {/* Ambient Background Glows */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-32 right-1/4 h-96 w-96 rounded-full bg-amber-500/[0.09] blur-[140px]" />
         <div className="absolute top-1/3 -left-24 h-80 w-80 rounded-full bg-emerald-500/[0.07] blur-[140px]" />
       </div>
 
-      {/* Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            className="fixed top-20 left-1/2 -translate-x-1/2 z-50 rounded-2xl border border-emerald-400/40 bg-emerald-950/95 backdrop-blur-xl px-5 py-2.5 text-xs font-black text-emerald-200 shadow-2xl"
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-50 rounded-2xl border border-emerald-400/40 bg-emerald-950/95 backdrop-blur-xl px-5 py-2.5 text-xs font-black text-emerald-200 shadow-2xl whitespace-nowrap"
           >
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Hidden File Input for Owner Photo */}
       <input
         ref={fileInputRef}
         type="file"
@@ -588,7 +622,6 @@ export default function SuperAdminPage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
 
-              {/* Glowing Avatar with quick photo upload */}
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -650,226 +683,276 @@ export default function SuperAdminPage() {
         </header>
       </div>
 
-      <main className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-5 space-y-6">
-        {/* KPIs */}
-        <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
+      {/* Organized Glassmorphic Section Navigation */}
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 pt-4">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
           {[
-            {
-              title: "المطاعم المسجلة",
-              value: restaurants.length,
-              sub: "نشطة على المنصة",
-              icon: Store,
-              accent: "text-white",
-              glow: "from-white/10 to-transparent",
-            },
-            {
-              title: "إجمالي الطلبات",
-              value: totalOrders,
-              sub: "عبر كل المطاعم",
-              icon: ShoppingBag,
-              accent: "text-amber-400",
-              glow: "from-amber-500/15 to-transparent",
-            },
-            {
-              title: "إجمالي المبيعات (GMV)",
-              value: `${totalGmv.toFixed(0)} ج.م`,
-              sub: "قيمة الأوردرات الكلية",
-              icon: TrendingUp,
-              accent: "text-emerald-400",
-              glow: "from-emerald-500/15 to-transparent",
-            },
-            {
-              title: "اشتراكات تحتاج متابعة",
-              value: expiringSoonCount,
-              sub: expiringSoonCount > 0 ? "قريبة من الانتهاء (≤ 5 أيام)" : "كل الاشتراكات مستقرة",
-              icon: CalendarClock,
-              accent: expiringSoonCount > 0 ? "text-rose-400" : "text-emerald-300",
-              glow: expiringSoonCount > 0 ? "from-rose-500/15 to-transparent" : "from-emerald-500/10 to-transparent",
-            },
-          ].map((kpi, idx) => {
-            const Icon = kpi.icon;
+            { id: "overview", label: "نظرة عامة والأنظمة", icon: LayoutDashboard },
+            { id: "restaurants", label: `المطاعم المسجلة (${restaurants.length})`, icon: Store },
+            { id: "subscriptions", label: "الاشتراكات والباقات", icon: Crown },
+            { id: "settings", label: "إعدادات المطور والأمان", icon: ShieldCheck },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
             return (
-              <motion.div
-                key={kpi.title}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.05 }}
-                className={`rounded-[22px] border border-white/10 border-t-white/20 bg-gradient-to-br ${kpi.glow} bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-5 shadow-[0_14px_35px_rgba(0,0,0,0.45)]`}
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as AdminTab)}
+                className={`shrink-0 flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-black transition border ${
+                  active
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 border-amber-300 text-zinc-950 shadow-lg shadow-amber-500/20"
+                    : "bg-[#0D111A]/85 border-white/10 text-zinc-300 hover:border-white/20 hover:text-white"
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] sm:text-xs font-bold text-zinc-400">{kpi.title}</p>
-                  <Icon className={`h-4 w-4 ${kpi.accent}`} />
-                </div>
-                <p className={`text-xl sm:text-3xl font-black mt-2 tabular-nums ${kpi.accent}`}>{kpi.value}</p>
-                <p className="text-[10px] sm:text-[11px] text-zinc-500 mt-1">{kpi.sub}</p>
-              </motion.div>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
             );
           })}
         </div>
+      </div>
 
-        {/* System Health */}
-        <section className="rounded-[26px] border border-white/10 border-t-white/20 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
-              <Sparkles className="h-4 w-4 text-emerald-400" />
-              <span>حالة الأنظمة والخدمات المربوطة لحظياً</span>
-            </h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              مراقبة حية
-            </span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                name: "قاعدة بيانات Supabase",
-                ok: health?.supabase,
-                desc: health?.supabase ? "متصل وشغال لحظياً (Realtime)" : "غير مفعلة",
-              },
-              {
-                name: "محرك Gemini AI",
-                ok: health?.gemini,
-                desc: health?.gemini ? "GEMINI_API_KEY مفعل وجاهز" : "أضف GEMINI_API_KEY في Vercel",
-              },
-              {
-                name: "Firebase SMS OTP",
-                ok: health?.firebaseOtp,
-                desc: health?.firebaseOtp
-                  ? "مفعل (رسائل SMS حقيقية)"
-                  : "وضع التجربة جاهز — أضف مفاتيح Firebase لتفعيل الـ SMS الحقيقي",
-              },
-              {
-                name: "مفتاح الاسترداد السري",
-                ok: health?.customRecoveryKeySet,
-                desc: health?.customRecoveryKeySet ? "مخصص ومؤمن في Vercel" : "الافتراضي نشط",
-              },
-            ].map((item) => (
-              <div
-                key={item.name}
-                className={`rounded-2xl border p-3.5 flex items-start gap-3 transition ${
-                  item.ok
-                    ? "border-emerald-500/30 bg-emerald-500/[0.07]"
-                    : "border-amber-500/30 bg-amber-500/[0.07]"
-                }`}
-              >
-                {item.ok ? (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs font-black text-white">{item.name}</p>
-                  <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">{item.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Restaurants & Subscriptions */}
-        <section className="rounded-[26px] border border-white/10 border-t-white/20 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 space-y-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
-                <Crown className="h-4 w-4 text-amber-400" />
-                <span>إدارة المطاعم والاشتراكات ({restaurants.length})</span>
-              </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                غيّر باقة أي مطعم أو مدّ اشتراكه — التعديل بيسمّع لحظياً في لوحة تحكم المطعم فوراً
-              </p>
-            </div>
-          </div>
-
-          {restaurants.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
-              لا توجد مطاعم مسجلة بعد في Supabase.
-            </div>
-          ) : (
-            <div className="space-y-3.5">
-              {restaurants.map((r) => {
-                const remDays = getRemainingDays(r.subscriptionEndsAt);
-                const planMeta = PLAN_LABELS[r.plan] || PLAN_LABELS.free;
+      <main className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-5 space-y-6">
+        {/* TAB 1: OVERVIEW & SYSTEM HEALTH */}
+        {activeTab === "overview" && (
+          <div className="space-y-6">
+            <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  title: "المطاعم المسجلة",
+                  value: restaurants.length,
+                  sub: "اضغط على المطاعم لإدارتها",
+                  icon: Store,
+                  accent: "text-white",
+                  glow: "from-white/10 to-transparent",
+                },
+                {
+                  title: "إجمالي الطلبات",
+                  value: totalOrders,
+                  sub: "عبر كل المطاعم",
+                  icon: ShoppingBag,
+                  accent: "text-amber-400",
+                  glow: "from-amber-500/15 to-transparent",
+                },
+                {
+                  title: "إجمالي المبيعات (GMV)",
+                  value: `${totalGmv.toFixed(0)} ج.م`,
+                  sub: "قيمة الأوردرات الكلية",
+                  icon: TrendingUp,
+                  accent: "text-emerald-400",
+                  glow: "from-emerald-500/15 to-transparent",
+                },
+                {
+                  title: "اشتراكات تحتاج متابعة",
+                  value: expiringSoonCount,
+                  sub: expiringSoonCount > 0 ? "قريبة من الانتهاء (≤ 5 أيام)" : "كل الاشتراكات مستقرة",
+                  icon: CalendarClock,
+                  accent: expiringSoonCount > 0 ? "text-rose-400" : "text-emerald-300",
+                  glow: expiringSoonCount > 0 ? "from-rose-500/15 to-transparent" : "from-emerald-500/10 to-transparent",
+                },
+              ].map((kpi, idx) => {
+                const Icon = kpi.icon;
                 return (
-                  <div
-                    key={r.slug}
-                    className="rounded-2xl border border-white/10 bg-black/45 p-4 sm:p-5 space-y-4 hover:border-white/20 transition"
+                  <motion.div
+                    key={kpi.title}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.04 }}
+                    className={`rounded-[22px] border border-white/10 border-t-white/20 bg-gradient-to-br ${kpi.glow} bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-5 shadow-[0_14px_35px_rgba(0,0,0,0.45)]`}
                   >
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-base font-black text-white">{r.nameAr}</h3>
-                          <span className="rounded-lg bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-amber-300">
-                            /{r.slug}
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${planMeta.color}`}
-                          >
-                            {planMeta.label}
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                              r.isOpen
-                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                                : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                            }`}
-                          >
-                            {r.isOpen ? "مفتوح" : "متوقف"}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3 flex-wrap text-xs text-zinc-400">
-                          <span>{r.city}</span>
-                          <span>•</span>
-                          <span>{r.itemsCount} صنف</span>
-                          <span>•</span>
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="h-3 w-3" /> {r.staffCount} موظف
-                          </span>
-                          <span>•</span>
-                          <span className="text-emerald-300 font-bold">
-                            {r.ordersCount} أوردر ({r.gmv.toFixed(0)} ج.م)
-                          </span>
-                        </div>
-                      </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] sm:text-xs font-bold text-zinc-400">{kpi.title}</p>
+                      <Icon className={`h-4 w-4 ${kpi.accent}`} />
+                    </div>
+                    <p className={`text-xl sm:text-3xl font-black mt-2 tabular-nums ${kpi.accent}`}>{kpi.value}</p>
+                    <p className="text-[10px] sm:text-[11px] text-zinc-500 mt-1">{kpi.sub}</p>
+                  </motion.div>
+                );
+              })}
+            </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* Plan Switcher */}
-                        <div className="flex rounded-xl border border-white/10 bg-zinc-950 p-1">
-                          {(["free", "growth", "business"] as PlanTier[]).map((p) => (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => handleUpdateRestaurant(r.slug, { plan: p })}
-                              className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition ${
-                                r.plan === p
-                                  ? "bg-gradient-to-r from-amber-400 to-amber-500 text-zinc-950 shadow"
-                                  : "text-zinc-400 hover:text-white"
-                              }`}
-                            >
-                              {PLAN_LABELS[p].label}
-                            </button>
-                          ))}
+            <section className="rounded-[26px] border border-white/10 border-t-white/20 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
+                  <Sparkles className="h-4 w-4 text-emerald-400" />
+                  <span>حالة الأنظمة والخدمات المربوطة لحظياً</span>
+                </h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  مراقبة حية
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  {
+                    name: "قاعدة بيانات Supabase",
+                    ok: health?.supabase,
+                    desc: health?.supabase ? "متصل وشغال لحظياً (Realtime)" : "غير مفعلة",
+                  },
+                  {
+                    name: "محرك Gemini AI",
+                    ok: health?.gemini,
+                    desc: health?.gemini ? "GEMINI_API_KEY مفعل وجاهز" : "أضف GEMINI_API_KEY في Vercel",
+                  },
+                  {
+                    name: "Firebase SMS OTP",
+                    ok: health?.firebaseOtp,
+                    desc: health?.firebaseOtp
+                      ? "مفعل (رسائل SMS حقيقية)"
+                      : "وضع التجربة جاهز — أضف مفاتيح Firebase لتفعيل الـ SMS الحقيقي",
+                  },
+                  {
+                    name: "مفتاح الاسترداد السري",
+                    ok: health?.customRecoveryKeySet,
+                    desc: health?.customRecoveryKeySet ? "مخصص ومؤمن في Vercel" : "الافتراضي نشط",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.name}
+                    className={`rounded-2xl border p-3.5 flex items-start gap-3 transition ${
+                      item.ok
+                        ? "border-emerald-500/30 bg-emerald-500/[0.07]"
+                        : "border-amber-500/30 bg-amber-500/[0.07]"
+                    }`}
+                  >
+                    {item.ok ? (
+                      <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-white">{item.name}</p>
+                      <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 2: RESTAURANTS DIRECTORY & ACCOUNT CONTROL */}
+        {activeTab === "restaurants" && (
+          <section className="rounded-[26px] border border-white/10 border-t-white/20 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 space-y-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
+                  <Store className="h-4 w-4 text-amber-400" />
+                  <span>المطاعم المسجلة على المنصة ({filteredRestaurants.length})</span>
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  راقب مبيعات كل مطعم، افتح المنيو بتاعه، علّق حسابه لو لم يجدد الاشتراك، أو احذفه نهائياً.
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="h-4 w-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ابحث باسم المطعم أو المدينة..."
+                  className="w-full rounded-xl border border-white/10 bg-black/50 pr-9 pl-3 py-2 text-xs text-white outline-none focus:border-amber-400"
+                />
+              </div>
+            </div>
+
+            {filteredRestaurants.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
+                لا توجد مطاعم مطابقة للبحث.
+              </div>
+            ) : (
+              <div className="grid gap-3.5 md:grid-cols-2">
+                {filteredRestaurants.map((r) => {
+                  const planMeta = PLAN_LABELS[r.plan] || PLAN_LABELS.free;
+                  const remDays = getRemainingDays(r.subscriptionEndsAt);
+                  return (
+                    <div
+                      key={r.slug}
+                      className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition ${
+                        r.isSuspended
+                          ? "border-rose-500/40 bg-rose-950/20"
+                          : "border-white/10 bg-black/45 hover:border-white/20"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base font-black text-white">{r.nameAr}</h3>
+                            <span className="rounded-lg bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-amber-300">
+                              /{r.slug}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${planMeta.color}`}>
+                              {planMeta.label}
+                            </span>
+                            {r.isSuspended ? (
+                              <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
+                                ⛔ الحساب معلّق من الإدارة
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                حساب نشط • {remDays !== null ? `${remDays} يوم` : "مفتوح"}
+                              </span>
+                            )}
+                          </div>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateRestaurant(r.slug, { isOpen: !r.isOpen })}
-                          className={`rounded-xl px-3.5 py-2 text-xs font-bold border transition ${
-                            r.isOpen
-                              ? "border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
-                              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-                          }`}
-                        >
-                          {r.isOpen ? "إيقاف مؤقت" : "تفعيل المطعم"}
-                        </button>
-
                         <Link
                           href={`/m/${r.slug}`}
                           target="_blank"
-                          className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white transition"
-                          title="فتح المنيو"
+                          className="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white transition"
+                          title="معاينة منيو المطعم"
                         >
                           <ExternalLink className="h-4 w-4" />
                         </Link>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-center rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-xs">
+                        <div>
+                          <p className="text-[10px] text-zinc-400">الأصناف</p>
+                          <p className="font-black text-white mt-0.5">{r.itemsCount}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-zinc-400">الموظفين</p>
+                          <p className="font-black text-white mt-0.5">{r.staffCount}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-zinc-400">المبيعات</p>
+                          <p className="font-black text-emerald-400 mt-0.5">{r.gmv.toFixed(0)} ج.م</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateRestaurant(r.slug, { isSuspended: !r.isSuspended })}
+                          className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black border transition ${
+                            r.isSuspended
+                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                              : "border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                          }`}
+                        >
+                          {r.isSuspended ? (
+                            <>
+                              <PlayCircle className="h-3.5 w-3.5" />
+                              <span>فك تعليق الحساب</span>
+                            </>
+                          ) : (
+                            <>
+                              <Ban className="h-3.5 w-3.5" />
+                              <span>تعليق الحساب</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("subscriptions")}
+                          className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/20 transition"
+                        >
+                          إدارة الاشتراك
+                        </button>
 
                         <button
                           type="button"
@@ -881,186 +964,282 @@ export default function SuperAdminPage() {
                         </button>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
 
-                    {/* Subscription Duration Bar */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-white/10">
-                      <div className="flex items-center gap-2 flex-wrap text-xs">
-                        <CalendarClock className="h-4 w-4 text-amber-400 shrink-0" />
-                        <span className="text-zinc-400 font-bold">مدة الاشتراك:</span>
-                        {remDays === null ? (
-                          <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-0.5 text-[11px] font-bold text-zinc-300">
-                            مفتوح / بدون تاريخ انتهاء
-                          </span>
-                        ) : remDays <= 0 ? (
-                          <span className="rounded-full bg-rose-500/15 border border-rose-500/30 px-2.5 py-0.5 text-[11px] font-black text-rose-300">
-                            منتهي الصلاحية!
-                          </span>
-                        ) : remDays <= 5 ? (
-                          <span className="rounded-full bg-amber-500/20 border border-amber-500/40 px-2.5 py-0.5 text-[11px] font-black text-amber-300">
-                            قرب يخلص • باقي {remDays} يوم
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
-                            نشط • باقي {remDays} يوم
-                          </span>
-                        )}
+        {/* TAB 3: SUBSCRIPTIONS & EXACT DAY CONTROLS */}
+        {activeTab === "subscriptions" && (
+          <section className="rounded-[26px] border border-white/10 border-t-white/20 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 space-y-5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
+            <div>
+              <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
+                <Crown className="h-4 w-4 text-amber-400" />
+                <span>التحكم الكامل في الباقات وعدد الأيام</span>
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                غيّر باقة أي مطعم، اكتب عدد الأيام بالظبط (مثلاً 3 أو 7 أو 30)، أو زوّد ونقّص الأيام بضغطة واحدة.
+              </p>
+            </div>
+
+            {restaurants.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
+                لا توجد مطاعم مسجلة بعد.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {restaurants.map((r) => {
+                  const remDays = getRemainingDays(r.subscriptionEndsAt);
+                  const planMeta = PLAN_LABELS[r.plan] || PLAN_LABELS.free;
+                  const daysDraft = customDaysInput[r.slug] ?? "";
+                  return (
+                    <div
+                      key={r.slug}
+                      className="rounded-2xl border border-white/10 bg-black/45 p-4 sm:p-5 space-y-4"
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base font-black text-white">{r.nameAr}</h3>
+                            <span className="rounded-lg bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-amber-300">
+                              /{r.slug}
+                            </span>
+                            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${planMeta.color}`}>
+                              {planMeta.label}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs">
+                            <CalendarClock className="h-4 w-4 text-amber-400" />
+                            {remDays === null ? (
+                              <span className="text-zinc-300 font-bold">مدة غير محددة</span>
+                            ) : remDays <= 0 ? (
+                              <span className="text-rose-300 font-black">منتهي الصلاحية (0 يوم)</span>
+                            ) : remDays <= 5 ? (
+                              <span className="text-amber-300 font-black">قرب يخلص • باقي {remDays} يوم</span>
+                            ) : (
+                              <span className="text-emerald-300 font-black">نشط • باقي {remDays} يوم</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Plan Switcher */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs text-zinc-400 font-bold">الباقة:</span>
+                          <div className="flex rounded-xl border border-white/10 bg-zinc-950 p-1">
+                            {(["free", "growth", "business"] as PlanTier[]).map((p) => (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => handleUpdateRestaurant(r.slug, { plan: p })}
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition ${
+                                  r.plan === p
+                                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-zinc-950 shadow"
+                                    : "text-zinc-400 hover:text-white"
+                                }`}
+                              >
+                                {PLAN_LABELS[p].label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[11px] text-zinc-500 ml-1">تمديد:</span>
-                        {[
-                          { label: "+1 شهر", months: 1 },
-                          { label: "+3 شهور", months: 3 },
-                          { label: "+6 شهور", months: 6 },
-                          { label: "+سنة", months: 12 },
-                        ].map((opt) => (
+                      {/* Exact Day Control & +/- Adjustment */}
+                      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-3 border-t border-white/10">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-zinc-300">تحديد عدد الأيام بالظبط:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            value={daysDraft}
+                            onChange={(e) =>
+                              setCustomDaysInput((prev) => ({ ...prev, [r.slug]: e.target.value }))
+                            }
+                            placeholder="مثلاً 7 أو 30"
+                            dir="ltr"
+                            className="w-28 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs font-mono text-white outline-none focus:border-amber-400"
+                          />
                           <button
-                            key={opt.months}
                             type="button"
-                            onClick={() => handleUpdateRestaurant(r.slug, { addMonths: opt.months })}
-                            className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-400 hover:text-zinc-950 transition"
+                            onClick={() => {
+                              const parsed = Number(daysDraft);
+                              if (Number.isNaN(parsed) || parsed < 0 || daysDraft.trim() === "") {
+                                showToast("اكتب رقم أيام صحيح (0 أو أكثر)");
+                                return;
+                              }
+                              handleUpdateRestaurant(r.slug, { setDays: parsed });
+                            }}
+                            className="rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                           >
-                            {opt.label}
+                            تثبيت المدة
                           </button>
-                        ))}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {[
+                            { label: "-30 يوم", delta: -30, neg: true },
+                            { label: "-7 أيام", delta: -7, neg: true },
+                            { label: "-1 يوم", delta: -1, neg: true },
+                            { label: "+1 يوم", delta: 1, neg: false },
+                            { label: "+7 أيام", delta: 7, neg: false },
+                            { label: "+30 يوم", delta: 30, neg: false },
+                          ].map((btn) => (
+                            <button
+                              key={btn.label}
+                              type="button"
+                              onClick={() => handleUpdateRestaurant(r.slug, { adjustDays: btn.delta })}
+                              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-black transition ${
+                                btn.neg
+                                  ? "border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                              }`}
+                            >
+                              {btn.neg ? <Minus className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                              <span>{btn.label.replace(/^[+-]/, "")}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 4: FOUNDER PROFILE, PHOTO & SECURITY */}
+        {activeTab === "settings" && (
+          <section className="rounded-[26px] border border-amber-500/25 border-t-amber-300/35 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 space-y-5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
+            <div>
+              <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-amber-300">
+                <ShieldCheck className="h-4 w-4" />
+                <span>هوية المالك + تغيير اليوزر والباسورد + حماية الـ GPS</span>
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                ارفع صورتك الشخصية لتظهر مكان اللوجو في لوحة المطور، وعدّل بيانات دخولك أو فعّل قفل الاسترداد بالموقع الجغرافي.
+              </p>
             </div>
-          )}
-        </section>
 
-        {/* Founder Profile, Photo & Security Settings */}
-        <section className="rounded-[26px] border border-amber-500/25 border-t-amber-300/35 bg-[#0D111A]/85 backdrop-blur-xl p-4 sm:p-6 space-y-5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
-          <div>
-            <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-amber-300">
-              <ShieldCheck className="h-4 w-4" />
-              <span>هوية المالك + تغيير اليوزر والباسورد + حماية الـ GPS</span>
-            </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              ارفع صورتك الشخصية لتظهر مكان اللوجو في لوحة المطور، وعدّل بيانات دخولك أو فعّل قفل الاسترداد بالموقع الجغرافي.
-            </p>
-          </div>
+            <form onSubmit={handleSaveSettings} className="space-y-4">
+              <div className="rounded-2xl border border-white/10 bg-black/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative shrink-0">
+                    <span className="absolute -inset-1 rounded-2xl bg-amber-500/30 blur-md" />
+                    <img
+                      src={avatarSrc}
+                      alt="Owner Avatar"
+                      className="relative h-14 w-14 rounded-2xl border border-amber-400/50 object-cover bg-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-xs font-black text-white">صورة المالك (Mena Emad)</p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      تظهر مع إضاءة خلفية داخل الهيدر الزجاجي للوحة المطور
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    <span>رفع صورة جديدة</span>
+                  </button>
+                  {editAvatar && (
+                    <button
+                      type="button"
+                      onClick={() => setEditAvatar("")}
+                      className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-400 hover:text-white transition"
+                    >
+                      استعادة اللوجو
+                    </button>
+                  )}
+                </div>
+              </div>
 
-          <form onSubmit={handleSaveSettings} className="space-y-4">
-            {/* Avatar Uploader Row */}
-            <div className="rounded-2xl border border-white/10 bg-black/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="relative shrink-0">
-                  <span className="absolute -inset-1 rounded-2xl bg-amber-500/30 blur-md" />
-                  <img
-                    src={avatarSrc}
-                    alt="Owner Avatar"
-                    className="relative h-14 w-14 rounded-2xl border border-amber-400/50 object-cover bg-zinc-950"
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs font-bold text-zinc-300 block mb-1.5">اسم المستخدم الجديد</label>
+                  <input
+                    type="text"
+                    value={editUser}
+                    onChange={(e) => setEditUser(e.target.value)}
+                    dir="ltr"
+                    className="w-full rounded-2xl border border-white/10 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-amber-400"
                   />
                 </div>
                 <div>
-                  <p className="text-xs font-black text-white">صورة المالك (Mena Emad)</p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    تظهر مع إضاءة خلفية داخل الهيدر الزجاجي للوحة المطور
-                  </p>
+                  <label className="text-xs font-bold text-zinc-300 block mb-1.5">
+                    كلمة المرور الجديدة (اتركها فارغة لعدم التغيير)
+                  </label>
+                  <input
+                    type="password"
+                    value={editPass}
+                    onChange={(e) => setEditPass(e.target.value)}
+                    placeholder="••••••••"
+                    dir="ltr"
+                    className="w-full rounded-2xl border border-white/10 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-amber-400"
+                  />
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  <span>رفع صورة جديدة</span>
-                </button>
-                {editAvatar && (
+
+              <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <p className="text-xs font-black text-white flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-emerald-400" />
+                      <span>قفل الاسترداد بالموقع الجغرافي (GPS Lock)</span>
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      لو مفعّل، لن يتمكن أحد من استرداد الحساب حتى بمفتاح الاسترداد إلا وهو داخل نطاق موقعك الجغرافي.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setEditAvatar("")}
-                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-400 hover:text-white transition"
+                    onClick={() => setGpsEnabled((v) => !v)}
+                    className={`rounded-xl px-4 py-2 text-xs font-black transition ${
+                      gpsEnabled
+                        ? "bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/20"
+                        : "bg-white/5 border border-white/10 text-zinc-400"
+                    }`}
                   >
-                    استعادة اللوجو
+                    {gpsEnabled ? "مفعّل ✓" : "معطّل"}
                   </button>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1.5">اسم المستخدم الجديد</label>
-                <input
-                  type="text"
-                  value={editUser}
-                  onChange={(e) => setEditUser(e.target.value)}
-                  dir="ltr"
-                  className="w-full rounded-2xl border border-white/10 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-amber-400"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1.5">
-                  كلمة المرور الجديدة (اتركها فارغة لعدم التغيير)
-                </label>
-                <input
-                  type="password"
-                  value={editPass}
-                  onChange={(e) => setEditPass(e.target.value)}
-                  placeholder="••••••••"
-                  dir="ltr"
-                  className="w-full rounded-2xl border border-white/10 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-amber-400"
-                />
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <p className="text-xs font-black text-white flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 text-emerald-400" />
-                    <span>قفل الاسترداد بالموقع الجغرافي (GPS Lock)</span>
-                  </p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    لو مفعّل، لن يتمكن أحد من استرداد الحساب حتى بمفتاح الاسترداد إلا وهو داخل نطاق موقعك الجغرافي.
-                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setGpsEnabled((v) => !v)}
-                  className={`rounded-xl px-4 py-2 text-xs font-black transition ${
-                    gpsEnabled
-                      ? "bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/20"
-                      : "bg-white/5 border border-white/10 text-zinc-400"
-                  }`}
-                >
-                  {gpsEnabled ? "مفعّل ✓" : "معطّل"}
-                </button>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={captureCurrentGps}
+                    className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    <span>التقاط إحداثيات موقعي الآن</span>
+                  </button>
+                  {gpsLat && gpsLng && (
+                    <span className="text-[11px] font-mono text-emerald-300">
+                      {gpsLat}, {gpsLng} (نطاق {gpsRadius}م)
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={captureCurrentGps}
-                  className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition"
-                >
-                  <Navigation className="h-3.5 w-3.5" />
-                  <span>التقاط إحداثيات موقعي الآن</span>
-                </button>
-                {gpsLat && gpsLng && (
-                  <span className="text-[11px] font-mono text-emerald-300">
-                    {gpsLat}, {gpsLng} (نطاق {gpsRadius}م)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 px-6 py-3 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
-            >
-              <Check className="h-4 w-4" />
-              <span>{savingSettings ? "جاري الحفظ..." : "حفظ إعدادات المطور والصورة"}</span>
-            </button>
-          </form>
-        </section>
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 px-6 py-3 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
+              >
+                <Check className="h-4 w-4" />
+                <span>{savingSettings ? "جاري الحفظ..." : "حفظ إعدادات المطور والصورة"}</span>
+              </button>
+            </form>
+          </section>
+        )}
       </main>
     </div>
   );

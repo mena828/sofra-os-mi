@@ -87,6 +87,7 @@ export async function GET(req: Request) {
         plan: r.state.restaurant.plan,
         subscriptionMonths: r.state.restaurant.subscriptionMonths ?? 1,
         subscriptionEndsAt: r.state.restaurant.subscriptionEndsAt ?? null,
+        isSuspended: Boolean(r.state.restaurant.isSuspended),
         isOpen: r.state.restaurant.isOpen,
         ordersCount: validOrders.length,
         gmv,
@@ -190,8 +191,11 @@ export async function PATCH(req: Request) {
       slug?: string;
       plan?: PlanTier;
       isOpen?: boolean;
+      isSuspended?: boolean;
       addMonths?: number;
       subscriptionMonths?: number;
+      setDays?: number;
+      adjustDays?: number;
     };
     if (!body.slug) {
       return NextResponse.json({ error: "Missing slug" }, { status: 400 });
@@ -205,7 +209,17 @@ export async function PATCH(req: Request) {
     let nextEndsAt = prevRest.subscriptionEndsAt;
     let nextMonths = prevRest.subscriptionMonths ?? 1;
 
-    if (typeof body.addMonths === "number" && body.addMonths > 0) {
+    if (typeof body.setDays === "number" && !Number.isNaN(body.setDays)) {
+      const clampedDays = Math.max(0, Math.round(body.setDays));
+      nextEndsAt = Date.now() + clampedDays * 86400000;
+      nextMonths = Math.max(0, Math.round(clampedDays / 30));
+    } else if (typeof body.adjustDays === "number" && !Number.isNaN(body.adjustDays)) {
+      const baseTime =
+        typeof prevRest.subscriptionEndsAt === "number" && prevRest.subscriptionEndsAt > Date.now()
+          ? prevRest.subscriptionEndsAt
+          : Date.now();
+      nextEndsAt = Math.max(Date.now(), baseTime + Math.round(body.adjustDays) * 86400000);
+    } else if (typeof body.addMonths === "number" && body.addMonths > 0) {
       const baseTime =
         typeof prevRest.subscriptionEndsAt === "number" && prevRest.subscriptionEndsAt > Date.now()
           ? prevRest.subscriptionEndsAt
@@ -226,7 +240,10 @@ export async function PATCH(req: Request) {
         ...prevRest,
         ...(body.plan ? { plan: body.plan } : {}),
         ...(typeof body.isOpen === "boolean" ? { isOpen: body.isOpen } : {}),
-        ...(nextEndsAt ? { subscriptionEndsAt: nextEndsAt, subscriptionMonths: nextMonths } : {}),
+        ...(typeof body.isSuspended === "boolean" ? { isSuspended: body.isSuspended } : {}),
+        ...(typeof nextEndsAt === "number"
+          ? { subscriptionEndsAt: nextEndsAt, subscriptionMonths: nextMonths }
+          : {}),
       },
     };
     const ok = await upsertTenantState(body.slug, updatedState);

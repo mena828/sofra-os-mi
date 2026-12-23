@@ -100,6 +100,7 @@ export interface RestaurantConfig {
   subscriptionEndsAt?: number;
   ownerEmail?: string;
   ownerPassword?: string;
+  isSuspended?: boolean;
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
   autoCloseWhenShiftClosed?: boolean;
