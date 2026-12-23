@@ -167,6 +167,27 @@ export default function OwnerDashboardPage() {
   // GPS & Maps input state
   const [mapsLinkInput, setMapsLinkInput] = useState("");
   const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
+  const [gpsPairId, setGpsPairId] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!gpsPairId) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/gps-sync?pairId=${encodeURIComponent(gpsPairId)}`);
+        const data = await res.json();
+        if (data?.found && typeof data.lat === "number" && typeof data.lng === "number") {
+          updateRestaurant({ latitude: data.lat, longitude: data.lng });
+          setGpsStatusMsg(
+            `✓ تم استلام إحداثيات الموبايل بدقة بنجاح (${data.lat}, ${data.lng}) — دقة ±${data.accuracy || 5}م`
+          );
+          setGpsPairId(null);
+        }
+      } catch {
+        // keep polling silently
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [gpsPairId, updateRestaurant]);
 
   // Staff Account State
   const [staffUsername, setStaffUsername] = useState("");
@@ -1588,7 +1609,42 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       <MapPin className="h-3.5 w-3.5 text-emerald-400" />
                       فتح خرائط جوجل (Google Maps)
                     </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGpsPairId(gpsPairId ? null : `pair-${Date.now().toString(36)}`)
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 font-bold text-sky-300 hover:bg-sky-500/25 transition"
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      {gpsPairId ? "إغلاق QR الموبايل" : "📱 مسح QR لأخذ الموقع من الموبايل"}
+                    </button>
                   </div>
+
+                  {gpsPairId && (
+                    <div className="rounded-2xl border border-sky-500/35 bg-black/50 p-4 flex flex-col sm:flex-row items-center gap-4">
+                      <div className="rounded-2xl bg-white p-2.5 shrink-0">
+                        <QRCodeSVG value={`${baseUrl}/gps-sync?pair=${gpsPairId}`} size={132} />
+                      </div>
+                      <div className="space-y-2 text-xs">
+                        <p className="font-black text-sky-300 flex items-center gap-1.5">
+                          <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500" />
+                          </span>
+                          في انتظار مسح الـ QR بكاميرا موبايلك...
+                        </p>
+                        <p className="text-[11px] text-zinc-300 leading-relaxed">
+                          امسح الكود بالموبايل واضغط «تفعيل الـ GPS وإرسال الموقع» — الإحداثيات هتنزل هنا أوتوماتيك في نفس اللحظة بدقة الموبايل!
+                        </p>
+                        {baseUrl.includes("localhost") && (
+                          <p className="text-[10px] text-amber-300 font-semibold">
+                            💡 لو بتجرب على نفس الواي فاي، افتح الداشبورد من <span className="font-mono" dir="ltr">http://192.168.1.6:3000/dashboard</span> (أو من رابط Vercel) عشان الموبايل يقدر يفتح الكود.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap gap-2">
                     <input
