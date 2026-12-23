@@ -94,6 +94,9 @@ export default function OwnerDashboardPage() {
   const [promoCodeInput, setPromoCodeInput] = useState("");
   const [promoDiscountInput, setPromoDiscountInput] = useState("20");
   const [promoDescInput, setPromoDescInput] = useState("");
+  const [promoFontStyle, setPromoFontStyle] = useState<"modern-bold" | "luxury-calligraphy" | "geometric">("modern-bold");
+  const [promoPlacement, setPromoPlacement] = useState<"center-3d" | "top-right" | "bottom-glass">("center-3d");
+  const [promoLighting, setPromoLighting] = useState<"match-brand" | "golden-dramatic" | "neon-studio" | "daylight-clean">("match-brand");
   const [activePromoPrompt, setActivePromoPrompt] = useState<{
     code: string;
     prompt: string;
@@ -152,23 +155,44 @@ export default function OwnerDashboardPage() {
     description: string | undefined,
     styleIdx: number
   ) => {
-    const styles = [
-      "Luxury dark matte studio photography with warm golden rim-lighting, floating roasted spices, dramatic shallow depth of field, high-end culinary magazine aesthetic",
-      "Vibrant modern 3D glassmorphic promotional poster with glowing amber & emerald neon accents, dynamic floating food elements, sleek frosted glass badge",
-      "Warm golden-hour Nile-side editorial food scene, authentic charcoal grill smoke wisps, rich copper and warm wood textures, inviting upscale atmosphere",
-      "Bold street-food pop-art commercial layout with crisp kinetic typography, high-contrast studio lighting, appetizing close-up gourmet platter",
-      "Minimalist Swiss-style luxury restaurant campaign, clean negative space, precision geometric framing, soft diffused overhead lighting",
-      "Festive modern Arabic hospitality flat-lay with ornate brass accents, warm lantern glow, rich culinary spread, premium social media square banner",
-    ];
-    const chosenStyle = styles[styleIdx % styles.length];
+    const fontLabels: Record<typeof promoFontStyle, string> = {
+      "modern-bold": "Bold modern Arabic display typography (like Cairo/Hamdy Bold), ultra-crisp, high-impact",
+      "luxury-calligraphy": "Elegant modern Arabic Thuluth/Diwani luxury calligraphy blended with clean geometric numerals",
+      "geometric": "Minimalist geometric Arabic & English sans-serif typography, balanced editorial spacing",
+    };
+    const placementLabels: Record<typeof promoPlacement, string> = {
+      "center-3d": "Centered floating 3D frosted-glass badge right in the middle of the composition",
+      "top-right": "Positioned cleanly in the top-right corner paired with the restaurant logo",
+      "bottom-glass": "Anchored in a sleek bottom frosted-glass ribbon spanning across the lower third",
+    };
+    const templateTone =
+      restaurant.template === "classic-light"
+        ? "warm sunlit cream & stone luxury aesthetic"
+        : restaurant.template === "street-fast"
+        ? "bold high-energy street-food neon & dark contrast"
+        : "luxury dark obsidian 3D glassmorphic studio";
+    const lightingLabels: Record<typeof promoLighting, string> = {
+      "match-brand": `Match the restaurant's exact brand identity (${templateTone}) with primary accent color ${restaurant.primaryColor} and subtle specular rim lighting`,
+      "golden-dramatic": "Dramatic warm golden-hour rim lighting with dark matte shadows and glowing amber highlights",
+      "neon-studio": `Vibrant studio neon edge lighting in ${restaurant.primaryColor} and emerald accents on deep charcoal`,
+      "daylight-clean": "Crisp bright editorial daylight, soft natural shadows, clean appetizing commercial look",
+    };
+    const topMenuNames = menuItems
+      .filter((m) => m.available)
+      .slice(0, 3)
+      .map((m) => `${m.nameAr} (${m.nameEn})`)
+      .join(", ");
     const descLine = description?.trim()
       ? `Offer details: "${description.trim()}".`
       : `Special ${discountPercent}% OFF discount on direct orders.`;
-    return `Create a unique, ultra-high-resolution promotional social media poster (1:1 square) for the restaurant "${restaurant.nameAr}" (${restaurant.nameEn}).
-CRITICAL BRANDING: Use the attached restaurant LOGO prominently at the top/corner in a clean, natural way and display the restaurant name "${restaurant.nameAr}".
-OFFER TEXT TO FEATURE CLEARLY: "${discountPercent}% خصم" and Promo Code: "${code}" inside a high-contrast badge. ${descLine}
-VISUAL STYLE (make it completely unique and appetizing): ${chosenStyle}.
-Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and balanced for Instagram & WhatsApp status.`;
+
+    return `Create a bespoke, ultra-high-resolution promotional poster (1:1 square) for "${restaurant.nameAr}" (${restaurant.nameEn}), Variation #${(styleIdx % 6) + 1}.
+1. BRANDING & LOGO: Place the attached restaurant LOGO cleanly at the top with "${restaurant.nameAr}" clearly readable.
+2. FEATURED DISHES (ONLY real dishes from their menu): Visually showcase appetizing gourmet photography of ${topMenuNames || "their signature grilled dishes"}. Do NOT add unrelated foods.
+3. TYPOGRAPHY & FONT: ${fontLabels[promoFontStyle]}.
+4. CODE & DISCOUNT PLACEMENT: Feature "${discountPercent}% خصم" and Promo Code "${code}" at: ${placementLabels[promoPlacement]}. ${descLine}
+5. COLORS & LIGHTING: ${lightingLabels[promoLighting]}.
+Keep the layout clean, premium, and completely free of generic AI clutter.`;
   };
 
   const handleDetectOwnerGps = () => {
@@ -181,13 +205,16 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
+        const acc = Math.round(pos.coords.accuracy || 0);
         updateRestaurant({ latitude: lat, longitude: lng });
-        setGpsStatusMsg(`✓ تم حفظ إحداثيات المطعم بنجاح (${lat}, ${lng})`);
+        setGpsStatusMsg(
+          `✓ تم حفظ إحداثيات المطعم بنجاح (${lat}, ${lng}) — دقة الجهاز ±${acc}م`
+        );
       },
       () => {
         setGpsStatusMsg("تعذر الوصول للـ GPS — تأكد من السماح للمتصفح بالموقع أو أضف الإحداثيات من خرائط جوجل.");
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 }
     );
   };
 
@@ -325,8 +352,12 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
                 <span className="text-zinc-500">—</span>
                 <span className="text-white">{restaurant.nameAr}</span>
               </h1>
-              <p className="text-[11px] text-zinc-400">
-                أي تعديل هنا يسمّع لحظياً في المنيو والكاشير والمطبخ
+              <p className="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 mt-0.5">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                تحديثات لحظية • مباشر مع المنيو والكاشير والمطبخ
               </p>
             </div>
           </div>
@@ -422,6 +453,16 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
           {/* 1. OVERVIEW & Z-REPORT */}
           {activeTab === "overview" && (
             <div className="space-y-6">
+              <div className="flex items-center justify-between flex-wrap gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 font-bold text-emerald-300">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                  </span>
+                  <span>تحديثات لحظية مباشر — كل الأوردرات والمبيعات بتتحدث أوتوماتيك مع الكاشير والمنيو</span>
+                </div>
+                <span className="text-[11px] text-zinc-400 font-mono">LIVE SYNC</span>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
                   <p className="text-xs text-zinc-400">إجمالي المبيعات</p>
@@ -2537,130 +2578,213 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
             </div>
           )}
 
-          {/* 8. DEDICATED PROMO CODES & GEMINI AD GENERATOR TAB */}
+          {/* 8. DEDICATED LUXURY 3D PROMO CODES & GEMINI AD STUDIO */}
           {activeTab === "promos" && (
-            <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-6 space-y-5">
-              <div>
-                <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-amber-400" />
-                  كوبونات الخصم ومولد إعلانات Gemini
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  قسم مخصص لإدارة أكواد الخصم لعملائك، مع توليد برومبت إعلاني احترافي ومختلف في كل مرة لـ Gemini مع لوجو مطعمك.
-                </p>
+            <div className="space-y-6">
+              {/* Top Glassmorphic Studio Header & Creator */}
+              <div className="rounded-3xl border border-amber-500/25 border-t-amber-300/40 bg-gradient-to-br from-amber-500/[0.08] via-[#0E1117] to-[#08090C] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-black text-white flex items-center gap-2">
+                      <Sparkles className="h-5 w-5 text-amber-400" />
+                      استوديو كوبونات الخصم الفاخرة وإعلانات Gemini
+                    </h2>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      صمم كوبونات خصم 3D بأسلوب موقعك وأطباقك الحقيقية، وحدد الخط والمكان والألوان بدقة لـ Gemini.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                    </span>
+                    متزامن لحظياً مع السلة
+                  </span>
+                </div>
+
+                {/* Add Coupon Inputs */}
+                <div className="grid gap-2.5 sm:grid-cols-12">
+                  <input
+                    type="text"
+                    value={promoCodeInput}
+                    onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                    placeholder="كود الخصم (مثلاً: VIP20)"
+                    className="sm:col-span-3 rounded-xl border border-white/15 bg-zinc-950/90 px-3.5 py-2.5 text-xs font-mono font-bold text-amber-300 focus:border-amber-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    value={promoDiscountInput}
+                    onChange={(e) => setPromoDiscountInput(e.target.value)}
+                    placeholder="نسبة %"
+                    className="sm:col-span-2 rounded-xl border border-white/15 bg-zinc-950/90 px-3.5 py-2.5 text-xs font-bold text-white focus:border-amber-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={promoDescInput}
+                    onChange={(e) => setPromoDescInput(e.target.value)}
+                    placeholder="وصف/شرح الكوبون (مثلاً: خصم 20% على المشويات والطلبات المباشرة)"
+                    className="sm:col-span-5 rounded-xl border border-white/15 bg-zinc-950/90 px-3.5 py-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!promoCodeInput.trim()) return;
+                      const code = promoCodeInput.trim();
+                      const discount = Number(promoDiscountInput) || 20;
+                      const desc = promoDescInput.trim() || `خصم ${discount}% على طلباتك المباشرة`;
+                      updateRestaurant({
+                        promoCodes: [
+                          ...restaurant.promoCodes,
+                          {
+                            code,
+                            discountPercent: discount,
+                            description: desc,
+                            active: true,
+                          },
+                        ],
+                      });
+                      const seedIdx = Math.floor(Math.random() * 6);
+                      setActivePromoPrompt({
+                        code,
+                        styleIdx: seedIdx,
+                        prompt: buildGeminiPromoPrompt(code, discount, desc, seedIdx),
+                      });
+                      setPromoCodeInput("");
+                      setPromoDescInput("");
+                    }}
+                    className="sm:col-span-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                  >
+                    + إنشاء كوبون
+                  </button>
+                </div>
+
+                {/* Bespoke Gemini Design Controls: Font, Placement, Brand Lighting */}
+                <div className="grid gap-3 sm:grid-cols-3 pt-2 border-t border-white/10 text-xs">
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">
+                      نوع الخط في التصميم (Font)
+                    </label>
+                    <select
+                      value={promoFontStyle}
+                      onChange={(e) => setPromoFontStyle(e.target.value as typeof promoFontStyle)}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="modern-bold">عربي حديث جريء (Modern Bold)</option>
+                      <option value="luxury-calligraphy">كلاسيك / ثلث فاخر (Luxury)</option>
+                      <option value="geometric">هندسي نظيف (Geometric)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">
+                      مكان الكود والخصم في الصورة (Placement)
+                    </label>
+                    <select
+                      value={promoPlacement}
+                      onChange={(e) => setPromoPlacement(e.target.value as typeof promoPlacement)}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="center-3d">في المنتصف بشارة 3D زجاجية</option>
+                      <option value="top-right">في الأعلى يمين مع اللوجو</option>
+                      <option value="bottom-glass">في الشريط الزجاجي السفلي</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">
+                      الألوان والإضاءة (Theme & Lighting)
+                    </label>
+                    <select
+                      value={promoLighting}
+                      onChange={(e) => setPromoLighting(e.target.value as typeof promoLighting)}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="match-brand">مطابقة ألوان وهوية موقعك تلقائياً ✓</option>
+                      <option value="golden-dramatic">إضاءة ذهبية درامية فخمة</option>
+                      <option value="neon-studio">استوديو نيون عصري</option>
+                      <option value="daylight-clean">إضاءة نهارية نظيفة</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-12">
-                <input
-                  type="text"
-                  value={promoCodeInput}
-                  onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
-                  placeholder="كود الخصم (مثلاً: VIP20)"
-                  className="sm:col-span-3 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-xs font-mono text-white"
-                />
-                <input
-                  type="number"
-                  value={promoDiscountInput}
-                  onChange={(e) => setPromoDiscountInput(e.target.value)}
-                  placeholder="نسبة %"
-                  className="sm:col-span-2 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-xs text-white"
-                />
-                <input
-                  type="text"
-                  value={promoDescInput}
-                  onChange={(e) => setPromoDescInput(e.target.value)}
-                  placeholder="وصف/شرح الكوبون (مثلاً: خصم 20% على المشويات والطلبات المباشرة)"
-                  className="sm:col-span-5 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-xs text-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!promoCodeInput.trim()) return;
-                    const code = promoCodeInput.trim();
-                    const discount = Number(promoDiscountInput) || 20;
-                    const desc = promoDescInput.trim() || `خصم ${discount}% على طلباتك المباشرة`;
-                    updateRestaurant({
-                      promoCodes: [
-                        ...restaurant.promoCodes,
-                        {
-                          code,
-                          discountPercent: discount,
-                          description: desc,
-                          active: true,
-                        },
-                      ],
-                    });
-                    const seedIdx = Math.floor(Math.random() * 6);
-                    setActivePromoPrompt({
-                      code,
-                      styleIdx: seedIdx,
-                      prompt: buildGeminiPromoPrompt(code, discount, desc, seedIdx),
-                    });
-                    setPromoCodeInput("");
-                    setPromoDescInput("");
-                  }}
-                  className="sm:col-span-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                >
-                  إنشاء كوبون
-                </button>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* Luxury 3D VIP Ticket Cards */}
+              <div className="grid gap-4 sm:grid-cols-2">
                 {restaurant.promoCodes.map((p, idx) => (
                   <div
                     key={p.code}
-                    className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-xs space-y-2.5"
+                    className="group relative overflow-hidden rounded-3xl border border-amber-400/35 border-t-amber-200/50 bg-gradient-to-br from-white/[0.08] via-[#11141D] to-[#08090C] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-300 hover:-translate-y-1 hover:border-amber-400/70"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black text-amber-400 text-base">{p.code}</span>
-                        <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                          خصم {p.discountPercent}%
-                        </span>
+                    {/* Ticket side notches */}
+                    <span className="absolute top-1/2 -right-3 h-6 w-6 -translate-y-1/2 rounded-full bg-[#07080B] border border-white/10" />
+                    <span className="absolute top-1/2 -left-3 h-6 w-6 -translate-y-1/2 rounded-full bg-[#07080B] border border-white/10" />
+
+                    <div className="flex items-start justify-between gap-3 px-2">
+                      <div className="flex items-center gap-3">
+                        {restaurant.logoUrl && (
+                          <img
+                            src={restaurant.logoUrl}
+                            alt={restaurant.nameAr}
+                            className="h-11 w-11 rounded-xl object-cover ring-1 ring-amber-400/40"
+                          />
+                        )}
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-black text-lg tracking-wider text-amber-400">
+                              {p.code}
+                            </span>
+                            <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
+                              خصم {p.discountPercent}%
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                            {p.description || `خصم ${p.discountPercent}% على الطلبات المباشرة`}
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextIdx = (idx + Math.floor(Math.random() * 5) + 1) % 6;
-                            setActivePromoPrompt({
-                              code: p.code,
-                              styleIdx: nextIdx,
-                              prompt: buildGeminiPromoPrompt(p.code, p.discountPercent, p.description, nextIdx),
-                            });
-                            setCopiedPromoPrompt(false);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25 transition"
-                        >
-                          <Sparkles className="h-3 w-3" />
-                          برومبت Gemini
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateRestaurant({
-                              promoCodes: restaurant.promoCodes.filter((x) => x.code !== p.code),
-                            })
-                          }
-                          className="text-zinc-500 hover:text-rose-400 p-1"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRestaurant({
+                            promoCodes: restaurant.promoCodes.filter((x) => x.code !== p.code),
+                          })
+                        }
+                        className="text-zinc-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-white/5"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
-                    {p.description && (
-                      <p className="text-[11px] text-zinc-400 leading-relaxed">{p.description}</p>
-                    )}
+
+                    <div className="mt-4 pt-3 border-t border-dashed border-white/15 flex items-center justify-between px-2">
+                      <span className="text-[10px] text-zinc-500">
+                        أطباق مقترحة بالبرومبت من منيو {restaurant.nameAr}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextIdx = (idx + Math.floor(Math.random() * 5) + 1) % 6;
+                          setActivePromoPrompt({
+                            code: p.code,
+                            styleIdx: nextIdx,
+                            prompt: buildGeminiPromoPrompt(p.code, p.discountPercent, p.description, nextIdx),
+                          });
+                          setCopiedPromoPrompt(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-1.5 text-[11px] font-black text-zinc-950 shadow hover:brightness-110 transition"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        توليد برومبت Gemini
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
 
               {activePromoPrompt && (
-                <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-zinc-900 to-zinc-950 p-5 space-y-3 text-xs">
+                <div className="rounded-3xl border border-amber-500/40 bg-gradient-to-br from-amber-500/10 via-zinc-900 to-zinc-950 p-5 space-y-3 text-xs shadow-2xl">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-extrabold text-amber-300 flex items-center gap-1.5">
                       <Sparkles className="h-4 w-4" />
-                      برومبت Gemini الإعلاني لكود ({activePromoPrompt.code})
+                      برومبت Gemini المخصص لهوية مطعمك وكود ({activePromoPrompt.code})
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -2680,9 +2804,9 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
                           });
                           setCopiedPromoPrompt(false);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-bold text-white hover:bg-white/10"
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 font-bold text-white hover:bg-white/10"
                       >
-                        <RefreshCw className="h-3 w-3" />
+                        <RefreshCw className="h-3.5 w-3.5" />
                         صياغة وتصميم مختلف
                       </button>
                       <button
@@ -2692,21 +2816,21 @@ Avoid generic AI clutter; keep Arabic/English typography sharp, legible, and bal
                           setCopiedPromoPrompt(true);
                           setTimeout(() => setCopiedPromoPrompt(false), 2500);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1 font-black text-zinc-950"
+                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3.5 py-1.5 font-black text-zinc-950"
                       >
-                        {copiedPromoPrompt ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                        {copiedPromoPrompt ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                         {copiedPromoPrompt ? "تم النسخ ✓" : "نسخ البرومبت"}
                       </button>
                     </div>
                   </div>
                   <pre
                     dir="ltr"
-                    className="whitespace-pre-wrap rounded-xl border border-white/10 bg-black/60 p-3 font-mono text-[11px] text-zinc-200 leading-relaxed"
+                    className="whitespace-pre-wrap rounded-2xl border border-white/10 bg-black/70 p-4 font-mono text-[11px] text-zinc-200 leading-relaxed"
                   >
                     {activePromoPrompt.prompt}
                   </pre>
                   <p className="text-[11px] text-emerald-300 font-semibold">
-                    💡 طريقة الاستخدام: انسخ البرومبت وافتح Gemini، وارفع معاه <strong>صورة لوجو مطعمك</strong> مع كتابة اسم المكان، وهينشئلك تصميم إعلاني فوري تنزله وتنشره على صفحتك!
+                    💡 طريقة الاستخدام: انسخ البرومبت وافتح Gemini، وارفع معاه <strong>صورة لوجو مطعمك</strong> واكتبله اسم المكان — Gemini هيطلعلك تصميم مخصص بأكلاتك وهوية موقعك تنزله فوراً!
                   </p>
                 </div>
               )}

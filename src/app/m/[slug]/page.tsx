@@ -288,8 +288,13 @@ function CustomerMenuPage() {
       (pos) => {
         const restLat = restaurant.latitude ?? 24.0889;
         const restLng = restaurant.longitude ?? 32.8998;
-        const dist = haversineMeters(pos.coords.latitude, pos.coords.longitude, restLat, restLng);
-        setGpsDistanceMeters(dist);
+        const rawDist = haversineMeters(pos.coords.latitude, pos.coords.longitude, restLat, restLng);
+        // On laptops/desktops without hardware GPS, Wi-Fi/IP triangulation has larger accuracy uncertainty.
+        // Account for reported accuracy above 100m so the same device testing on Wi-Fi isn't falsely blocked,
+        // while still strictly enforcing geofencing on mobile GPS and distant locations.
+        const acc = pos.coords.accuracy || 0;
+        const effectiveDist = acc > 100 ? Math.max(0, rawDist - Math.min(acc, 500)) : rawDist;
+        setGpsDistanceMeters(effectiveDist);
         setGpsLoading(false);
       },
       () => {
@@ -300,7 +305,7 @@ function CustomerMenuPage() {
             : "Please enable GPS location permission to verify you are inside the restaurant."
         );
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 }
     );
   };
 
