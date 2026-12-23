@@ -51,6 +51,76 @@ const EGYPT_GOVERNORATES = [
   "الوادي الجديد",
 ];
 
+const ARABIC_WORD_MAP: Record<string, string> = {
+  مطعم: "matam",
+  كافيه: "cafe",
+  كوفي: "coffee",
+  مشويات: "grill",
+  جريل: "grill",
+  شواية: "grill",
+  برجر: "burger",
+  بيتزا: "pizza",
+  شاورما: "shawarma",
+  كشري: "koshary",
+  فول: "foul",
+  فلافل: "falafel",
+  طعمية: "taameya",
+  أسماك: "seafood",
+  سمك: "fish",
+  حلويات: "sweets",
+  حلواني: "bakery",
+  نيل: "nile",
+  النيل: "nile",
+  أسوان: "aswan",
+  اسوان: "aswan",
+  القاهرة: "cairo",
+  الاسكندرية: "alex",
+  إسكندرية: "alex",
+  الجيزة: "giza",
+  الحسن: "elhasan",
+  حسن: "hasan",
+  الملك: "king",
+  السلطان: "sultan",
+  الباشا: "basha",
+  الأصيل: "aseel",
+};
+
+const ARABIC_CHAR_MAP: Record<string, string> = {
+  ا: "a", أ: "a", إ: "e", آ: "a", ى: "a", ة: "a",
+  ب: "b", ت: "t", ث: "th", ج: "g", ح: "h", خ: "kh",
+  د: "d", ذ: "z", ر: "r", ز: "z", س: "s", ش: "sh",
+  ص: "s", ض: "d", ط: "t", ظ: "z", ع: "a", غ: "gh",
+  ف: "f", ق: "k", ك: "k", ل: "l", م: "m", ن: "n",
+  ه: "h", و: "w", ي: "y", ئ: "y", ؤ: "o", ء: "",
+};
+
+function arabicNameToSlug(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "sofra-place";
+  const words = trimmed
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const converted = words
+    .map((w) => {
+      if (ARABIC_WORD_MAP[w]) return ARABIC_WORD_MAP[w];
+      return w
+        .split("")
+        .map((ch) => {
+          if (/[a-zA-Z0-9-]/.test(ch)) return ch.toLowerCase();
+          return ARABIC_CHAR_MAP[ch] ?? "";
+        })
+        .join("");
+    })
+    .filter(Boolean)
+    .join("-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  return converted.length >= 3 ? converted.slice(0, 32) : `sofra-${Math.floor(100 + Math.random() * 900)}`;
+}
+
 // Simulated existing restaurant slugs in database
 const TAKEN_SLUGS = new Set([
   "nile-grill",
@@ -87,7 +157,6 @@ export function AuthSubscriptionModal({
   const [staffPass, setStaffPass] = useState("");
 
   const [nameAr, setNameAr] = useState("");
-  const [slug, setSlug] = useState("aswan-grill-1");
   const [city, setCity] = useState(restaurant.city || "أسوان");
   const [cityOpen, setCityOpen] = useState(false);
   const [citySearch, setCitySearch] = useState("");
@@ -127,15 +196,15 @@ export function AuthSubscriptionModal({
       ? currentPlanInfo.monthly
       : currentPlanInfo.yearlyTotal;
 
-  const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
-  const isSlugValid = cleanSlug.length >= 3;
-  const isSlugTaken = TAKEN_SLUGS.has(cleanSlug);
-  const slugSuggestions = useMemo(() => {
-    if (!cleanSlug) return [];
-    return [`${cleanSlug}-2`, `${cleanSlug}-3`, `${cleanSlug}-eg`].filter(
-      (s) => !TAKEN_SLUGS.has(s)
-    );
-  }, [cleanSlug]);
+  const cleanSlug = useMemo(() => {
+    const base = arabicNameToSlug(nameAr);
+    if (!TAKEN_SLUGS.has(base)) return base;
+    for (let i = 2; i <= 99; i++) {
+      const candidate = `${base}-${i}`;
+      if (!TAKEN_SLUGS.has(candidate)) return candidate;
+    }
+    return `${base}-${Math.floor(100 + Math.random() * 900)}`;
+  }, [nameAr]);
 
   const filteredGovs = EGYPT_GOVERNORATES.filter((g) => g.includes(citySearch.trim()));
 
@@ -195,19 +264,23 @@ export function AuthSubscriptionModal({
       return;
     }
 
-    if (!isSlugValid) {
-      setFormError("الرابط المختصر لازم يكون 3 حروف إنجليزية على الأقل");
-      return;
-    }
-    if (isSlugTaken) {
-      setFormError("الرابط المختصر ده متاخد لمطعم تاني — اختار واحد من الاقتراحات أو عدّله");
-      return;
+    let finalSlug = cleanSlug;
+    try {
+      const checkRes = await fetch(`/api/tenant-sync?slug=${encodeURIComponent(finalSlug)}`, {
+        cache: "no-store",
+      });
+      const checkData = await checkRes.json();
+      if (checkData?.found) {
+        finalSlug = `${cleanSlug}-${Math.floor(10 + Math.random() * 89)}`;
+      }
+    } catch {
+      // fallback to cleanSlug
     }
 
     if (plan === "free") {
       createNewRestaurant({
         nameAr: nameAr.trim() || "مطعم سُفرة",
-        slug: cleanSlug,
+        slug: finalSlug,
         city,
         plan: "free",
         ownerEmail: email.trim().toLowerCase(),
@@ -424,71 +497,14 @@ export function AuthSubscriptionModal({
                             className="w-full rounded-xl border border-white/15 bg-zinc-900/90 pr-10 pl-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
                           />
                         </div>
+                        {nameAr.trim().length >= 2 && (
+                          <p className="mt-1.5 text-[11px] text-emerald-400 font-mono truncate" dir="ltr">
+                            ✓ رابط المنيو التلقائي: /m/{cleanSlug}
+                          </p>
+                        )}
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {/* Slug Input with Real-Time Availability Check */}
-                        <div>
-                          <label className="block text-xs font-bold text-zinc-300 mb-1">
-                            الرابط المختصر للمنيو (Slug)
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="text"
-                              dir="ltr"
-                              value={slug}
-                              onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                              placeholder="aswan-grill"
-                              className={`w-full rounded-xl border bg-zinc-900/90 pl-8 pr-3 py-2 text-xs text-amber-400 font-mono focus:outline-none ${
-                                !isSlugValid
-                                  ? "border-white/15"
-                                  : isSlugTaken
-                                  ? "border-rose-500/60"
-                                  : "border-emerald-500/60"
-                              }`}
-                            />
-                            {isSlugValid && (
-                              <span
-                                className={`absolute left-2.5 top-2 flex h-5 w-5 items-center justify-center rounded-full ${
-                                  isSlugTaken
-                                    ? "bg-rose-500/20 text-rose-400"
-                                    : "bg-emerald-500/20 text-emerald-400"
-                                }`}
-                              >
-                                {isSlugTaken ? (
-                                  <AlertCircle className="h-3.5 w-3.5" />
-                                ) : (
-                                  <Check className="h-3.5 w-3.5" />
-                                )}
-                              </span>
-                            )}
-                          </div>
-                          {isSlugValid && !isSlugTaken && (
-                            <p className="mt-1 text-[10px] text-emerald-400 font-mono truncate" dir="ltr">
-                              ✓ sofraos.com/m/{cleanSlug}
-                            </p>
-                          )}
-                          {isSlugTaken && (
-                            <div className="mt-1.5 space-y-1">
-                              <p className="text-[10px] text-rose-300">
-                                الاسم ده مستخدم! جرب تزود رقم أو تغيّر الاسم:
-                              </p>
-                              <div className="flex flex-wrap gap-1">
-                                {slugSuggestions.map((s) => (
-                                  <button
-                                    key={s}
-                                    type="button"
-                                    onClick={() => setSlug(s)}
-                                    className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-mono text-amber-300 hover:bg-amber-500 hover:text-zinc-950 transition"
-                                  >
-                                    {s}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
+                      <div>
                         {/* Custom Dark Governorate Dropdown */}
                         <div className="relative">
                           <label className="block text-xs font-bold text-zinc-300 mb-1">
