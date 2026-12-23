@@ -122,6 +122,7 @@ export default function OwnerDashboardPage() {
   // Online link copy state
   const [copiedOnlineLink, setCopiedOnlineLink] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
+  const [giftDropdownOpen, setGiftDropdownOpen] = useState(false);
 
   const validOrders = orders.filter((o) => o.status !== "rejected");
   const totalRevenue = validOrders.reduce((s, o) => s + o.total, 0);
@@ -1829,19 +1830,81 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
                       />
                     </div>
-                    <div>
+                    <div className="relative">
                       <label className="block text-[11px] text-zinc-400 mb-1">الصنف الهدية من المنيو</label>
-                      <select
-                        value={restaurant.freeGiftItemId || menuItems[0]?.id || ""}
-                        onChange={(e) => updateRestaurant({ freeGiftItemId: e.target.value })}
-                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-2 text-white"
-                      >
-                        {menuItems.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.nameAr}
-                          </option>
-                        ))}
-                      </select>
+                      {(() => {
+                        const selectedGift =
+                          menuItems.find((m) => m.id === restaurant.freeGiftItemId) || menuItems[0];
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setGiftDropdownOpen(!giftDropdownOpen)}
+                              className="w-full rounded-xl border border-white/15 bg-zinc-950/90 px-3 py-2 text-xs text-white flex items-center justify-between gap-2 hover:border-amber-500/50 transition"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                {selectedGift?.image && (
+                                  <img
+                                    src={selectedGift.image}
+                                    alt={selectedGift.nameAr}
+                                    className="h-5 w-5 rounded-md object-cover shrink-0"
+                                  />
+                                )}
+                                <span className="truncate font-bold">
+                                  {selectedGift?.nameAr || "اختر صنفاً"}
+                                </span>
+                              </span>
+                              <span
+                                className={`text-zinc-400 text-[10px] transition-transform ${
+                                  giftDropdownOpen ? "rotate-180 text-amber-400" : ""
+                                }`}
+                              >
+                                ▼
+                              </span>
+                            </button>
+
+                            {giftDropdownOpen && (
+                              <div className="absolute left-0 right-0 mt-2 z-50 rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.9)] max-h-64 overflow-y-auto space-y-1">
+                                {menuItems.map((item) => {
+                                  const isSelected = item.id === selectedGift?.id;
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() => {
+                                        updateRestaurant({ freeGiftItemId: item.id });
+                                        setGiftDropdownOpen(false);
+                                      }}
+                                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-right text-xs transition ${
+                                        isSelected
+                                          ? "bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold"
+                                          : "text-zinc-200 hover:bg-white/[0.06] border border-transparent"
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        {item.image && (
+                                          <img
+                                            src={item.image}
+                                            alt={item.nameAr}
+                                            className="h-7 w-7 rounded-lg object-cover shrink-0 ring-1 ring-white/10"
+                                          />
+                                        )}
+                                        <span className="truncate">{item.nameAr}</span>
+                                      </span>
+                                      <span className="flex items-center gap-1.5 shrink-0">
+                                        <span className="text-[10px] text-zinc-400 font-mono">
+                                          {item.price} ج.م
+                                        </span>
+                                        {isSelected && <Check className="h-3.5 w-3.5 text-amber-400" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
