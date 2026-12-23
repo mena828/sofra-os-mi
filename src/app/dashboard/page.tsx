@@ -324,7 +324,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
   const tableCount = Math.max(1, restaurant.tableCount || 5);
 
   return (
-    <div className="min-h-screen bg-[#07080B] text-zinc-100 pb-24 lg:pb-8">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-zinc-100 pb-24 lg:pb-8">
       {/* Executive Glass Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-4 sm:py-3 no-print">
         <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
@@ -417,9 +417,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl p-4 sm:p-6 grid gap-6 lg:grid-cols-12">
+      <div className="mx-auto w-full max-w-7xl p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
         {/* Sidebar Navigation */}
-        <aside className="no-scrollbar lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print">
+        <aside className="no-scrollbar lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print min-w-0">
           {[
             { id: "overview", label: "التقارير والـ Z-Report", icon: LayoutDashboard },
             { id: "branding", label: "الهوية والقوالب الـ 3D", icon: Palette },
@@ -450,7 +450,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-9 space-y-6">
+        <main className="lg:col-span-9 space-y-6 min-w-0">
           {/* 1. OVERVIEW & Z-REPORT */}
           {activeTab === "overview" && (
             <div className="space-y-6">
@@ -1201,20 +1201,20 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap gap-2">
                   <input
                     type="text"
                     value={newCatIcon}
                     onChange={(e) => setNewCatIcon(e.target.value)}
                     placeholder="🍕"
-                    className="w-14 text-center rounded-xl border border-white/10 bg-zinc-950 py-2 text-sm"
+                    className="w-14 shrink-0 text-center rounded-xl border border-white/10 bg-zinc-950 py-2 text-sm"
                   />
                   <input
                     type="text"
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
                     placeholder="اسم القسم الجديد (مثلاً: بيتزا إيطالي)"
-                    className="flex-1 min-w-[180px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                    className="flex-1 min-w-0 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1231,7 +1231,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       setNewCat(id);
                       setNewCatName("");
                     }}
-                    className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    className="w-full sm:w-auto shrink-0 rounded-xl bg-amber-500 px-4 py-2.5 sm:py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                   >
                     + إضافة قسم
                   </button>
@@ -1332,18 +1332,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     className="rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm font-bold text-amber-400 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-col sm:flex-row gap-3">
                   <input
                     type="text"
                     value={newDesc}
                     onChange={(e) => setNewDesc(e.target.value)}
                     placeholder="وصف الطبق (إجباري — اكتب المكونات والكلمات المفتاحية للبحث)..."
                     required
-                    className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full sm:flex-1 min-w-0 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    className="w-full sm:w-auto shrink-0 rounded-xl bg-amber-500 px-5 py-3 sm:py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                   >
                     إضافة للمنيو
                   </button>
