@@ -1468,26 +1468,31 @@ function CustomerMenuPage() {
                           )}
                         </div>
                         {otpSent && !otpVerified && (
-                          <div className="space-y-2 rounded-lg bg-black/40 p-2.5">
-                            <p className="text-[10px] text-emerald-300 font-bold">
-                              📩 رسالة تأكيد (واتساب / SMS): كود التحقق الخاص بك هو{" "}
-                              <span className="font-mono text-amber-400">{generatedOtp}</span>
+                          <div className="space-y-2 rounded-xl border border-sky-500/25 bg-black/40 p-3">
+                            <p className="text-[11px] text-emerald-300 font-bold">
+                              ✓ تم إرسال كود التحقق (4 أرقام) إلى رقم موبايلك بنجاح.
                             </p>
                             <div className="flex items-center gap-2">
                               <input
                                 type="text"
+                                inputMode="numeric"
+                                maxLength={4}
                                 value={otpInput}
                                 onChange={(e) => setOtpInput(e.target.value)}
-                                placeholder={`اكتب الكود (${generatedOtp})`}
-                                className="flex-1 rounded bg-zinc-900 px-2 py-1 text-amber-400 font-mono"
+                                placeholder="أدخل كود التحقق (4 أرقام)"
+                                className="flex-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-center font-mono text-sm tracking-widest text-amber-400 focus:border-sky-500 focus:outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (otpInput.trim() === generatedOtp) setOtpVerified(true);
-                                  else setSecurityError(`كود الـ OTP غير صحيح (الكود المرسل: ${generatedOtp})`);
+                                  if (otpInput.trim() === generatedOtp) {
+                                    setOtpVerified(true);
+                                    setSecurityError(null);
+                                  } else {
+                                    setSecurityError("كود التحقق غير صحيح — تأكد من الكود المرسل لموبايلك.");
+                                  }
                                 }}
-                                className="rounded bg-emerald-500 px-3 py-1 font-bold text-zinc-950"
+                                className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-black text-zinc-950"
                               >
                                 تأكيد
                               </button>
