@@ -911,7 +911,7 @@ export default function LandingPage() {
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-zinc-400">
-                {isAr ? "فرع واحد — لتجربة المنيو الرقمي وعرض الأصناف بدون أوردرات" : "1 Branch — Digital menu showcase"}
+                {isAr ? "فرع واحد — تشغيل كامل للمنيو والكاشير وأوردرات الصالة" : "1 Branch — Digital Menu + Cloud POS"}
               </p>
 
               <div className="my-6 pb-6 border-b border-white/10 flex items-baseline gap-2">
@@ -924,11 +924,11 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> منيو QR عام تفاعلي بدون تحميل تطبيق</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> حتى 30 صنف وصورة + إخفاء الصنف فوراً</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> 3 قوالب تصميم + 4 خطوط عربية + لون مخصص</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> دعم العربية (RTL) والإنجليزية (LTR)</li>
-                <li className="flex items-center gap-3 text-zinc-500"><span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[11px]">✕</span> بدون استقبال أوردرات أونلاين أو كاشير</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> منيو QR تفاعلي 3D + 3 قوالب و4 خطوط عربية</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> شاشة الكاشير السحابية (POS) + إضافة حسابات الكاشير</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> حماية الصالة بالـ GPS + نداء الويتر وتقييم الطلبات</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> تقارير المبيعات اللحظية (Z-Report) + استيراد المنيو بالـ AI</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> دعم العربية (RTL) والإنجليزية (LTR) بدون أي عمولة</li>
               </ul>
             </div>
             <button
@@ -982,12 +982,12 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-100">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> حتى 3 فروع + أوردرات صالة ودليفري بـ 0% عمولة</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={1} /> QR مخصص لكل ترابيزة يظهر برقمها عند الكاشير</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> شاشة الكاشير POS + طباعة 80mm (عميل + مطبخ)</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> المساعد الذكي «سُفرة AI» + كوبونات الخصم ومولد Gemini</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> حماية الصالة بـ GPS + نداء الويتر وتتبع الطلب لايف</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> مناطق التوصيل + كاش وإنستاباي + Z-Report ومواعيد العمل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> كل مميزات Starter + حتى 3 فروع بـ 0% عمولة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={1} /> مصمم البون الحراري (80mm / 58mm / A4) + QR أسفل البون</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> المساعد الذكي «سُفرة AI» + كوبونات الخصم ومولد Gemini</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> مناطق التوصيل وحساب المسافة بالكيلو + تحكم مواعيد العمل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> الدفع كاش وإنستاباي + تأكيد أوردرات الدليفري بالـ OTP</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> هدية الفاتورة المجانية + QR مخصص لكل ترابيزة</li>
               </ul>
             </div>
             <button
@@ -1038,11 +1038,11 @@ export default function LandingPage() {
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
                 <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> فروع غير محدودة + كل مميزات سُفرة PRO بالكامل</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> شاشة المطبخ KDS + شاشة انتظار التيك أواي TV</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> استيراد المنيو بالكامل بالـ AI من صورة أو ملف PDF</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> محرك Upsell الذكي + هدية الفاتورة المجانية المخصصة</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> تأكيد OTP للدليفري + تقييمات 1-Tap + سجل محاسبي كامل</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> تحكم كامل في الزوايا والإيموجي المتحركة وتخصيص الهوية</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> شاشة المطبخ التفاعلية المباشرة (KDS) بكود PIN مستقل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> شاشة انتظار العملاء (Queue TV) للمناداة على الأرقام الجاهزة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> روابط الشاشات المباشرة + صلاحيات متعددة للطاقم والمطبخ</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> محرك Upsell الذكي + تخصيص متقدم للزوايا والإيموجي المتحركة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> أولوية الدعم الفني المباشر وتحديثات المنصة اللحظية</li>
               </ul>
             </div>
             <button

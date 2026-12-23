@@ -665,7 +665,7 @@ export default function SuperAdminPage() {
                 <img src="/images/logo.jpg" alt="SofraOS" className="h-full w-full rounded-xl object-cover" />
               </div>
               <div>
-                <h1 className="font-hamdy text-xl sm:text-2xl text-white">لوحة تحكم المطور</h1>
+                <h1 className="text-lg font-black tracking-tight text-white">لوحة تحكم المطور</h1>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="font-agoka text-lg leading-normal text-amber-300">
                     Mena Emad
@@ -883,7 +883,7 @@ export default function SuperAdminPage() {
 
               <div className="min-w-0 flex flex-col gap-0.5">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="font-hamdy text-lg sm:text-xl text-white">لوحة تحكم المطور</h1>
+                  <h1 className="text-base sm:text-lg font-black tracking-tight text-white">لوحة تحكم المطور</h1>
                   <span className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
                     <span className="relative flex h-1.5 w-1.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
