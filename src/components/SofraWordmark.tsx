@@ -218,14 +218,14 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان": starts at right edge of "س", ends before "ر", bottom locked to bottom tip of "ر" */}
+      {/* Integrated "أسوان": starts right under "س" baseline, ends before "ر", zero overlap */}
       <span
         aria-hidden="true"
-        style={{ right: "0%", width: "53%", bottom: "0.02em" }}
+        style={{ right: "0%", width: "52%", bottom: "-0.05em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.285em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.24em", lineHeight: 1.45 }}
           className={
             isDesign2
               ? "inline-block pb-[0.14em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
@@ -236,14 +236,14 @@ export function SofraWordmark({
         </span>
       </span>
 
-      {/* Integrated "من": starts after "ر" and ends at left edge of "ة", bottom locked to bottom tip of "ر" */}
+      {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "24%", bottom: "0.02em" }}
+        style={{ left: "0%", width: "21%", bottom: "-0.05em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.285em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.24em", lineHeight: 1.45 }}
           className={
             isDesign2
               ? "inline-block pb-[0.14em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
