@@ -322,7 +322,12 @@ export default function OwnerDashboardPage() {
 
               <div className="grid gap-6 md:grid-cols-2">
                 <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
-                  <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
+                  <div>
+                    <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      توضيح أكتر الأوقات اللي بيكون فيها ضغط أوردرات في مطعمك
+                    </p>
+                  </div>
                   <div className="flex items-end justify-between gap-2 h-40 pt-4">
                     {peakHours.map((p) => (
                       <div key={p.hour} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
@@ -338,7 +343,12 @@ export default function OwnerDashboardPage() {
 
                 <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
+                    <div>
+                      <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        ملخص مبيعات الكاش والفيزا وإنستاباي للوردية الحالية
+                      </p>
+                    </div>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                         shift.isOpen
@@ -814,10 +824,15 @@ export default function OwnerDashboardPage() {
 
               <form onSubmit={handleAddItem} className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-bold text-white flex items-center gap-2">
-                    <Plus className="h-4 w-4 text-amber-400" />
-                    إضافة صنف جديد للمنيو
-                  </h3>
+                  <div>
+                    <h3 className="font-bold text-white flex items-center gap-2">
+                      <Plus className="h-4 w-4 text-amber-400" />
+                      إضافة صنف جديد للمنيو
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      أضف صنفاً يدوياً أو استورد المنيو بالكامل من ملف أو صورة بالـ AI
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setImportOpen(true)}
@@ -885,7 +900,12 @@ export default function OwnerDashboardPage() {
               </form>
 
               <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
-                <h3 className="font-bold text-white">الأصناف الحالية ({menuItems.length})</h3>
+                <div>
+                  <h3 className="font-bold text-white">الأصناف الحالية ({menuItems.length})</h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    تحكم في إتاحة أي صنف فوراً (نفذت الكمية) أو احذفه من المنيو
+                  </p>
+                </div>
                 <div className="space-y-2.5">
                   {menuItems.map((item) => (
                     <div
@@ -935,6 +955,9 @@ export default function OwnerDashboardPage() {
             <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-6 space-y-6">
               <div>
                 <h2 className="text-lg font-extrabold text-white">وضع المطبخ والطباعة</h2>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  اختر طريقة تشغيل المطبخ المناسبة لمطعمك: طابعة حرارية فقط أو شاشة مطبخ KDS
+                </p>
                 <div className="grid gap-3 sm:grid-cols-2 mt-3">
                   <button
                     onClick={() => updateRestaurant({ kitchenMode: "printer-only" })}
@@ -999,7 +1022,12 @@ export default function OwnerDashboardPage() {
               </div>
 
               <div className="space-y-2.5 border-t border-white/10 pt-5 text-sm">
-                <h3 className="font-bold text-white mb-2">إعدادات منظومة الحماية (Anti-Spam)</h3>
+                <div className="mb-2">
+                  <h3 className="font-bold text-white">إعدادات منظومة الحماية (Anti-Spam)</h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    تحكم في قواعد الأمان لمنع الطلبات الوهمية في الصالة والدليفري
+                  </p>
+                </div>
                 {[
                   { key: "geofencingEnabled", label: "التحقق من الموقع الجغرافي للصالة (Geofencing 80m)" },
                   { key: "pinRequired", label: "طلب كود الجلسة اليومي (Dynamic PIN) للصالة" },
@@ -1040,7 +1068,12 @@ export default function OwnerDashboardPage() {
 
               {/* Receipt Designer */}
               <div className="border-t border-white/10 pt-5 space-y-3">
-                <h3 className="font-bold text-white text-sm">تخصيص شكل البون الحراري (Receipt Designer)</h3>
+                <div>
+                  <h3 className="font-bold text-white text-sm">تخصيص شكل البون الحراري (Receipt Designer)</h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    عدّل مقاس الورق (80mm / 58mm) والرسائل المطبوعة أعلى وأسفل بون العميل
+                  </p>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label className="block text-xs text-zinc-400 mb-1">مقاس الورق</label>
@@ -1106,7 +1139,12 @@ export default function OwnerDashboardPage() {
 
               {/* Delivery Zones */}
               <div className="border-t border-white/10 pt-5 space-y-3">
-                <h3 className="font-bold text-white text-sm">مناطق التوصيل وأسعارها</h3>
+                <div>
+                  <h3 className="font-bold text-white text-sm">مناطق التوصيل وأسعارها</h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    حدد الأحياء المتاحة للتوصيل وسعر الدليفري لكل منطقة ليُحسب تلقائياً في السلة
+                  </p>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   <input
                     type="text"
@@ -1172,7 +1210,12 @@ export default function OwnerDashboardPage() {
 
               {/* Promo Codes */}
               <div className="border-t border-white/10 pt-5 space-y-3">
-                <h3 className="font-bold text-white text-sm">كوبونات الخصم (Promo Codes)</h3>
+                <div>
+                  <h3 className="font-bold text-white text-sm">كوبونات الخصم (Promo Codes)</h3>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    أنشئ أكواد خصم تشجيعية لعملائك لزيادة طلبات الدليفري المباشرة بدون عمولة
+                  </p>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   <input
                     type="text"
