@@ -173,7 +173,8 @@ export function AuthSubscriptionModal({
   const [payError, setPayError] = useState<string | null>(null);
   const [copiedPayNum, setCopiedPayNum] = useState(false);
   const [platformCfg, setPlatformCfg] = useState({
-    paymentNumber: "01282892924",
+    instapayNumber: "01282892924",
+    walletNumber: "01064434517",
     instapayHandle: "",
     paymentName: "مينا عماد",
     allowRegistrations: true,
@@ -190,9 +191,10 @@ export function AuthSubscriptionModal({
       fetch("/api/platform-config", { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
-          if (d?.paymentNumber) {
+          if (d?.instapayNumber || d?.walletNumber) {
             setPlatformCfg({
-              paymentNumber: d.paymentNumber || "01282892924",
+              instapayNumber: d.instapayNumber || "01282892924",
+              walletNumber: d.walletNumber || "01064434517",
               instapayHandle: d.instapayHandle || "",
               paymentName: d.paymentName || "مينا عماد",
               allowRegistrations: d.allowRegistrations !== false,
@@ -775,121 +777,129 @@ export function AuthSubscriptionModal({
                 </form>
               </>
             ) : (
-              /* STEP 2: PAYMENT & ACTIVATION GATE */
+              /* STEP 2: CLEAN EXECUTIVE PAYMENT CHECKOUT */
               <form onSubmit={handleConfirmPayment} className="space-y-4">
-                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-amber-300">{currentPlanInfo.label}</p>
-                    <p className="text-[11px] text-zinc-300">
-                      {billing === "yearly" ? "اشتراك سنوي كامل (وفر 20%)" : "اشتراك شهري"}
+                {/* Plan Summary Card */}
+                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#12151E] p-4 flex items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-mono font-black text-amber-300">
+                        {currentPlanInfo.badge}
+                      </span>
+                      <span className="text-sm font-black text-white">{currentPlanInfo.label}</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-400">
+                      {billing === "yearly" ? "اشتراك سنوي كامل (خصم 20%)" : "اشتراك شهري"}
                     </p>
                   </div>
                   <div className="text-left">
-                    <p className="text-xl font-black text-white">{amountDue.toLocaleString()} ج.م</p>
-                    <button
-                      type="button"
-                      onClick={() => setStep("form")}
-                      className="text-[11px] text-amber-400 underline"
-                    >
-                      تعديل البيانات
-                    </button>
+                    <p className="text-xl font-black text-amber-400 tabular-nums">
+                      {amountDue.toLocaleString()} ج.م
+                    </p>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-zinc-300">اختر وسيلة الدفع:</label>
-                  <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setPayMethod("instapay")}
-                      className={`rounded-xl border py-3 flex flex-col items-center gap-1 transition ${
-                        payMethod === "instapay"
-                          ? "border-amber-500 bg-amber-500/15 text-amber-400"
-                          : "border-white/10 bg-white/5 text-zinc-300"
-                      }`}
-                    >
-                      <Zap className="h-4 w-4" />
-                      <span>إنستاباي (InstaPay)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayMethod("wallet")}
-                      className={`rounded-xl border py-3 flex flex-col items-center gap-1 transition ${
-                        payMethod === "wallet"
-                          ? "border-amber-500 bg-amber-500/15 text-amber-400"
-                          : "border-white/10 bg-white/5 text-zinc-300"
-                      }`}
-                    >
-                      <Smartphone className="h-4 w-4" />
-                      <span>فودافون كاش</span>
-                    </button>
-                  </div>
+                {/* Payment Method Switcher */}
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setPayMethod("instapay")}
+                    className={`rounded-xl border py-3 px-3 flex items-center justify-center gap-2 transition ${
+                      payMethod === "instapay"
+                        ? "border-amber-400 bg-amber-400/15 text-amber-300 font-black"
+                        : "border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    <Zap className="h-4 w-4 shrink-0" />
+                    <span>إنستاباي (InstaPay)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayMethod("wallet")}
+                    className={`rounded-xl border py-3 px-3 flex items-center justify-center gap-2 transition ${
+                      payMethod === "wallet"
+                        ? "border-amber-400 bg-amber-400/15 text-amber-300 font-black"
+                        : "border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    <Smartphone className="h-4 w-4 shrink-0" />
+                    <span>فودافون / اتصالات كاش</span>
+                  </button>
                 </div>
 
-                <div className="rounded-2xl border border-white/15 bg-zinc-900/90 p-4 space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                      <p className="text-[11px] text-zinc-400">
-                        {payMethod === "instapay"
-                          ? "حوّل عبر إنستاباي على الرقم:"
-                          : "حوّل فودافون كاش على الرقم:"}
-                      </p>
-                      <p className="text-base font-mono font-black text-amber-400 mt-0.5" dir="ltr">
-                        {platformCfg.paymentNumber}
-                      </p>
-                      {payMethod === "instapay" && platformCfg.instapayHandle && (
-                        <p className="text-xs font-mono font-bold text-sky-300 mt-0.5" dir="ltr">
-                          InstaPay ID: {platformCfg.instapayHandle}
+                {/* Transfer Details Card */}
+                {(() => {
+                  const activeNumber =
+                    payMethod === "instapay" ? platformCfg.instapayNumber : platformCfg.walletNumber;
+                  return (
+                    <div className="rounded-2xl border border-white/10 bg-black/50 p-4 space-y-3.5 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <p className="text-[11px] text-zinc-400 font-bold">
+                            {payMethod === "instapay"
+                              ? "رقم التحويل عبر إنستاباي:"
+                              : "رقم التحويل (فودافون / اتصالات كاش):"}
+                          </p>
+                          <p className="text-lg font-mono font-black text-white tracking-wider" dir="ltr">
+                            {activeNumber}
+                          </p>
+                          {payMethod === "instapay" && platformCfg.instapayHandle && (
+                            <p className="text-[11px] font-mono text-amber-300" dir="ltr">
+                              InstaPay: {platformCfg.instapayHandle}
+                            </p>
+                          )}
+                          <p className="text-[11px] text-emerald-400 font-bold">
+                            اسم المستلم: {platformCfg.paymentName}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(activeNumber);
+                            setCopiedPayNum(true);
+                            setTimeout(() => setCopiedPayNum(false), 2000);
+                          }}
+                          className="shrink-0 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-2.5 text-xs font-black text-amber-300 hover:bg-amber-400/25 transition"
+                        >
+                          {copiedPayNum ? "تم النسخ ✓" : "نسخ الرقم"}
+                        </button>
+                      </div>
+
+                      <div className="pt-2 border-t border-white/10 space-y-2">
+                        <input
+                          type="text"
+                          value={txRef}
+                          onChange={(e) => setTxRef(e.target.value)}
+                          placeholder="اكتب الرقم المحول منه أو رقم العملية (مثال: 010...)"
+                          className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+                        />
+                        <p className="text-[11px] text-zinc-400 leading-relaxed">
+                          📸 بعد التحويل صوّر السكرين واضغط الزرار لإرساله على واتساب وتفعيل الباقة فوراً.
                         </p>
-                      )}
-                      <p className="text-[11px] text-emerald-300 font-bold mt-0.5">
-                        الاسم الظاهر في التحويل: {platformCfg.paymentName}
-                      </p>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(platformCfg.paymentNumber);
-                        setCopiedPayNum(true);
-                        setTimeout(() => setCopiedPayNum(false), 2000);
-                      }}
-                      className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
-                    >
-                      {copiedPayNum ? "تم نسخ الرقم ✓" : "نسخ الرقم"}
-                    </button>
-                  </div>
-
-                  <input
-                    type="text"
-                    value={txRef}
-                    onChange={(e) => setTxRef(e.target.value)}
-                    placeholder="اكتب الرقم المحول منه أو رقم العملية (مثال: 010...)"
-                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-white focus:border-amber-500 focus:outline-none"
-                  />
-
-                  <p className="text-[11px] text-zinc-300 leading-relaxed bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-2.5">
-                    📸 بعد التحويل، خُد سكرين شوت واضغط الزرار بالأسفل — هيفتحلك واتساب مباشرة برسالة جاهزة عشان تبعت السكرين وتتفعّل باقتك فوراً!
-                  </p>
-                </div>
+                  );
+                })()}
 
                 {payError && (
-                  <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5">
+                  <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl p-2.5">
                     {payError}
                   </p>
                 )}
 
-                <div className="flex gap-2 pt-1">
+                <div className="flex gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => setStep("form")}
-                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-xs font-bold text-zinc-300 flex items-center gap-1"
+                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-xs font-bold text-zinc-300 hover:text-white flex items-center gap-1.5 transition"
                   >
                     <ArrowRight className="h-3.5 w-3.5" />
-                    رجوع
+                    <span>تعديل البيانات</span>
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-600 py-3 text-xs sm:text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3 text-xs sm:text-sm font-black text-zinc-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition"
                   >
                     تم الدفع وإرسال السكرين واتساب ✓
                   </button>

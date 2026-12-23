@@ -93,6 +93,7 @@ interface AdminSettings {
   hasCustomPin?: boolean;
   securityLogs?: SecurityLogEntry[];
   paymentNumber?: string;
+  walletNumber?: string;
   instapayHandle?: string;
   paymentName?: string;
   allowRegistrations?: boolean;
@@ -195,6 +196,7 @@ export default function SuperAdminPage() {
   const [gpsLng, setGpsLng] = useState<number | undefined>(undefined);
   const [gpsRadius, setGpsRadius] = useState(150);
   const [editPayNumber, setEditPayNumber] = useState("01282892924");
+  const [editWalletNumber, setEditWalletNumber] = useState("01064434517");
   const [editInstapay, setEditInstapay] = useState("");
   const [editPayName, setEditPayName] = useState("مينا عماد");
   const [allowRegs, setAllowRegs] = useState(true);
@@ -251,6 +253,7 @@ export default function SuperAdminPage() {
           setGpsLng(data.adminSettings.recoveryLng);
           setGpsRadius(data.adminSettings.recoveryRadiusMeters || 150);
           setEditPayNumber(data.adminSettings.paymentNumber || "01282892924");
+          setEditWalletNumber(data.adminSettings.walletNumber || "01064434517");
           setEditInstapay(data.adminSettings.instapayHandle || "");
           setEditPayName(data.adminSettings.paymentName || "مينا عماد");
           setAllowRegs(data.adminSettings.allowRegistrations !== false);
@@ -584,6 +587,7 @@ export default function SuperAdminPage() {
           recoveryLng: gpsLng,
           recoveryRadiusMeters: gpsRadius,
           paymentNumber: editPayNumber.trim() || "01282892924",
+          walletNumber: editWalletNumber.trim() || "01064434517",
           instapayHandle: editInstapay.trim(),
           paymentName: editPayName.trim() || "مينا عماد",
           allowRegistrations: allowRegs,
@@ -1648,16 +1652,28 @@ export default function SuperAdminPage() {
                           </button>
                         </div>
 
-                        <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <div>
                             <label className="text-[11px] font-bold text-zinc-400 block mb-1">
-                              رقم فودافون كاش / إنستاباي
+                              رقم إنستاباي (InstaPay)
                             </label>
                             <input
                               type="text"
                               dir="ltr"
                               value={editPayNumber}
                               onChange={(e) => setEditPayNumber(e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300 outline-none focus:border-amber-400"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-bold text-zinc-400 block mb-1">
+                              رقم فودافون / اتصالات كاش
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editWalletNumber}
+                              onChange={(e) => setEditWalletNumber(e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300 outline-none focus:border-amber-400"
                             />
                           </div>

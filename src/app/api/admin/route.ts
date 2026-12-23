@@ -28,6 +28,7 @@ interface AdminConfig {
   lastFailedAlertAt?: number;
   securityLogs?: SecurityLogEntry[];
   paymentNumber?: string;
+  walletNumber?: string;
   instapayHandle?: string;
   paymentName?: string;
   allowRegistrations?: boolean;
@@ -162,6 +163,7 @@ export async function GET(req: Request) {
       hasCustomPin: Boolean(cfg.settingsPin && cfg.settingsPin !== "1024"),
       securityLogs: pruneSecurityLogs(cfg.securityLogs),
       paymentNumber: cfg.paymentNumber || "01282892924",
+      walletNumber: cfg.walletNumber || "01064434517",
       instapayHandle: cfg.instapayHandle || "",
       paymentName: cfg.paymentName || "مينا عماد",
       allowRegistrations: cfg.allowRegistrations !== false,
@@ -312,6 +314,7 @@ export async function POST(req: Request) {
         alertEmail: typeof body.alertEmail === "string" ? body.alertEmail.trim() : cfg.alertEmail,
         notifyOnLogin: typeof body.notifyOnLogin === "boolean" ? body.notifyOnLogin : cfg.notifyOnLogin,
         paymentNumber: typeof body.paymentNumber === "string" ? body.paymentNumber.trim() : cfg.paymentNumber,
+        walletNumber: typeof body.walletNumber === "string" ? body.walletNumber.trim() : cfg.walletNumber,
         instapayHandle: typeof body.instapayHandle === "string" ? body.instapayHandle.trim() : cfg.instapayHandle,
         paymentName: typeof body.paymentName === "string" ? body.paymentName.trim() : cfg.paymentName,
         allowRegistrations:
