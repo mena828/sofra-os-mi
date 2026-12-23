@@ -592,17 +592,20 @@ export default function SuperAdminPage() {
             <div className="flex items-center gap-3.5">
               <div className="relative">
                 <span className="absolute -inset-1.5 rounded-2xl bg-sky-400/20 blur-md" />
-                <div className="relative h-12 w-12 rounded-2xl border border-sky-300/40 bg-zinc-950 p-0.5 overflow-hidden">
-                  <img src="/images/mena-avatar.jpg" alt="Mena Emad" className="h-full w-full rounded-xl object-cover" />
+                <div className="relative h-12 w-12 rounded-2xl border border-sky-300/35 bg-zinc-950 p-0.5 overflow-hidden">
+                  <img src="/images/logo.jpg" alt="SofraOS" className="h-full w-full rounded-xl object-cover" />
                 </div>
               </div>
               <div>
                 <h1 className="text-lg font-black text-white">لوحة تحكم المطور</h1>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="font-agoka text-base tracking-normal bg-gradient-to-r from-sky-200 via-white to-sky-300 bg-clip-text text-transparent">
+                  <span className="font-agoka text-base text-white">
                     Mena Emad
                   </span>
-                  <span className="text-[11px] text-zinc-400 font-bold">• مالك المنصة</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-sky-300 font-bold">
+                    • مدير المنصة
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  </span>
                 </div>
               </div>
             </div>
@@ -734,7 +737,8 @@ export default function SuperAdminPage() {
     );
   }
 
-  const avatarSrc = editAvatar || settings?.ownerAvatarUrl || "/images/mena-avatar.jpg";
+  const headerLogoSrc = editAvatar || settings?.ownerAvatarUrl || "/images/logo.jpg";
+  const aiOrbAvatarSrc = "/images/mena-avatar.jpg";
 
   const navItems: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: "overview", label: "نظرة عامة والأنظمة", shortLabel: "الرئيسية", icon: LayoutDashboard },
@@ -785,42 +789,43 @@ export default function SuperAdminPage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
 
-              {/* Soft Light-Blue Glow Avatar */}
+              {/* Sofra Official Logo in Header */}
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="relative group shrink-0"
-                title="اضغط لتغيير صورتك الشخصية"
+                title="اضغط لتغيير شعار اللوحة"
               >
-                <span className="absolute -inset-1 rounded-2xl bg-sky-400/25 blur-md opacity-75 group-hover:opacity-100 transition" />
-                <div className="relative h-12 w-12 sm:h-13 sm:w-13 rounded-2xl border border-sky-300/40 bg-zinc-950/90 p-0.5 overflow-hidden shadow-md">
-                  <img src={avatarSrc} alt="Mena Emad" className="h-full w-full rounded-[14px] object-cover" />
+                <span className="absolute -inset-1 rounded-2xl bg-sky-400/15 blur-md opacity-70 group-hover:opacity-100 transition" />
+                <div className="relative h-12 w-12 sm:h-14 sm:w-14 rounded-2xl border border-white/20 bg-zinc-950/90 p-0.5 overflow-hidden shadow-md">
+                  <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full rounded-[14px] object-cover" />
                   <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                     <Camera className="h-4 w-4 text-sky-300" />
                   </span>
                 </div>
               </button>
 
-              {/* Executive 4-Item Identity Block */}
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex items-center gap-2.5 flex-wrap">
+              {/* Spacious Executive Header Identity */}
+              <div className="min-w-0 space-y-2">
+                <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="text-base sm:text-xl font-black text-white">
                     لوحة تحكم المطور
                   </h1>
-                  <span className="rounded-full border border-sky-400/35 bg-sky-400/15 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-black text-sky-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
-                    مالك المنصة
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                  <span className="font-agoka text-base sm:text-lg leading-none bg-gradient-to-r from-sky-200 via-white to-sky-300 bg-clip-text text-transparent">
-                    Mena Emad
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 backdrop-blur-md px-2.5 py-0.5 text-[10px] sm:text-[11px] font-black text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 backdrop-blur-md px-3 py-0.5 text-[10px] sm:text-[11px] font-black text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
                     <span className="relative flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
                     </span>
                     متصل لحظياً
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="font-agoka text-lg sm:text-xl leading-normal text-white">
+                    Mena Emad
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-400/10 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-black text-sky-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]">
+                    <span>مدير المنصة</span>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
                   </span>
                 </div>
               </div>
@@ -848,8 +853,8 @@ export default function SuperAdminPage() {
         </header>
       </div>
 
-      {/* Main Grid with Fixed Right Sidebar on Desktop */}
-      <div className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-5 grid gap-5 lg:gap-6 lg:grid-cols-12 items-start">
+      {/* Main Grid with Generous Breathing Room */}
+      <div className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-7 sm:pt-8 grid gap-6 lg:gap-7 lg:grid-cols-12 items-start">
         {/* Fixed Right Sidebar (Desktop) */}
         <aside className="hidden lg:flex lg:col-span-3 lg:sticky lg:top-28 flex-col gap-2 rounded-[26px] border border-white/15 border-t-white/25 bg-white/[0.04] backdrop-blur-2xl p-3 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]">
           <p className="px-3 pt-1.5 pb-2 text-xs font-black text-sky-300/90 flex items-center gap-2">
@@ -1354,7 +1359,7 @@ export default function SuperAdminPage() {
                         <div className="relative shrink-0">
                           <span className="absolute -inset-1 rounded-2xl bg-sky-400/20 blur-md" />
                           <img
-                            src={avatarSrc}
+                            src={headerLogoSrc}
                             alt="Owner Avatar"
                             className="relative h-14 w-14 rounded-2xl border border-sky-300/40 object-cover bg-zinc-950"
                           />
@@ -1562,13 +1567,13 @@ export default function SuperAdminPage() {
         </main>
       </div>
 
-      {/* Floating 3D Crystal Glassmorphic Founder AI Orb (Left Side) */}
+      {/* Sleek Frosted Glass 3D Founder AI Orb (Left Side) */}
       <div className="fixed bottom-20 lg:bottom-6 left-4 sm:left-6 z-50">
         <motion.button
           type="button"
-          animate={{ y: [0, -5, 0] }}
-          transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
-          whileHover={{ scale: 1.07 }}
+          animate={{ y: [0, -4, 0] }}
+          transition={{ duration: 3.8, repeat: Infinity, ease: "easeInOut" }}
+          whileHover={{ scale: 1.06 }}
           whileTap={{ scale: 0.94 }}
           onClick={() => {
             playFounderOrbSound();
@@ -1577,23 +1582,19 @@ export default function SuperAdminPage() {
           className="relative group flex items-center justify-center"
           title="مستشار المطور الخاص — سُفرة AI"
         >
-          {/* Outer Ambient Halo */}
-          <span className="absolute -inset-3 rounded-full bg-sky-400/25 blur-xl opacity-85 group-hover:opacity-100 transition" />
-          {/* Rotating Neon Glass Ring */}
-          <span
-            className="absolute -inset-1 rounded-full bg-[conic-gradient(from_0deg,rgba(56,189,248,0.85),rgba(255,255,255,0.45),rgba(14,165,233,0.2),rgba(56,189,248,0.85))] animate-[spin_6s_linear_infinite] blur-[1px] opacity-85"
-          />
-          {/* 3D Frosted Glass Sphere */}
-          <div className="relative h-16 w-16 sm:h-[70px] sm:w-[70px] rounded-full border-2 border-white/50 border-b-sky-300/40 bg-white/10 backdrop-blur-2xl p-0.5 shadow-[0_18px_45px_rgba(56,189,248,0.42),inset_0_3px_8px_rgba(255,255,255,0.45)] overflow-hidden">
+          {/* Subtle Ambient Shadow */}
+          <span className="absolute -inset-1.5 rounded-full bg-sky-500/20 blur-lg opacity-70 group-hover:opacity-100 transition" />
+          {/* Refined Frosted Glass Sphere */}
+          <div className="relative h-14 w-14 sm:h-16 sm:w-16 rounded-full border border-white/30 border-t-white/60 bg-white/[0.08] backdrop-blur-2xl p-0.5 shadow-[0_14px_34px_rgba(14,165,233,0.28),inset_0_2px_6px_rgba(255,255,255,0.35)] overflow-hidden">
             <img
-              src={avatarSrc}
+              src={aiOrbAvatarSrc}
               alt="Mena AI"
-              className="h-full w-full rounded-full object-cover object-center"
+              className="h-full w-full rounded-full object-cover object-center scale-[1.04]"
             />
-            {/* Top Crystal Specular Reflection */}
-            <span className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/35 via-transparent to-sky-950/30" />
+            <span className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/25 via-transparent to-black/30" />
           </div>
-          <span className="absolute -top-1 -right-1 h-6 w-6 rounded-full border border-white/80 bg-gradient-to-br from-sky-400 to-cyan-300 text-zinc-950 flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.8)]">
+          {/* Refined Dark-Glass AI Badge */}
+          <span className="absolute -top-0.5 -right-0.5 h-6 w-6 rounded-full border border-sky-300/60 bg-[#0A1220]/90 backdrop-blur-md text-sky-300 flex items-center justify-center shadow-lg">
             <Sparkles className="h-3.5 w-3.5" />
           </span>
         </motion.button>
@@ -1612,7 +1613,7 @@ export default function SuperAdminPage() {
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
               <div className="flex items-center gap-2.5">
                 <div className="relative h-9 w-9 rounded-full border border-sky-300/50 overflow-hidden shrink-0">
-                  <img src={avatarSrc} alt="Mena AI" className="h-full w-full object-cover object-center" />
+                  <img src={aiOrbAvatarSrc} alt="Mena AI" className="h-full w-full object-cover object-center" />
                 </div>
                 <div>
                   <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
