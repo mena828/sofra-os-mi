@@ -183,6 +183,26 @@ export default function OwnerDashboardPage() {
     prompt: string;
     styleIdx: number;
   } | null>(null);
+
+  // Global Platform Broadcast Banner
+  const [platformAnnouncement, setPlatformAnnouncement] = useState("");
+  const [dismissedAnnouncement, setDismissedAnnouncement] = useState("");
+
+  React.useEffect(() => {
+    const fetchAnnouncement = () => {
+      fetch("/api/platform-config", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d) => {
+          if (typeof d?.platformAnnouncement === "string") {
+            setPlatformAnnouncement(d.platformAnnouncement);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchAnnouncement();
+    const timer = setInterval(fetchAnnouncement, 15000);
+    return () => clearInterval(timer);
+  }, []);
   const [copiedPromoPrompt, setCopiedPromoPrompt] = useState(false);
 
   // GPS & Maps input state
@@ -529,6 +549,28 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
         </div>
       </header>
+
+      {platformAnnouncement && platformAnnouncement !== dismissedAnnouncement && (
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 pt-3 no-print">
+          <div className="rounded-2xl border border-amber-400/45 bg-gradient-to-r from-amber-500/20 via-[#141722]/90 to-sky-500/15 backdrop-blur-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-[0_12px_35px_rgba(245,158,11,0.16)]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="shrink-0 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black text-zinc-950">
+                إعلان الإدارة
+              </span>
+              <p className="text-xs sm:text-sm font-bold text-white truncate sm:whitespace-normal">
+                {platformAnnouncement}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedAnnouncement(platformAnnouncement)}
+              className="shrink-0 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:text-white transition"
+            >
+              إخفاء
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mx-auto w-full max-w-7xl p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
         {/* Sidebar Navigation */}

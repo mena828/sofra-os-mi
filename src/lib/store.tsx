@@ -140,31 +140,37 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   const lastRemoteUpdatedRef = React.useRef<string>("");
   const lastLocalWriteAtRef = React.useRef<number>(0);
 
-  // Load initial state from localStorage + Supabase Cloud
+  // Load initial state from ?tenant=<slug> (Admin Impersonation) or localStorage + Supabase Cloud
   useEffect(() => {
-    let activeSlug = DEFAULT_RESTAURANT.slug;
+    const tenantParam =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("tenant")?.trim().toLowerCase() || ""
+        : "";
+    let activeSlug = tenantParam || DEFAULT_RESTAURANT.slug;
     let localParsed: PersistedState | null = null;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedState;
         if (parsed && parsed.restaurant) {
+          const isValidImg = (u?: string) =>
+            Boolean(u && (u.startsWith("/images/") || u.startsWith("data:image/") || u.startsWith("http")));
           const hydratedRestaurant = {
             ...DEFAULT_RESTAURANT,
             ...parsed.restaurant,
-            logoUrl: parsed.restaurant.logoUrl || DEFAULT_RESTAURANT.logoUrl,
-            bannerUrl:
-              parsed.restaurant.bannerUrl?.startsWith("/images/")
-                ? parsed.restaurant.bannerUrl
-                : DEFAULT_RESTAURANT.bannerUrl,
+            logoUrl: isValidImg(parsed.restaurant.logoUrl)
+              ? parsed.restaurant.logoUrl
+              : DEFAULT_RESTAURANT.logoUrl,
+            bannerUrl: isValidImg(parsed.restaurant.bannerUrl)
+              ? parsed.restaurant.bannerUrl!
+              : DEFAULT_RESTAURANT.bannerUrl,
           };
           const defaultImgMap = new Map(DEFAULT_MENU_ITEMS.map((m) => [m.id, m.image]));
           const hydratedItems = (parsed.menuItems || DEFAULT_MENU_ITEMS).map((item) => ({
             ...item,
-            image:
-              item.image?.startsWith("/images/")
-                ? item.image
-                : defaultImgMap.get(item.id) || item.image,
+            image: isValidImg(item.image)
+              ? item.image
+              : defaultImgMap.get(item.id) || item.image,
           }));
           localParsed = {
             ...parsed,
@@ -172,8 +178,12 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             menuItems: hydratedItems,
             staffAccounts: parsed.staffAccounts || DEFAULT_STAFF,
           };
-          activeSlug = hydratedRestaurant.slug;
-          setState(localParsed);
+          if (!tenantParam) {
+            activeSlug = hydratedRestaurant.slug;
+            setState(localParsed);
+          } else if (tenantParam === hydratedRestaurant.slug) {
+            setState(localParsed);
+          }
         }
       }
     } catch {
@@ -188,7 +198,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           lastRemoteUpdatedRef.current = remote.updatedAt || "";
           setState(remote.state);
           try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+            if (remote.state.restaurant.slug !== "nile-grill") {
+              localStorage.setItem("sofra_active_slug", remote.state.restaurant.slug);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+            }
           } catch {
             // ignore
           }

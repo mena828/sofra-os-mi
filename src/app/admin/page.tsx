@@ -35,6 +35,9 @@ import {
   ShieldAlert,
   X,
   BadgeCheck,
+  Megaphone,
+  Database,
+  Download,
 } from "lucide-react";
 
 type AdminTab = "overview" | "restaurants" | "subscriptions" | "settings";
@@ -63,6 +66,7 @@ interface AdminRestaurantRow {
   gmv: number;
   itemsCount: number;
   staffCount: number;
+  rowSizeKb?: number;
   updatedAt: string;
 }
 
@@ -97,6 +101,7 @@ interface AdminSettings {
   instapayHandle?: string;
   paymentName?: string;
   allowRegistrations?: boolean;
+  platformAnnouncement?: string;
 }
 
 const PLAN_LABELS: Record<PlanTier, { label: string; color: string }> = {
@@ -164,6 +169,9 @@ export default function SuperAdminPage() {
   const [deleteTarget, setDeleteTarget] = useState<AdminRestaurantRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [cleaningDb, setCleaningDb] = useState(false);
+  const [compressingSlug, setCompressingSlug] = useState<string | null>(null);
+  const [broadcastInput, setBroadcastInput] = useState("");
+  const [broadcastSaving, setBroadcastSaving] = useState(false);
 
   // Settings PIN Gate
   const [settingsUnlocked, setSettingsUnlocked] = useState(false);
@@ -257,6 +265,7 @@ export default function SuperAdminPage() {
           setEditInstapay(data.adminSettings.instapayHandle || "");
           setEditPayName(data.adminSettings.paymentName || "مينا عماد");
           setAllowRegs(data.adminSettings.allowRegistrations !== false);
+          setBroadcastInput(data.adminSettings.platformAnnouncement || "");
         }
         setAuthed(true);
       } finally {
@@ -535,6 +544,100 @@ export default function SuperAdminPage() {
     } finally {
       setCleaningDb(false);
     }
+  };
+
+  const handleBroadcast = async (text: string) => {
+    setBroadcastSaving(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-user": username,
+          "x-admin-pass": password,
+        },
+        body: JSON.stringify({ action: "broadcast", announcement: text }),
+      });
+      if (res.ok) {
+        setBroadcastInput(text);
+        showToast(text ? "تم نشر الإعلان لكل المطاعم لحظياً ✓" : "تم إيقاف الإعلان ✓");
+        fetchDashboard(username, password, true);
+      }
+    } finally {
+      setBroadcastSaving(false);
+    }
+  };
+
+  const handleCompressTenant = async (slug: string) => {
+    setCompressingSlug(slug);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-user": username,
+          "x-admin-pass": password,
+        },
+        body: JSON.stringify({ action: "compress-tenant", slug }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast(`تم ضغط بيانات المطعم (${data.beforeKb} KB ← ${data.afterKb} KB) ✓`);
+        fetchDashboard(username, password, true);
+      }
+    } finally {
+      setCompressingSlug(null);
+    }
+  };
+
+  const exportRestaurantsCsv = () => {
+    const headers = [
+      "اسم المطعم",
+      "الرابط",
+      "المدينة",
+      "الباقة",
+      "الحالة",
+      "الأيام المتبقية",
+      "رقم الموبايل",
+      "البريد الإلكتروني",
+      "عدد الأصناف",
+      "عدد الموظفين",
+      "عدد الطلبات",
+      "إجمالي المبيعات (ج.م)",
+      "حجم الداتابيز (KB)",
+      "آخر تحديث",
+    ];
+    const escapeCell = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = restaurants.map((r) => {
+      const rem = r.plan === "free" ? "مجانية" : (getRemainingDays(r.subscriptionEndsAt) ?? "غير محدد");
+      return [
+        r.nameAr,
+        `/${r.slug}`,
+        r.city,
+        PLAN_LABELS[r.plan]?.label || r.plan,
+        r.isSuspended ? "معلّق" : "نشط",
+        rem,
+        r.ownerPhone || "",
+        r.ownerEmail || "",
+        r.itemsCount,
+        r.staffCount,
+        r.ordersCount,
+        r.gmv.toFixed(0),
+        r.rowSizeKb ?? 0,
+        r.updatedAt ? new Date(r.updatedAt).toLocaleString("ar-EG") : "",
+      ]
+        .map(escapeCell)
+        .join(",");
+    });
+    const csv = "\uFEFF" + [headers.map(escapeCell).join(","), ...rows].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `SofraOS-Restaurants-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("تم تحميل تقرير Excel / CSV بالكامل ✓");
   };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1130,6 +1233,71 @@ export default function SuperAdminPage() {
                     ))}
                   </div>
                 </section>
+
+                {/* Global Broadcast Banner Control */}
+                <section className="rounded-2xl border border-amber-400/25 border-t-amber-300/35 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-6 space-y-4 shadow-[0_18px_45px_rgba(0,0,0,0.4)]">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
+                        <Megaphone className="h-4 w-4 text-amber-400" />
+                        <span>بث إعلان مباشر لكل المطاعم (Global Broadcast)</span>
+                      </h2>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        أي رسالة تكتبها هنا بتظهر فوراً كشريط علوي في لوحة تحكم جميع المطاعم على المنصة.
+                      </p>
+                    </div>
+                    {settings?.platformAnnouncement && (
+                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-[10px] font-black text-emerald-300">
+                        ● الإعلان منشور حالياً
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "🚀 تحديث جديد متاح الآن في سُفرة — سرعة وأداء أعلى!",
+                      "🎁 عرض خاص: خصم 20% عند تجديد باقة PRO أو ULTRA لمدة 48 ساعة",
+                      "⚠️ صيانة سحابية خفيفة مجدولة اليوم الساعة 4 فجراً لمدة 10 دقائق",
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setBroadcastInput(preset)}
+                        className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-400/40 hover:text-amber-300 transition"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={broadcastInput}
+                      onChange={(e) => setBroadcastInput(e.target.value)}
+                      placeholder="اكتب نص الإعلان أو التنبيه هنا..."
+                      className="flex-1 rounded-xl border border-white/15 bg-black/55 px-4 py-2.5 text-xs sm:text-sm text-white outline-none focus:border-amber-400"
+                    />
+                    <button
+                      type="button"
+                      disabled={broadcastSaving}
+                      onClick={() => handleBroadcast(broadcastInput.trim())}
+                      className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      {broadcastSaving ? "جاري النشر..." : "نشر للجميع"}
+                    </button>
+                    {settings?.platformAnnouncement && (
+                      <button
+                        type="button"
+                        disabled={broadcastSaving}
+                        onClick={() => handleBroadcast("")}
+                        className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-black text-rose-300 hover:bg-rose-500/20 transition"
+                      >
+                        إيقاف البث
+                      </button>
+                    )}
+                  </div>
+                </section>
               </div>
             )}
 
@@ -1146,15 +1314,25 @@ export default function SuperAdminPage() {
                       راقب مبيعات كل مطعم، افتح المنيو، علّق الحساب، أو احذفه نهائياً.
                     </p>
                   </div>
-                  <div className="relative w-full sm:w-64">
-                    <Search className="h-4 w-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="ابحث باسم المطعم أو المدينة..."
-                      className="w-full rounded-xl border border-white/10 bg-black/50 pr-9 pl-3 py-2 text-xs text-white outline-none focus:border-amber-400"
-                    />
+                  <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+                    <div className="relative flex-1 sm:w-60">
+                      <Search className="h-4 w-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="ابحث باسم المطعم أو المدينة..."
+                        className="w-full rounded-xl border border-white/10 bg-black/50 pr-9 pl-3 py-2 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={exportRestaurantsCsv}
+                      className="flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-black text-emerald-300 hover:bg-emerald-500/25 transition shrink-0"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>تصدير Excel</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1213,7 +1391,7 @@ export default function SuperAdminPage() {
                             </Link>
                           </div>
 
-                          <div className="grid grid-cols-3 gap-2 text-center rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-xs">
+                          <div className="grid grid-cols-4 gap-2 text-center rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-xs">
                             <div>
                               <p className="text-[10px] text-zinc-400">الأصناف</p>
                               <p className="font-black text-white mt-0.5">{r.itemsCount}</p>
@@ -1226,6 +1404,51 @@ export default function SuperAdminPage() {
                               <p className="text-[10px] text-zinc-400">المبيعات</p>
                               <p className="font-black text-emerald-400 mt-0.5">{r.gmv.toFixed(0)} ج.م</p>
                             </div>
+                            <div>
+                              <p className="text-[10px] text-zinc-400 flex items-center justify-center gap-1">
+                                <Database className="h-2.5 w-2.5" /> الحجم
+                              </p>
+                              <p
+                                className={`font-mono font-black mt-0.5 ${
+                                  (r.rowSizeKb || 0) > 200
+                                    ? "text-rose-400"
+                                    : (r.rowSizeKb || 0) > 50
+                                      ? "text-amber-300"
+                                      : "text-sky-300"
+                                }`}
+                              >
+                                {r.rowSizeKb ?? 0} KB
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* One-Click Impersonation + DB Compress Row */}
+                          <div className="grid grid-cols-3 gap-2">
+                            <Link
+                              href={`/dashboard?tenant=${encodeURIComponent(r.slug)}`}
+                              target="_blank"
+                              className="flex items-center justify-center gap-1 rounded-xl border border-amber-400/35 bg-amber-500/10 py-2 text-[11px] font-black text-amber-300 hover:bg-amber-500/20 transition"
+                            >
+                              <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+                              <span>لوحة المطعم</span>
+                            </Link>
+                            <Link
+                              href={`/pos?tenant=${encodeURIComponent(r.slug)}`}
+                              target="_blank"
+                              className="flex items-center justify-center gap-1 rounded-xl border border-sky-400/35 bg-sky-500/10 py-2 text-[11px] font-black text-sky-300 hover:bg-sky-500/20 transition"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                              <span>كاشير POS</span>
+                            </Link>
+                            <button
+                              type="button"
+                              disabled={compressingSlug === r.slug}
+                              onClick={() => handleCompressTenant(r.slug)}
+                              className="flex items-center justify-center gap-1 rounded-xl border border-emerald-400/35 bg-emerald-500/10 py-2 text-[11px] font-black text-emerald-300 hover:bg-emerald-500/20 transition"
+                            >
+                              <Database className="h-3.5 w-3.5 shrink-0" />
+                              <span>{compressingSlug === r.slug ? "..." : "ضغط DB"}</span>
+                            </button>
                           </div>
 
                           <div className="flex items-center justify-between gap-2 pt-1">

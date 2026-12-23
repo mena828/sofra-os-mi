@@ -195,6 +195,8 @@ export async function GET(req: Request) {
     .map((r) => {
       const validOrders = (r.state.orders || []).filter((o) => o.status !== "rejected");
       const gmv = validOrders.reduce((s, o) => s + (o.total || 0), 0);
+      const rowSizeKb =
+        Math.round((Buffer.byteLength(JSON.stringify(r.state), "utf8") / 1024) * 10) / 10;
       return {
         slug: r.slug,
         nameAr: r.state.restaurant.nameAr,
@@ -212,6 +214,7 @@ export async function GET(req: Request) {
         gmv,
         itemsCount: (r.state.menuItems || []).length,
         staffCount: (r.state.staffAccounts || []).length,
+        rowSizeKb,
         updatedAt: r.updated_at,
       };
     });
@@ -467,6 +470,53 @@ export async function POST(req: Request) {
         })
       );
       return NextResponse.json({ ok: sent, error: sent ? undefined : "فشل الإرسال — تأكد من صحة RESEND_API_KEY" });
+    }
+
+    if (body.action === "compress-tenant") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const slug = String(body.slug || "").trim();
+      if (!slug || slug === ADMIN_ROW_SLUG) {
+        return NextResponse.json({ ok: false, error: "Invalid slug" }, { status: 400 });
+      }
+      const existing = await fetchTenantState<
+        TenantPersisted & { waiterCalls?: Array<{ resolved?: boolean }> }
+      >(slug);
+      if (!existing?.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "Not found" }, { status: 404 });
+      }
+      const beforeKb =
+        Math.round((Buffer.byteLength(JSON.stringify(existing.state), "utf8") / 1024) * 10) / 10;
+      const orders = existing.state.orders || [];
+      const active = orders.filter((o) => o.status !== "completed" && o.status !== "rejected");
+      const archived = orders.filter((o) => o.status === "completed" || o.status === "rejected");
+      const calls = existing.state.waiterCalls || [];
+      const unresolvedCalls = calls.filter((c) => !c.resolved);
+      const resolvedCalls = calls.filter((c) => c.resolved);
+
+      const nextState = {
+        ...existing.state,
+        orders: [...active, ...archived.slice(0, 50)],
+        waiterCalls: [...unresolvedCalls, ...resolvedCalls.slice(0, 3)],
+      };
+      await upsertTenantState(slug, nextState);
+      const afterKb =
+        Math.round((Buffer.byteLength(JSON.stringify(nextState), "utf8") / 1024) * 10) / 10;
+      return NextResponse.json({ ok: true, beforeKb, afterKb });
+    }
+
+    if (body.action === "broadcast") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const nextAnnouncement = typeof body.announcement === "string" ? body.announcement.trim() : "";
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        platformAnnouncement: nextAnnouncement,
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true, platformAnnouncement: nextAnnouncement });
     }
 
     if (body.action === "cleanup-db") {
