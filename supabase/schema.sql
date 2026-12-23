@@ -37,3 +37,14 @@ CREATE POLICY "Allow public read/write sofra_gps_pairs"
   TO anon, authenticated
   USING (true)
   WITH CHECK (true);
+
+-- Enable Realtime push updates for sofra_tenants
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'sofra_tenants'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.sofra_tenants;
+  END IF;
+END $$;

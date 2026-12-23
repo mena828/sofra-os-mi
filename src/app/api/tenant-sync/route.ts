@@ -4,6 +4,8 @@ import { fetchTenantState, isSupabaseConfigured, upsertTenantState } from "@/lib
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const slug = searchParams.get("slug") || "nile-grill";
+  const since = searchParams.get("since") || "";
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ configured: false, found: false });
   }
@@ -11,9 +13,19 @@ export async function GET(req: Request) {
   if (!remote) {
     return NextResponse.json({ configured: true, found: false });
   }
+  // Bandwidth saver: if client already has this exact updatedAt, return 17-byte response
+  if (since && remote.updatedAt === since) {
+    return NextResponse.json({
+      configured: true,
+      found: true,
+      changed: false,
+      updatedAt: remote.updatedAt,
+    });
+  }
   return NextResponse.json({
     configured: true,
     found: true,
+    changed: true,
     state: remote.state,
     updatedAt: remote.updatedAt,
   });

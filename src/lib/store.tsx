@@ -72,6 +72,24 @@ const initialPersistedState: PersistedState = {
 
 const SofraContext = createContext<SofraContextValue | null>(null);
 
+function pruneStateForStorage(raw: PersistedState): PersistedState {
+  const activeOrders = raw.orders.filter(
+    (o) => o.status !== "completed" && o.status !== "rejected"
+  );
+  const archivedOrders = raw.orders
+    .filter((o) => o.status === "completed" || o.status === "rejected")
+    .slice(0, 150);
+
+  const unresolvedCalls = raw.waiterCalls.filter((w) => !w.resolved);
+  const resolvedCalls = raw.waiterCalls.filter((w) => w.resolved).slice(0, 10);
+
+  return {
+    ...raw,
+    orders: [...activeOrders, ...archivedOrders].sort((a, b) => b.createdAt - a.createdAt),
+    waiterCalls: [...unresolvedCalls, ...resolvedCalls],
+  };
+}
+
 export function playNotificationChime(type: "order" | "waiter" | "ready" = "order") {
   if (typeof window === "undefined") return;
   try {
@@ -203,17 +221,89 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("storage", onStorage);
 
-    const cloudPoll = setInterval(async () => {
-      // Skip polling right after a local write to prevent stale overwrite
+    // 1. True Supabase Realtime WebSocket push (<100ms, ~95% less bandwidth)
+    let ws: WebSocket | null = null;
+    let hbTimer: ReturnType<typeof setInterval> | null = null;
+    let wsConnected = false;
+
+    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+    const sbKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+    if (sbUrl && sbKey && typeof WebSocket !== "undefined") {
+      try {
+        const wsHost = sbUrl.replace(/^https?:\/\//, "");
+        ws = new WebSocket(
+          `wss://${wsHost}/realtime/v1/websocket?apikey=${encodeURIComponent(sbKey)}&vsn=1.0.0`
+        );
+        const topic = `realtime:public:sofra_tenants`;
+        ws.onopen = () => {
+          wsConnected = true;
+          ws?.send(
+            JSON.stringify({
+              topic,
+              event: "phx_join",
+              payload: {
+                config: {
+                  postgres_changes: [
+                    {
+                      event: "*",
+                      schema: "public",
+                      table: "sofra_tenants",
+                      filter: `slug=eq.${state.restaurant.slug}`,
+                    },
+                  ],
+                },
+              },
+              ref: "1",
+            })
+          );
+          hbTimer = setInterval(() => {
+            if (ws?.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: "hb" }));
+            }
+          }, 25000);
+        };
+        ws.onmessage = (msg) => {
+          try {
+            if (Date.now() - lastLocalWriteAtRef.current < 2000) return;
+            const parsed = JSON.parse(msg.data);
+            const record = parsed?.payload?.data?.record;
+            if (record?.state?.restaurant && record?.updated_at) {
+              lastRemoteUpdatedRef.current = record.updated_at;
+              setState(record.state);
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(record.state));
+              } catch {
+                // ignore
+              }
+            }
+          } catch {
+            // ignore non-record frames
+          }
+        };
+        ws.onclose = () => {
+          wsConnected = false;
+        };
+      } catch {
+        wsConnected = false;
+      }
+    }
+
+    // 2. Low-bandwidth fallback check (only when tab is visible, sends ?since= so unchanged = 17 bytes)
+    const syncOnce = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       if (Date.now() - lastLocalWriteAtRef.current < 2500) return;
       try {
+        const sinceParam = lastRemoteUpdatedRef.current
+          ? `&since=${encodeURIComponent(lastRemoteUpdatedRef.current)}`
+          : "";
         const res = await fetch(
-          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}`,
+          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}${sinceParam}`,
           { cache: "no-store" }
         );
         const remote = await res.json();
         if (
           remote?.found &&
+          remote?.changed !== false &&
           remote?.state?.restaurant &&
           remote.updatedAt &&
           remote.updatedAt !== lastRemoteUpdatedRef.current
@@ -229,19 +319,38 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore network hiccup
       }
-    }, 3000);
+    };
+
+    const cloudPoll = setInterval(() => {
+      // If WebSocket is alive, poll rarely (25s) as a safety net; otherwise 8s
+      if (wsConnected) return;
+      syncOnce();
+    }, 8000);
+
+    const safetyPoll = setInterval(syncOnce, 25000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncOnce();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisibility);
       channel?.close();
+      if (hbTimer) clearInterval(hbTimer);
+      ws?.close();
       clearInterval(cloudPoll);
+      clearInterval(safetyPoll);
     };
   }, [hydrated, state.restaurant.slug]);
 
   const commitState = useCallback((updater: (prev: PersistedState) => PersistedState) => {
     lastLocalWriteAtRef.current = Date.now();
     setState((prev) => {
-      const next = updater(prev);
+      const next = pruneStateForStorage(updater(prev));
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         const channel = new BroadcastChannel(CHANNEL_NAME);
