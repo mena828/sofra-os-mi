@@ -86,6 +86,64 @@ function CloudPOSInner() {
 
   const prevOrderCountRef = useRef(orders.length);
   const prevWaiterCountRef = useRef(waiterCalls.filter((w) => !w.resolved).length);
+  const skipNextAutoPrintRef = useRef(false);
+
+  // Restore saved printer connection prefs & auto-reconnect previously paired USB/Bluetooth printer
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = localStorage.getItem(`sofra_printer_prefs_${restaurant.slug}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          connType?: "silent-usb" | "wifi" | "kiosk-browser";
+          ip?: string;
+        };
+        if (parsed.connType) setPrinterConnType(parsed.connType);
+        if (parsed.ip) setPrinterIp(parsed.ip);
+      }
+    } catch {
+      // ignore
+    }
+
+    const nav = navigator as unknown as {
+      serial?: { getPorts?: () => Promise<SerialPortLike[]> };
+    };
+    if (nav.serial?.getPorts) {
+      nav.serial
+        .getPorts()
+        .then(async (ports) => {
+          if (!ports || ports.length === 0) return;
+          const port = ports[0];
+          try {
+            if (!port.writable) {
+              try {
+                await port.open({ baudRate: 9600 });
+              } catch {
+                await port.open({ baudRate: 115200 });
+              }
+            }
+            setSerialPort(port);
+            setSerialStatus("تم الاتصال تلقائياً بالطابعة المحفوظة ✓");
+          } catch {
+            setSerialPort(null);
+            setSerialStatus("الطابعة غير متصلة حالياً — تأكد من تشغيلها وتوصيلها.");
+          }
+        })
+        .catch(() => {});
+    }
+  }, [restaurant.slug]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(
+        `sofra_printer_prefs_${restaurant.slug}`,
+        JSON.stringify({ connType: printerConnType, ip: printerIp })
+      );
+    } catch {
+      // ignore
+    }
+  }, [restaurant.slug, printerConnType, printerIp]);
 
   useEffect(() => {
     setNow(Date.now());
@@ -106,7 +164,9 @@ function CloudPOSInner() {
             : `🛵 أوردر دليفري جديد #${newest.orderNumber} — ${newest.customerName || "عميل أونلاين"}`
         );
         setTimeout(() => setNewOrderAlert(null), 5000);
-        if (
+        if (skipNextAutoPrintRef.current) {
+          skipNextAutoPrintRef.current = false;
+        } else if (
           newest.type === "dine-in" &&
           restaurant.autoPrintDineIn &&
           !newest.printedAt &&
@@ -199,6 +259,7 @@ function CloudPOSInner() {
     const subtotal = sampleDish.price + sampleDrink.price;
     const vatAmount = Math.round(subtotal * (restaurant.vatRate / 100));
     const serviceAmount = Math.round(subtotal * (restaurant.serviceRate / 100));
+    skipNextAutoPrintRef.current = true;
     const created = placeOrder({
       type: "dine-in",
       tableNumber: Math.floor(Math.random() * 6) + 1,
@@ -377,19 +438,47 @@ function CloudPOSInner() {
                 </div>
               </div>
 
-              {/* Printer Setup */}
-              <div className="relative group">
-                <button
-                  onClick={() => setPrinterModalOpen(true)}
-                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-                >
-                  <Settings className="h-3.5 w-3.5 text-amber-400" />
-                  <span className="hidden sm:inline">ربط الطابعة</span>
-                </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  توصيل الطابعة الحرارية (USB / بلوتوث / Wi-Fi / Kiosk) واختيار مقاس الورقة ({restaurant.receiptConfig?.paperWidth || "80mm"}).
-                </div>
-              </div>
+              {/* Printer Setup & Live Connection Status */}
+              {(() => {
+                const isPrinterReady =
+                  (printerConnType === "silent-usb" && Boolean(serialPort)) ||
+                  printerConnType === "kiosk-browser";
+                return (
+                  <div className="relative group flex flex-col items-center">
+                    <button
+                      onClick={() => setPrinterModalOpen(true)}
+                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                        isPrinterReady
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                          : "border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20"
+                      }`}
+                    >
+                      <span className="relative flex h-2 w-2">
+                        {isPrinterReady && (
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        )}
+                        <span
+                          className={`relative inline-flex rounded-full h-2 w-2 ${
+                            isPrinterReady ? "bg-emerald-400" : "bg-rose-500"
+                          }`}
+                        />
+                      </span>
+                      <Settings className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">
+                        {isPrinterReady ? "الطابعة متصلة ✓" : "ربط الطابعة"}
+                      </span>
+                    </button>
+                    {!isPrinterReady && (
+                      <span className="text-[9px] font-bold text-rose-400 mt-0.5 whitespace-nowrap">
+                        الطابعة مش شغالة
+                      </span>
+                    )}
+                    <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                      توصيل الطابعة الحرارية مرة واحدة وحفظ مقاس الورقة ({restaurant.receiptConfig?.paperWidth || "80mm"}) للاتصال التلقائي.
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Store Open/Closed Online Toggle (if permitted by Owner) */}
               {restaurant.allowCashierStoreToggle !== false && (
