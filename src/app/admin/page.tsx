@@ -37,7 +37,7 @@ import {
   X,
 } from "lucide-react";
 
-type AdminTab = "overview" | "restaurants" | "subscriptions" | "ai" | "settings";
+type AdminTab = "overview" | "restaurants" | "subscriptions" | "settings";
 
 interface AdminRestaurantRow {
   slug: string;
@@ -599,7 +599,7 @@ export default function SuperAdminPage() {
               <div>
                 <h1 className="text-lg font-black text-white">لوحة تحكم المطور</h1>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs font-extrabold tracking-wider bg-gradient-to-r from-sky-300 via-white to-sky-200 bg-clip-text text-transparent">
+                  <span className="font-agoka text-base tracking-normal bg-gradient-to-r from-sky-200 via-white to-sky-300 bg-clip-text text-transparent">
                     Mena Emad
                   </span>
                   <span className="text-[11px] text-zinc-400 font-bold">• مالك المنصة</span>
@@ -740,7 +740,6 @@ export default function SuperAdminPage() {
     { id: "overview", label: "نظرة عامة والأنظمة", shortLabel: "الرئيسية", icon: LayoutDashboard },
     { id: "restaurants", label: `المطاعم المسجلة (${restaurants.length})`, shortLabel: "المطاعم", icon: Store },
     { id: "subscriptions", label: "الاشتراكات والباقات", shortLabel: "الباقات", icon: Crown },
-    { id: "ai", label: "مستشار المطور AI", shortLabel: "الـ AI", icon: Bot },
     { id: "settings", label: "إعدادات المطور والأمان", shortLabel: "الأمان", icon: ShieldCheck },
   ];
 
@@ -802,18 +801,18 @@ export default function SuperAdminPage() {
                 </div>
               </button>
 
-              {/* Spacious 4-Item Identity Block */}
+              {/* Executive 4-Item Identity Block */}
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-base sm:text-xl font-black text-white tracking-tight">
+                  <h1 className="text-base sm:text-xl font-black text-white">
                     لوحة تحكم المطور
                   </h1>
-                  <span className="rounded-full border border-sky-400/35 bg-sky-400/15 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-black text-sky-200">
+                  <span className="rounded-full border border-sky-400/35 bg-sky-400/15 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-black text-sky-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
                     مالك المنصة
                   </span>
                 </div>
                 <div className="flex items-center gap-3 flex-wrap">
-                  <span className="text-xs sm:text-sm font-extrabold tracking-wider bg-gradient-to-r from-sky-300 via-white to-sky-200 bg-clip-text text-transparent">
+                  <span className="font-agoka text-base sm:text-lg leading-none bg-gradient-to-r from-sky-200 via-white to-sky-300 bg-clip-text text-transparent">
                     Mena Emad
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 backdrop-blur-md px-2.5 py-0.5 text-[10px] sm:text-[11px] font-black text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
@@ -853,8 +852,9 @@ export default function SuperAdminPage() {
       <div className="relative mx-auto max-w-7xl px-3 sm:px-6 pt-5 grid gap-5 lg:gap-6 lg:grid-cols-12 items-start">
         {/* Fixed Right Sidebar (Desktop) */}
         <aside className="hidden lg:flex lg:col-span-3 lg:sticky lg:top-28 flex-col gap-2 rounded-[26px] border border-white/15 border-t-white/25 bg-white/[0.04] backdrop-blur-2xl p-3 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]">
-          <p className="px-3 pt-1 pb-2 text-[11px] font-black text-zinc-400 tracking-wide">
-            أقسام لوحة المطور
+          <p className="px-3 pt-1.5 pb-2 text-xs font-black text-sky-300/90 flex items-center gap-2">
+            <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+            <span>أقسام لوحة المطور</span>
           </p>
           {navItems.map((tab) => {
             const Icon = tab.icon;
@@ -880,8 +880,17 @@ export default function SuperAdminPage() {
           })}
         </aside>
 
-        {/* Main Content */}
-        <main className="lg:col-span-9 space-y-6 min-w-0">
+        {/* Main Content with Smooth Tab Transition */}
+        <main className="lg:col-span-9 min-w-0">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 14, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.985 }}
+              transition={{ duration: 0.24, ease: "easeOut" }}
+              className="space-y-6"
+            >
           {/* TAB 1: OVERVIEW & SYSTEM HEALTH */}
           {activeTab === "overview" && (
             <div className="space-y-6">
@@ -1275,71 +1284,7 @@ export default function SuperAdminPage() {
             </section>
           )}
 
-          {/* TAB 4: PRIVATE FOUNDER AI ASSISTANT */}
-          {activeTab === "ai" && (
-            <section className="rounded-[26px] border border-sky-400/25 border-t-white/25 bg-white/[0.04] backdrop-blur-2xl p-4 sm:p-6 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
-                    <Bot className="h-5 w-5 text-sky-300" />
-                    <span>مستشار المطور الخاص — سُفرة AI</span>
-                  </h2>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    محادثة سرية معزولة تماماً عن العملاء؛ يقرأ أرقام المطاعم والاشتراكات لحظياً ويساعدك في إدارة المنصة.
-                  </p>
-                </div>
-                <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-3 py-1 text-[10px] font-black text-sky-200">
-                  🔒 خاص بـ Mena Emad فقط
-                </span>
-              </div>
-
-              <div className="rounded-2xl border border-white/10 bg-black/45 p-3.5 sm:p-4 h-[340px] sm:h-[400px] overflow-y-auto space-y-3">
-                {aiMessages.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}
-                  >
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
-                        m.role === "user"
-                          ? "bg-sky-500/20 border border-sky-400/35 text-white"
-                          : "bg-white/[0.06] border border-white/15 text-zinc-100"
-                      }`}
-                    >
-                      {m.text}
-                    </div>
-                  </div>
-                ))}
-                {aiLoading && (
-                  <div className="flex justify-end">
-                    <div className="rounded-2xl bg-white/[0.06] border border-white/15 px-4 py-2.5 text-xs text-sky-300">
-                      جاري تحليل بيانات المنصة...
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <form onSubmit={handleSendAi} className="flex gap-2">
-                <input
-                  type="text"
-                  value={aiInput}
-                  onChange={(e) => setAiInput(e.target.value)}
-                  placeholder="اسألني عن المطاعم، الاشتراكات، خطط الأسعار، أو أي فكرة للمشروع..."
-                  className="flex-1 rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-xs sm:text-sm text-white outline-none focus:border-sky-400"
-                />
-                <button
-                  type="submit"
-                  disabled={aiLoading}
-                  className="rounded-2xl bg-gradient-to-r from-sky-400 to-cyan-400 px-5 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition flex items-center gap-1.5"
-                >
-                  <Send className="h-4 w-4" />
-                  <span className="hidden sm:inline">إرسال</span>
-                </button>
-              </form>
-            </section>
-          )}
-
-          {/* TAB 5: PIN-LOCKED FOUNDER SETTINGS & SECURITY ALERTS */}
+          {/* TAB 4: PIN-LOCKED FOUNDER SETTINGS & SECURITY ALERTS */}
           {activeTab === "settings" && (
             <section className="rounded-[26px] border border-sky-400/25 border-t-white/25 bg-white/[0.04] backdrop-blur-2xl p-4 sm:p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]">
               {!settingsUnlocked ? (
@@ -1612,6 +1557,8 @@ export default function SuperAdminPage() {
               )}
             </section>
           )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 
