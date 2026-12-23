@@ -456,36 +456,36 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-zinc-100 pb-24 lg:pb-8">
       {/* Executive Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-4 sm:py-3 no-print">
-        <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-5 no-print">
+        <div className="mx-auto max-w-[1600px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <Link
               href="/"
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition shrink-0"
             >
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <SofraBrandLogo className="h-11 w-11" />
-            <div>
-              <h1 className="text-base sm:text-lg font-black flex items-center gap-1.5 flex-wrap">
+            <SofraBrandLogo className="h-10 w-10" />
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-black flex items-center gap-1.5 whitespace-nowrap">
                 <span className="bg-gradient-to-l from-amber-300 via-amber-400 to-amber-500 bg-clip-text text-transparent">
                   لوحة التحكم
                 </span>
                 <span className="text-zinc-500">—</span>
-                <span className="text-white">{restaurant.nameAr}</span>
+                <span className="text-white truncate max-w-[180px] sm:max-w-xs">{restaurant.nameAr}</span>
               </h1>
               <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                <p className="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
+                <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 whitespace-nowrap">
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                   </span>
-                  تحديثات لحظية • مباشر مع المنيو والكاشير والمطبخ
+                  تحديثات لحظية • مباشر
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab("plans")}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300 hover:bg-amber-500/25 transition"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-300 hover:bg-amber-500/25 transition whitespace-nowrap"
                 >
                   <Crown className="h-3 w-3" />
                   باقة {PLAN_DISPLAY[restaurant.plan] || "Starter"}
@@ -497,7 +497,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap xl:flex-nowrap shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -505,22 +505,22 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 setCopiedOnlineLink(true);
                 setTimeout(() => setCopiedOnlineLink(false), 2000);
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition"
+              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25 transition whitespace-nowrap"
             >
               <Copy className="h-3.5 w-3.5" />
-              <span>{copiedOnlineLink ? "تم نسخ لينك الأونلاين ✓" : "نسخ لينك المنيو الأونلاين"}</span>
+              <span>{copiedOnlineLink ? "تم النسخ ✓" : "لينك المنيو"}</span>
             </button>
             <Link
               href={`/m/${restaurant.slug}?table=4`}
               target="_blank"
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
+              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition whitespace-nowrap"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>معاينة المنيو</span>
             </Link>
             <Link
               href="/pos"
-              className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/10 transition"
+              className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition whitespace-nowrap"
             >
               الكاشير POS
             </Link>
@@ -562,7 +562,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       </header>
 
       {platformAnnouncement && platformAnnouncement !== dismissedAnnouncement && (
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 pt-3 no-print">
+        <div className="mx-auto max-w-[1600px] px-3 sm:px-6 pt-3 no-print">
           <div className="rounded-2xl border border-amber-400/45 bg-gradient-to-r from-amber-500/20 via-[#141722]/90 to-sky-500/15 backdrop-blur-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-[0_12px_35px_rgba(245,158,11,0.16)]">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="shrink-0 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black text-zinc-950">
@@ -583,7 +583,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       )}
 
-      <div className="mx-auto w-full max-w-7xl p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
+      <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
         {/* Sidebar Navigation */}
         <aside className="no-scrollbar lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print min-w-0">
           {[
@@ -992,7 +992,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     o.paymentMethod === "instapay"
-                                      ? "bg-purple-500/20 text-purple-300"
+                                      ? "bg-amber-500/20 text-amber-300"
                                       : "bg-emerald-500/20 text-emerald-300"
                                   }`}
                                 >
@@ -1990,7 +1990,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     onClick={() => updateRestaurant({ acceptInstapay: restaurant.acceptInstapay === false })}
                     className={`rounded-xl border px-3.5 py-2 font-bold transition ${
                       restaurant.acceptInstapay !== false
-                        ? "border-purple-500/40 bg-purple-500/15 text-purple-300"
+                        ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
                         : "border-white/10 bg-white/5 text-zinc-400"
                     }`}
                   >

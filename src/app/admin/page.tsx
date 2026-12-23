@@ -1161,7 +1161,16 @@ export default function SuperAdminPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-[11px] sm:text-xs font-bold text-zinc-400">{kpi.title}</p>
-                          <Icon className={`h-4 w-4 ${kpi.accent}`} />
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-2 py-0.5 text-[9px] font-black text-emerald-300">
+                              <span className="relative flex h-1.5 w-1.5">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                              </span>
+                              مباشر
+                            </span>
+                            <Icon className={`h-4 w-4 ${kpi.accent}`} />
+                          </div>
                         </div>
                         <p className={`text-xl sm:text-3xl font-black mt-2 tabular-nums ${kpi.accent}`}>{kpi.value}</p>
                         <p className="text-[10px] sm:text-[11px] text-zinc-500 mt-1">{kpi.sub}</p>
@@ -1314,9 +1323,16 @@ export default function SuperAdminPage() {
               <section className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-6 space-y-4 shadow-[0_18px_45px_rgba(0,0,0,0.4)]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
+                    <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white flex-wrap">
                       <Store className="h-4 w-4 text-amber-400" />
                       <span>المطاعم المسجلة على المنصة ({filteredRestaurants.length})</span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                        </span>
+                        مباشر
+                      </span>
                     </h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
                       راقب مبيعات كل مطعم، افتح المنيو، علّق الحساب، أو احذفه نهائياً.
