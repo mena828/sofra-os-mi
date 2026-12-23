@@ -33,6 +33,8 @@ import {
   Settings,
   Bluetooth,
   Usb,
+  Phone,
+  Copy,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -739,15 +741,49 @@ function CloudPOSInner() {
                           </p>
                           <p className="text-zinc-300">{selectedOrder.deliveryAddress}</p>
                         </div>
-                        <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200 flex items-start gap-2">
-                          <span className="text-base leading-none">📞</span>
-                          <div>
-                            <p className="font-black text-amber-300">تنبيه تأكيد الطلب قبل التجهيز:</p>
-                            <p className="text-[11px] text-zinc-200 mt-0.5">
-                              برجاء الاتصال على العميل (<strong className="font-mono text-white" dir="ltr">{selectedOrder.customerPhone}</strong>) للتأكد من جدية الطلب وتأكيد العنوان قبل التجهيز والطباعة.
-                            </p>
+                        {selectedOrder.customerPhone && (
+                          <div className="rounded-xl border border-amber-400/35 bg-gradient-to-l from-amber-500/15 via-amber-500/5 to-transparent px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20 border border-amber-400/35 text-amber-300 shrink-0">
+                                <Phone className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-[10px] font-bold text-amber-300/90">
+                                  تأكيد الطلب قبل التجهيز
+                                </p>
+                                <p
+                                  className="font-mono text-sm font-black text-white tracking-wider truncate"
+                                  dir="ltr"
+                                >
+                                  {selectedOrder.customerPhone}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={`tel:${selectedOrder.customerPhone}`}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-[11px] font-black text-zinc-950 shadow-md transition"
+                              >
+                                <Phone className="h-3.5 w-3.5" />
+                                <span>اتصال سريع</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(selectedOrder.customerPhone || "");
+                                  setPrintToast(`✓ تم نسخ رقم العميل: ${selectedOrder.customerPhone}`);
+                                  setTimeout(() => setPrintToast(null), 2500);
+                                }}
+                                title="نسخ رقم العميل"
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 transition"
+                              >
+                                <Copy className="h-3.5 w-3.5 text-amber-300" />
+                                <span>نسخ</span>
+                              </button>
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     )}
 
