@@ -522,7 +522,7 @@ export function AuthSubscriptionModal({
             {/* Compact Brand Header */}
             <div className="flex items-center gap-3 mb-4">
               <img
-                src="/images/logo.svg"
+                src="/images/logo.jpg"
                 alt="SofraOS"
                 className="h-10 w-10 rounded-xl object-cover ring-1 ring-amber-500/40 shadow-lg"
               />

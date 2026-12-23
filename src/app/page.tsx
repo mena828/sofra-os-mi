@@ -86,9 +86,9 @@ export default function LandingPage() {
             <div className="relative shrink-0">
               <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
               <img
-                src="/images/logo.svg"
+                src="/images/logo.jpg"
                 alt="SofraOS Logo"
-                className="relative h-10 w-10 sm:h-11 sm:w-11 object-contain drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                className="relative h-10 w-10 sm:h-11 sm:w-11 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
               />
             </div>
             <div className="flex items-baseline gap-2">
@@ -281,9 +281,9 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="/images/logo.svg"
+                    src="/images/logo.jpg"
                     alt="SofraOS"
-                    className="h-8 w-8 object-contain drop-shadow-[0_0_10px_rgba(245,158,11,0.4)]"
+                    className="h-8 w-8 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_10px_rgba(245,158,11,0.4)]"
                   />
                   <div>
                     <p className="text-xs font-extrabold text-white">
@@ -1061,9 +1061,9 @@ export default function LandingPage() {
             <div className="relative shrink-0">
               <span className="absolute -inset-2 rounded-full bg-amber-500/30 blur-xl" />
               <img
-                src="/images/logo.svg"
+                src="/images/logo.jpg"
                 alt="SofraOS"
-                className="relative h-16 w-16 object-contain drop-shadow-[0_8px_22px_rgba(245,158,11,0.5)]"
+                className="relative h-16 w-16 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_8px_22px_rgba(245,158,11,0.5)]"
               />
             </div>
 

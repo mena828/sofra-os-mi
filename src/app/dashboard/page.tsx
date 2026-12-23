@@ -440,9 +440,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             <div className="relative shrink-0">
               <span className="absolute -inset-1 rounded-full bg-amber-500/25 blur-md" />
               <img
-                src="/images/logo.svg"
+                src="/images/logo.jpg"
                 alt="SofraOS"
-                className="relative h-11 w-11 object-contain drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]"
+                className="relative h-11 w-11 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]"
               />
             </div>
             <div>

@@ -39,7 +39,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
     <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-6 sm:p-8 text-center space-y-5 shadow-2xl">
         <img
-          src="/images/logo.svg"
+          src="/images/logo.jpg"
           alt="SofraOS"
           className="mx-auto h-14 w-14 rounded-2xl object-cover ring-1 ring-amber-500/40"
         />

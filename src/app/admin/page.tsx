@@ -664,9 +664,9 @@ export default function SuperAdminPage() {
               <div className="relative shrink-0 flex items-center justify-center">
                 <span className="absolute -inset-2 rounded-full bg-amber-500/20 blur-xl" />
                 <img
-                  src="/images/logo.svg"
+                  src="/images/logo.jpg"
                   alt="SofraOS"
-                  className="relative h-12 w-12 object-contain drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                  className="relative h-12 w-12 object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
                 />
               </div>
               <div className="min-w-0 space-y-1">
@@ -810,7 +810,7 @@ export default function SuperAdminPage() {
     );
   }
 
-  const headerLogoSrc = editAvatar || settings?.ownerAvatarUrl || "/images/logo.svg";
+  const headerLogoSrc = editAvatar || settings?.ownerAvatarUrl || "/images/logo.jpg";
   const aiOrbAvatarSrc = "/images/mena-avatar.jpg";
 
   const navItems: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -871,7 +871,7 @@ export default function SuperAdminPage() {
             >
               <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
               <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden flex items-center justify-center">
-                <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full object-contain drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]" />
+                <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full object-cover scale-125 [mask-image:radial-gradient(circle,black_46%,transparent_72%)] drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]" />
               </div>
               <span className="absolute inset-0 rounded-xl bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                 <Camera className="h-3.5 w-3.5 text-amber-300" />

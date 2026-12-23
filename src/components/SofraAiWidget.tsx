@@ -97,7 +97,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
                   style={{ borderColor: primaryColor }}
                   className="h-8 w-8 rounded-full border-2 overflow-hidden shrink-0"
                 >
-                  <img src="/images/logo.svg" alt="Sofra AI" className="h-full w-full object-cover" />
+                  <img src="/images/logo.jpg" alt="Sofra AI" className="h-full w-full object-cover" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
@@ -235,7 +235,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             style={{ borderColor: primaryColor }}
             className="relative h-14 w-14 rounded-full border-2 bg-zinc-950 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.2)] transition-transform duration-300 group-hover:scale-110 overflow-hidden"
           >
-            <img src="/images/logo.svg" alt="Sofra AI" className="h-full w-full rounded-full object-cover" />
+            <img src="/images/logo.jpg" alt="Sofra AI" className="h-full w-full rounded-full object-cover" />
           </div>
           <span
             style={{ backgroundColor: primaryColor }}
