@@ -412,7 +412,7 @@ export function AuthSubscriptionModal({
             exit={{ scale: 0.94, y: 16, opacity: 0 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="no-scrollbar relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 p-5 sm:p-6 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]"
+            className="no-scrollbar relative w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 p-4 sm:p-6 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]"
           >
             {/* Close Button */}
             <button

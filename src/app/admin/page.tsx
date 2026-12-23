@@ -854,8 +854,8 @@ export default function SuperAdminPage() {
       />
 
       {/* Floating Centered Glassmorphic Header (Matching Main Website Top Navbar) */}
-      <header className="sticky top-3 z-40 mx-auto max-w-6xl px-3 sm:px-6">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-3.5 sm:px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-6xl px-2.5 sm:px-6">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/80 px-3 sm:px-4 py-2 sm:py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           {/* Right: Logo + Title + Mena Emad */}
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -1374,15 +1374,15 @@ export default function SuperAdminPage() {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto">
                               <span className="text-xs text-zinc-400 font-bold">الباقة:</span>
-                              <div className="flex rounded-xl border border-white/10 bg-zinc-950 p-1">
+                              <div className="flex flex-1 sm:flex-none rounded-xl border border-white/10 bg-zinc-950 p-1">
                                 {(["free", "growth", "business"] as PlanTier[]).map((p) => (
                                   <button
                                     key={p}
                                     type="button"
                                     onClick={() => handleUpdateRestaurant(r.slug, { plan: p })}
-                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition ${
+                                    className={`flex-1 sm:flex-none px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-black transition ${
                                       r.plan === p
                                         ? "bg-gradient-to-r from-amber-400 to-amber-500 text-zinc-950 shadow"
                                         : "text-zinc-400 hover:text-white"
@@ -1470,7 +1470,7 @@ export default function SuperAdminPage() {
                                 </button>
                               </div>
 
-                              <div className="flex items-center gap-1.5 flex-wrap">
+                              <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:flex-wrap w-full xl:w-auto">
                                 {[
                                   { label: "-30 يوم", delta: -30, neg: true },
                                   { label: "-7 أيام", delta: -7, neg: true },
@@ -1908,7 +1908,7 @@ export default function SuperAdminPage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-36 lg:bottom-24 left-3 sm:left-6 z-50 w-[calc(100vw-1.5rem)] sm:w-[410px] rounded-3xl border border-white/20 border-t-white/35 bg-[#090D16]/90 backdrop-blur-2xl p-4 shadow-[0_28px_80px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.2)] space-y-3"
+            className="fixed bottom-36 lg:bottom-24 left-3 right-3 sm:right-auto sm:left-6 z-50 sm:w-[410px] max-h-[62dvh] rounded-3xl border border-white/20 border-t-white/35 bg-[#090D16]/90 backdrop-blur-2xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.2)] space-y-3"
           >
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
               <div className="flex items-center gap-2.5">
