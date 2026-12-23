@@ -1,0 +1,102 @@
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_KEY);
+}
+
+function getHeaders(extra?: Record<string, string>): Record<string, string> {
+  return {
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${SUPABASE_KEY}`,
+    "Content-Type": "application/json",
+    ...extra,
+  };
+}
+
+export async function fetchTenantState<T>(slug: string): Promise<{ state: T; updatedAt: string } | null> {
+  if (!isSupabaseConfigured() || !slug) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?slug=eq.${encodeURIComponent(slug)}&select=state,updated_at`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ state: T; updated_at: string }>;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return { state: rows[0].state, updatedAt: rows[0].updated_at };
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertTenantState<T>(slug: string, state: T): Promise<boolean> {
+  if (!isSupabaseConfigured() || !slug) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_tenants`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify({
+        slug,
+        state,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveGpsPairToSupabase(
+  pairId: string,
+  lat: number,
+  lng: number,
+  accuracy: number
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !pairId) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_gps_pairs`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify({
+        pair_id: pairId,
+        lat,
+        lng,
+        accuracy,
+        created_at: new Date().toISOString(),
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchGpsPairFromSupabase(
+  pairId: string
+): Promise<{ lat: number; lng: number; accuracy: number; createdAt: string } | null> {
+  if (!isSupabaseConfigured() || !pairId) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_gps_pairs?pair_id=eq.${encodeURIComponent(pairId)}&select=lat,lng,accuracy,created_at`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{
+      lat: number;
+      lng: number;
+      accuracy: number;
+      created_at: string;
+    }>;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return {
+      lat: rows[0].lat,
+      lng: rows[0].lng,
+      accuracy: rows[0].accuracy,
+      createdAt: rows[0].created_at,
+    };
+  } catch {
+    return null;
+  }
+}

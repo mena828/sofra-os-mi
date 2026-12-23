@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fetchGpsPairFromSupabase, saveGpsPairToSupabase } from "@/lib/supabaseRest";
 
 interface GpsEntry {
   lat: number;
@@ -27,12 +28,18 @@ export async function POST(req: Request) {
     if (!pairId || typeof lat !== "number" || typeof lng !== "number") {
       return NextResponse.json({ error: "Invalid GPS payload" }, { status: 400 });
     }
+    const cleanLat = Number(lat.toFixed(6));
+    const cleanLng = Number(lng.toFixed(6));
+    const cleanAcc = Math.round(accuracy || 0);
+
     g.__sofraGpsPairs!.set(pairId, {
-      lat: Number(lat.toFixed(6)),
-      lng: Number(lng.toFixed(6)),
-      accuracy: Math.round(accuracy || 0),
+      lat: cleanLat,
+      lng: cleanLng,
+      accuracy: cleanAcc,
       createdAt: Date.now(),
     });
+    await saveGpsPairToSupabase(pairId, cleanLat, cleanLng, cleanAcc);
+
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Failed to save GPS" }, { status: 500 });
@@ -45,19 +52,26 @@ export async function GET(req: Request) {
   if (!pairId) {
     return NextResponse.json({ found: false }, { status: 400 });
   }
-  const entry = g.__sofraGpsPairs!.get(pairId);
-  if (!entry) {
-    return NextResponse.json({ found: false });
+
+  const memEntry = g.__sofraGpsPairs!.get(pairId);
+  if (memEntry && Date.now() - memEntry.createdAt <= 10 * 60 * 1000) {
+    return NextResponse.json({
+      found: true,
+      lat: memEntry.lat,
+      lng: memEntry.lng,
+      accuracy: memEntry.accuracy,
+    });
   }
-  // Expire after 10 minutes
-  if (Date.now() - entry.createdAt > 10 * 60 * 1000) {
-    g.__sofraGpsPairs!.delete(pairId);
-    return NextResponse.json({ found: false });
+
+  const dbEntry = await fetchGpsPairFromSupabase(pairId);
+  if (dbEntry) {
+    return NextResponse.json({
+      found: true,
+      lat: dbEntry.lat,
+      lng: dbEntry.lng,
+      accuracy: dbEntry.accuracy,
+    });
   }
-  return NextResponse.json({
-    found: true,
-    lat: entry.lat,
-    lng: entry.lng,
-    accuracy: entry.accuracy,
-  });
+
+  return NextResponse.json({ found: false });
 }

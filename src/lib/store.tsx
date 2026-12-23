@@ -18,6 +18,11 @@ import {
   DEFAULT_STAFF,
   INITIAL_ORDERS,
 } from "./seed";
+import {
+  fetchTenantState,
+  isSupabaseConfigured,
+  upsertTenantState,
+} from "./supabaseRest";
 
 const STORAGE_KEY = "sofra_os_state_v1";
 const CHANNEL_NAME = "sofra_os_realtime_sync";
@@ -108,15 +113,18 @@ export function playNotificationChime(type: "order" | "waiter" | "ready" = "orde
 export function SofraProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(initialPersistedState);
   const [hydrated, setHydrated] = useState(false);
+  const lastRemoteUpdatedRef = React.useRef<string>("");
+  const lastLocalWriteAtRef = React.useRef<number>(0);
 
-  // Load initial state from localStorage
+  // Load initial state from localStorage + Supabase Cloud
   useEffect(() => {
+    let activeSlug = DEFAULT_RESTAURANT.slug;
+    let localParsed: PersistedState | null = null;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedState;
         if (parsed && parsed.restaurant) {
-          // Ensure new fields like logoUrl and local /images/* assets hydrate cleanly
           const hydratedRestaurant = {
             ...DEFAULT_RESTAURANT,
             ...parsed.restaurant,
@@ -134,21 +142,39 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 ? item.image
                 : defaultImgMap.get(item.id) || item.image,
           }));
-          setState({
+          localParsed = {
             ...parsed,
             restaurant: hydratedRestaurant,
             menuItems: hydratedItems,
             staffAccounts: parsed.staffAccounts || DEFAULT_STAFF,
-          });
+          };
+          activeSlug = hydratedRestaurant.slug;
+          setState(localParsed);
         }
       }
     } catch {
       // Fallback to initial state
     }
     setHydrated(true);
+
+    if (isSupabaseConfigured()) {
+      fetchTenantState<PersistedState>(activeSlug).then((remote) => {
+        if (remote?.state && remote.state.restaurant) {
+          lastRemoteUpdatedRef.current = remote.updatedAt;
+          setState(remote.state);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+          } catch {
+            // ignore
+          }
+        } else {
+          upsertTenantState(activeSlug, localParsed || initialPersistedState);
+        }
+      });
+    }
   }, []);
 
-  // BroadcastChannel + storage event listener for instant cross-tab sync
+  // BroadcastChannel + storage event + Supabase Cloud Realtime Sync
   useEffect(() => {
     if (!hydrated) return;
     let channel: BroadcastChannel | null = null;
@@ -173,13 +199,37 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       }
     };
     window.addEventListener("storage", onStorage);
+
+    const cloudPoll = isSupabaseConfigured()
+      ? setInterval(async () => {
+          // Skip polling right after a local write to prevent stale overwrite
+          if (Date.now() - lastLocalWriteAtRef.current < 2500) return;
+          const remote = await fetchTenantState<PersistedState>(state.restaurant.slug);
+          if (
+            remote?.state &&
+            remote.updatedAt &&
+            remote.updatedAt !== lastRemoteUpdatedRef.current
+          ) {
+            lastRemoteUpdatedRef.current = remote.updatedAt;
+            setState(remote.state);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+            } catch {
+              // ignore
+            }
+          }
+        }, 3000)
+      : null;
+
     return () => {
       window.removeEventListener("storage", onStorage);
       channel?.close();
+      if (cloudPoll) clearInterval(cloudPoll);
     };
-  }, [hydrated]);
+  }, [hydrated, state.restaurant.slug]);
 
   const commitState = useCallback((updater: (prev: PersistedState) => PersistedState) => {
+    lastLocalWriteAtRef.current = Date.now();
     setState((prev) => {
       const next = updater(prev);
       try {
@@ -189,6 +239,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         channel.close();
       } catch {
         // Ignore storage errors
+      }
+      if (isSupabaseConfigured()) {
+        upsertTenantState(next.restaurant.slug, next);
       }
       return next;
     });

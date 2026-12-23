@@ -1,0 +1,35 @@
+-- SofraOS_MI Cloud Database Schema (Independent from DAWRAK)
+-- Run this once in Supabase -> SQL Editor -> New Query
+
+CREATE TABLE IF NOT EXISTS public.sofra_tenants (
+  slug TEXT PRIMARY KEY,
+  state JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.sofra_gps_pairs (
+  pair_id TEXT PRIMARY KEY,
+  lat DOUBLE PRECISION NOT NULL,
+  lng DOUBLE PRECISION NOT NULL,
+  accuracy INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.sofra_tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sofra_gps_pairs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow public read/write sofra_tenants" ON public.sofra_tenants;
+CREATE POLICY "Allow public read/write sofra_tenants"
+  ON public.sofra_tenants
+  FOR ALL
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow public read/write sofra_gps_pairs" ON public.sofra_gps_pairs;
+CREATE POLICY "Allow public read/write sofra_gps_pairs"
+  ON public.sofra_gps_pairs
+  FOR ALL
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
