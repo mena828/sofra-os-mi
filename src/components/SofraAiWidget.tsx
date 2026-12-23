@@ -227,32 +227,27 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
         )}
       </AnimatePresence>
 
-      {/* 3D Glowing Circular Orb Button */}
+      {/* 3D Curved Glassmorphic Pill Button for Sofra AI */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-16 left-4 z-40 group flex flex-col items-center gap-1 focus:outline-none"
+        className="fixed bottom-16 left-4 z-40 group focus:outline-none"
       >
-        <div className="relative">
-          <span
-            style={{ backgroundColor: primaryColor }}
-            className="absolute -inset-1 rounded-full opacity-45 blur-md group-hover:opacity-80 transition duration-300 animate-pulse"
-          />
-          <div
-            style={{ borderColor: primaryColor }}
-            className="relative h-14 w-14 rounded-full border-2 bg-zinc-950 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.2)] transition-transform duration-300 group-hover:scale-110 overflow-hidden flex items-center justify-center"
-          >
+        <div
+          style={{ borderColor: primaryColor }}
+          className="relative flex items-center gap-2.5 rounded-[22px] border border-t-white/40 bg-gradient-to-b from-white/[0.14] via-[#12151E]/90 to-[#07090E]/95 backdrop-blur-2xl px-3.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.85),0_0_24px_rgba(245,158,11,0.22),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all duration-300 group-hover:scale-105 group-active:scale-95"
+        >
+          <span className="pointer-events-none absolute inset-x-3 top-0.5 h-3 rounded-full bg-gradient-to-b from-white/25 to-transparent blur-[1px]" />
+          <div className="relative h-9 w-9 flex items-center justify-center shrink-0">
             <SofraBrandLogo className="h-full w-full" />
           </div>
-          <span
-            style={{ backgroundColor: primaryColor }}
-            className="absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full text-zinc-950 shadow-md ring-2 ring-zinc-950"
-          >
-            <Sparkles className="h-3 w-3" />
-          </span>
+          <div className="text-right leading-tight">
+            <span className="flex items-center gap-1 text-xs font-black text-white">
+              <span>اسأل سُفرة</span>
+              <Sparkles className="h-3 w-3 text-amber-400 animate-pulse" />
+            </span>
+            <span className="text-[9px] font-bold text-emerald-400">ترشيح أكل بالـ AI</span>
+          </div>
         </div>
-        <span className="rounded-full bg-zinc-950/90 backdrop-blur-md border border-white/15 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
-          اسأل سُفرة
-        </span>
       </button>
     </>
   );

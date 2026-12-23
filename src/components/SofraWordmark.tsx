@@ -4,11 +4,109 @@ import React from "react";
 
 /**
  * Switch between:
+ * - 3: Glassmorphic Cloche + Aswan Felucca Boat + Gold/Emerald Nile Waves (Design #3)
  * - 2: Metallic Gold Crest + Metallic Gold "سُفرة من أسوان" (Design #2)
  * - 1: Ivory-to-Gold "سُفرة من أسوان" with original logo (Design #1)
  * - "classic": Original plain "سُفرة" wordmark
  */
-export const SOFRA_WORDMARK_VARIANT: 1 | 2 | "classic" = 2;
+export const SOFRA_WORDMARK_VARIANT: 1 | 2 | 3 | "classic" = 3;
+
+export function SofraGlassCrest({ className = "h-11 w-11" }: { className?: string }) {
+  return (
+    <div className={`relative shrink-0 ${className}`}>
+      {/* Warm gold + emerald ambient glow behind glass cloche */}
+      <span className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-amber-500/30 via-amber-400/10 to-emerald-500/25 blur-md" />
+      <svg
+        viewBox="0 0 120 120"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="relative h-full w-full drop-shadow-[0_4px_12px_rgba(245,158,11,0.35)]"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="glassDomeFill" x1="28" y1="26" x2="96" y2="84" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+            <stop offset="45%" stopColor="#E5B85B" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#09090B" stopOpacity="0.45" />
+          </linearGradient>
+          <linearGradient id="glassGoldStroke" x1="20" y1="12" x2="100" y2="92" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFF4C2" />
+            <stop offset="45%" stopColor="#E8B954" />
+            <stop offset="100%" stopColor="#A66D19" />
+          </linearGradient>
+          <linearGradient id="nileEmeraldWave" x1="16" y1="92" x2="104" y2="98" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#6EE7B7" />
+            <stop offset="50%" stopColor="#10B981" />
+            <stop offset="100%" stopColor="#059669" />
+          </linearGradient>
+        </defs>
+
+        {/* Top 3D Faceted Diamond Knob */}
+        <path d="M60 11 L70 21 L60 31 L50 21 Z" fill="url(#glassGoldStroke)" stroke="#FFF7D6" strokeWidth="1" />
+        <path d="M60 11 L65 21 L60 31 L55 21 Z" fill="#FFF4C4" opacity="0.55" />
+
+        {/* Glass Cloche Dome */}
+        <path
+          d="M21 77 C21 48, 38 31, 60 31 C82 31, 99 48, 99 77 Q78 82, 60 80 Q40 78, 21 77 Z"
+          fill="url(#glassDomeFill)"
+          stroke="url(#glassGoldStroke)"
+          strokeWidth="2.1"
+        />
+        {/* Specular Glass Highlight Curve on Left */}
+        <path
+          d="M28 70 C29 50, 41 38, 56 36"
+          stroke="#FFFFFF"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          opacity="0.5"
+        />
+
+        {/* Aswan Felucca Sailboat inside Cloche */}
+        {/* Main Right Sail */}
+        <path
+          d="M57 38 C69 47, 74 58, 72 68 C66 67, 61 68, 57 69 Z"
+          fill="#F59E0B"
+          fillOpacity="0.14"
+          stroke="url(#glassGoldStroke)"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {/* Left Sail */}
+        <path
+          d="M54 44 C47 54, 42 62, 39 68 C45 67, 50 67, 54 68 Z"
+          fill="#FFFFFF"
+          fillOpacity="0.1"
+          stroke="url(#glassGoldStroke)"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        {/* Boat Hull */}
+        <path
+          d="M35 72 Q56 70, 79 70 C76 76, 68 78, 56 78 C45 78, 38 76, 35 72 Z"
+          fill="url(#glassGoldStroke)"
+          fillOpacity="0.22"
+          stroke="url(#glassGoldStroke)"
+          strokeWidth="1.6"
+        />
+
+        {/* Upper Gold Nile Wave */}
+        <path
+          d="M15 86 Q39 78, 63 85 T106 83"
+          stroke="url(#glassGoldStroke)"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+        {/* Lower Emerald Nile Wave */}
+        <path
+          d="M16 95 Q40 87, 64 94 T105 92"
+          stroke="url(#nileEmeraldWave)"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  );
+}
 
 export function SofraCrestIcon({ className = "h-11 w-11" }: { className?: string }) {
   return (
@@ -161,8 +259,11 @@ export function SofraBrandLogo({
   variant = SOFRA_WORDMARK_VARIANT,
 }: {
   className?: string;
-  variant?: 1 | 2 | "classic";
+  variant?: 1 | 2 | 3 | "classic";
 }) {
+  if (variant === 3) {
+    return <SofraGlassCrest className={className} />;
+  }
   if (variant === 2) {
     return <SofraCrestIcon className={className} />;
   }
@@ -180,7 +281,7 @@ export function SofraBrandLogo({
 
 interface SofraWordmarkProps {
   className?: string;
-  variant?: 1 | 2 | "classic";
+  variant?: 1 | 2 | 3 | "classic";
 }
 
 export function SofraWordmark({
@@ -197,7 +298,7 @@ export function SofraWordmark({
     );
   }
 
-  const isDesign2 = variant === 2;
+  const isDesign2 = variant === 2 || variant === 3;
 
   return (
     <span
