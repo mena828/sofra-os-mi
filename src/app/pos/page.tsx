@@ -56,12 +56,24 @@ function CloudPOSInner() {
   } = useSofra();
 
   const [filter, setFilter] = useState<"all" | "pending" | "active" | "ready">("all");
+  const [channelFilter, setChannelFilter] = useState<"all" | "dine-in" | "delivery">("all");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(orders[0]?.id || null);
   const [inspectorTab, setInspectorTab] = useState<"details" | "receipt">("details");
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [now, setNow] = useState<number>(0);
+  const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
+  const [isPinRestrictedDevice, setIsPinRestrictedDevice] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("access") === "pin") {
+        setIsPinRestrictedDevice(true);
+      }
+    }
+  }, []);
 
   // Printer Connection & Silent Print State
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
@@ -86,6 +98,13 @@ function CloudPOSInner() {
       const newest = orders[0];
       if (newest) {
         setSelectedOrderId(newest.id);
+        setChannelFilter(newest.type === "dine-in" ? "dine-in" : "delivery");
+        setNewOrderAlert(
+          newest.type === "dine-in"
+            ? `🔔 أوردر صالة جديد #${newest.orderNumber} — ترابيزة ${newest.tableNumber || "-"}`
+            : `🛵 أوردر دليفري جديد #${newest.orderNumber} — ${newest.customerName || "عميل أونلاين"}`
+        );
+        setTimeout(() => setNewOrderAlert(null), 5000);
         if (
           newest.type === "dine-in" &&
           restaurant.autoPrintDineIn &&
@@ -206,7 +225,20 @@ function CloudPOSInner() {
 
   const activeWaiterCalls = waiterCalls.filter((w) => !w.resolved);
 
+  const activeOrdersList = orders.filter(
+    (o) => o.status !== "completed" && o.status !== "rejected"
+  );
+  const dineInActiveCount = activeOrdersList.filter((o) => o.type === "dine-in").length;
+  const deliveryActiveCount = activeOrdersList.filter((o) => o.type !== "dine-in").length;
+
   const filteredOrders = orders.filter((o) => {
+    const matchChannel =
+      channelFilter === "all"
+        ? true
+        : channelFilter === "dine-in"
+        ? o.type === "dine-in"
+        : o.type !== "dine-in";
+    if (!matchChannel) return false;
     if (filter === "pending") return o.status === "pending";
     if (filter === "active") return o.status === "accepted" || o.status === "preparing";
     if (filter === "ready") return o.status === "ready";
@@ -263,79 +295,130 @@ function CloudPOSInner() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={spawnSampleOrder}
-                className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>أوردر تجريبي</span>
-              </button>
+              {/* + Sample Order with hover description */}
+              <div className="relative group">
+                <button
+                  onClick={spawnSampleOrder}
+                  className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>أوردر تجريبي</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  للتجربة فقط: ينشئ أوردر وهمي لاختبار التنبيه الصوتي وشكل البون (يختفي في النسخة الفعلية).
+                </div>
+              </div>
 
-              <button
-                onClick={() => setPrinterModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-              >
-                <Settings className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">ربط الطابعة</span>
-              </button>
+              {/* Printer Setup */}
+              <div className="relative group">
+                <button
+                  onClick={() => setPrinterModalOpen(true)}
+                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                >
+                  <Settings className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">ربط الطابعة</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  توصيل الطابعة الحرارية (USB / بلوتوث / Wi-Fi / Kiosk) واختيار مقاس الورقة ({restaurant.receiptConfig?.paperWidth || "80mm"}).
+                </div>
+              </div>
 
-              <button
-                onClick={() => setIsOnline(!isOnline)}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
-                  isOnline
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                    : "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                }`}
-              >
-                {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                <span className="hidden sm:inline">{isOnline ? "متصل" : "أوفلاين"}</span>
-              </button>
+              {/* Online/Offline */}
+              <div className="relative group">
+                <button
+                  onClick={() => setIsOnline(!isOnline)}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                    isOnline
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                      : "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                  }`}
+                >
+                  {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+                  <span className="hidden sm:inline">{isOnline ? "متصل" : "أوفلاين"}</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  حالة الاتصال بالسيرفر لاستقبال أوردرات المنيو والدليفري لحظياً (اضغط للتبديل).
+                </div>
+              </div>
 
-              <button
-                onClick={() => {
-                  setSoundEnabled(!soundEnabled);
-                  if (!soundEnabled) playNotificationChime("order");
-                }}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
-                  soundEnabled
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-                    : "border-white/10 bg-white/5 text-zinc-400"
-                }`}
-              >
-                {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                <span className="hidden sm:inline">{soundEnabled ? "تنبيه صوتي" : "صامت"}</span>
-              </button>
+              {/* Sound Toggle */}
+              <div className="relative group">
+                <button
+                  onClick={() => {
+                    setSoundEnabled(!soundEnabled);
+                    if (!soundEnabled) playNotificationChime("order");
+                  }}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                    soundEnabled
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
+                      : "border-white/10 bg-white/5 text-zinc-400"
+                  }`}
+                >
+                  {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                  <span className="hidden sm:inline">{soundEnabled ? "تنبيه صوتي" : "صامت"}</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  تشغيل أو كتم رنة التنبيه التلقائية عند وصول أوردر جديد أو نداء ويتر.
+                </div>
+              </div>
 
-              <button
-                onClick={() => toggleShift()}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
-                  shift.isOpen
-                    ? "border-white/10 bg-white/5 text-zinc-200 hover:border-rose-500/40"
-                    : "border-emerald-500/40 bg-emerald-500 text-zinc-950"
-                }`}
-              >
-                {shift.isOpen ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                <span>{shift.isOpen ? "إغلاق الوردية" : "فتح وردية"}</span>
-              </button>
+              {/* Shift Open/Close */}
+              <div className="relative group">
+                <button
+                  onClick={() => toggleShift()}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                    shift.isOpen
+                      ? "border-white/10 bg-white/5 text-zinc-200 hover:border-rose-500/40"
+                      : "border-emerald-500/40 bg-emerald-500 text-zinc-950"
+                  }`}
+                >
+                  {shift.isOpen ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                  <span>{shift.isOpen ? "إغلاق الوردية" : "فتح وردية"}</span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  تقفيل حساب الشيفت الحالي للكاشير وتسجيل المبيعات في تقرير الـ Z-Report.
+                </div>
+              </div>
 
-              <Link
-                href="/kds"
-                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10"
-              >
-                <ChefHat className="h-3.5 w-3.5 text-rose-400" />
-                <span className="hidden md:inline">شاشة المطبخ</span>
-              </Link>
-              <Link
-                href="/dashboard"
-                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10"
-              >
-                <LayoutDashboard className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden md:inline">المدير</span>
-              </Link>
+              {/* KDS Screen */}
+              <div className="relative group">
+                <Link
+                  href="/kds"
+                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10"
+                >
+                  <ChefHat className="h-3.5 w-3.5 text-rose-400" />
+                  <span className="hidden md:inline">شاشة المطبخ</span>
+                </Link>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً.
+                </div>
+              </div>
+
+              {/* Owner Dashboard (hidden on PIN-locked cashier terminals) */}
+              {!isPinRestrictedDevice && (
+                <div className="relative group">
+                  <Link
+                    href="/dashboard"
+                    className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10"
+                  >
+                    <LayoutDashboard className="h-3.5 w-3.5 text-amber-400" />
+                    <span className="hidden md:inline">المدير</span>
+                  </Link>
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                    لوحة تحكم المدير (تختفي تلقائياً على أجهزة الكاشير المربوطة بكود PIN).
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
+        {/* Live Incoming Order Banner */}
+        {newOrderAlert && (
+          <div className="border-b border-amber-500/50 bg-amber-500/20 px-4 py-2 text-center text-xs font-black text-amber-300 animate-pulse">
+            {newOrderAlert}
+          </div>
+        )}
         {/* Active Waiter Calls Strip */}
         {printToast && (
           <div className="border-b border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-center text-xs font-extrabold text-emerald-300">
@@ -378,33 +461,57 @@ function CloudPOSInner() {
         <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0">
           {/* RIGHT PANE: Orders Queue (7 Columns) */}
           <div className="lg:col-span-7 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 space-y-4">
-            {/* Filter Tabs */}
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1 rounded-xl bg-[#111318] p-1 border border-white/10 overflow-x-auto max-w-full">
+            {/* Channel Tabs (All / Dine-In / Delivery) + Status Filter Tabs */}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: "all", label: `النشطة (${orders.filter((o) => o.status !== "completed" && o.status !== "rejected").length})` },
-                  { id: "pending", label: `انتظار (${pendingCount})` },
-                  { id: "active", label: "بالمطبخ" },
-                  { id: "ready", label: "جاهز" },
-                ].map((t) => (
+                  { id: "all", label: `الكل (${activeOrdersList.length})`, color: "amber" },
+                  { id: "dine-in", label: `🍽️ الصالة (${dineInActiveCount})`, color: "amber" },
+                  { id: "delivery", label: `🛵 الدليفري (${deliveryActiveCount})`, color: "sky" },
+                ].map((ch) => (
                   <button
-                    key={t.id}
-                    onClick={() => setFilter(t.id as typeof filter)}
-                    className={`rounded-lg px-3.5 py-2 text-xs font-extrabold transition ${
-                      filter === t.id
-                        ? "bg-amber-500 text-zinc-950"
-                        : "text-zinc-400 hover:text-white"
+                    key={ch.id}
+                    onClick={() => setChannelFilter(ch.id as typeof channelFilter)}
+                    className={`rounded-xl py-2.5 px-3 text-xs font-black border transition ${
+                      channelFilter === ch.id
+                        ? ch.color === "sky"
+                          ? "border-sky-500 bg-sky-500/20 text-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.18)]"
+                          : "border-amber-500 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.18)]"
+                        : "border-white/10 bg-[#111318] text-zinc-400 hover:text-white"
                     }`}
                   >
-                    {t.label}
+                    {ch.label}
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-zinc-500">
-                {restaurant.kitchenMode === "printer-only"
-                  ? "وضع الطابعة 80mm (نسخة عميل + نسخة مطبخ)"
-                  : "مربوط بشاشة المطبخ KDS"}
-              </span>
+
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1 rounded-xl bg-[#111318] p-1 border border-white/10 overflow-x-auto max-w-full">
+                  {[
+                    { id: "all", label: `النشطة (${activeOrdersList.length})` },
+                    { id: "pending", label: `انتظار (${pendingCount})` },
+                    { id: "active", label: "بالمطبخ" },
+                    { id: "ready", label: "جاهز" },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setFilter(t.id as typeof filter)}
+                      className={`rounded-lg px-3.5 py-2 text-xs font-extrabold transition ${
+                        filter === t.id
+                          ? "bg-amber-500 text-zinc-950"
+                          : "text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-zinc-500">
+                  {restaurant.kitchenMode === "printer-only"
+                    ? `وضع الطابعة ${restaurant.receiptConfig?.paperWidth || "80mm"} (عميل + مطبخ)`
+                    : "مربوط بشاشة المطبخ KDS"}
+                </span>
+              </div>
             </div>
 
             {/* Scannable Order Rows */}

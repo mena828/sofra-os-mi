@@ -40,7 +40,11 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
   });
 
   return (
-    <div className="print-only-80mm" dir="rtl" style={{ width: widthStyle, fontSize: baseFontSize }}>
+    <div
+      className="print-only-80mm"
+      dir="rtl"
+      style={{ width: widthStyle, margin: "0 auto", fontSize: baseFontSize }}
+    >
       {/* COPY 1: CUSTOMER / CASHIER RECEIPT */}
       <div className={rc.printKitchenCopy ? "print-page-break" : ""}>
         <div style={{ textAlign: "center", borderBottom: "1px dashed #000", paddingBottom: "6px" }}>
