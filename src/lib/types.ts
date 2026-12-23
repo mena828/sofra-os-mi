@@ -96,6 +96,8 @@ export interface RestaurantConfig {
   animatedEmojis?: boolean;
   kitchenMode: KitchenMode;
   plan: PlanTier;
+  subscriptionMonths?: number;
+  subscriptionEndsAt?: number;
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
   autoCloseWhenShiftClosed?: boolean;

@@ -13,6 +13,7 @@ const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 interface AdminConfig {
   username: string;
   password: string;
+  ownerAvatarUrl?: string;
   gpsLockEnabled: boolean;
   recoveryLat?: number;
   recoveryLng?: number;
@@ -81,6 +82,8 @@ export async function GET(req: Request) {
         nameEn: r.state.restaurant.nameEn,
         city: r.state.restaurant.city,
         plan: r.state.restaurant.plan,
+        subscriptionMonths: r.state.restaurant.subscriptionMonths ?? 1,
+        subscriptionEndsAt: r.state.restaurant.subscriptionEndsAt ?? null,
         isOpen: r.state.restaurant.isOpen,
         ordersCount: validOrders.length,
         gmv,
@@ -94,6 +97,7 @@ export async function GET(req: Request) {
     restaurants,
     adminSettings: {
       username: cfg.username,
+      ownerAvatarUrl: cfg.ownerAvatarUrl || "",
       gpsLockEnabled: cfg.gpsLockEnabled,
       recoveryLat: cfg.recoveryLat,
       recoveryLng: cfg.recoveryLng,
@@ -157,6 +161,7 @@ export async function POST(req: Request) {
         ...cfg,
         username: (body.newUsername || cfg.username).trim(),
         password: (body.newPassword || cfg.password).trim(),
+        ownerAvatarUrl: typeof body.ownerAvatarUrl === "string" ? body.ownerAvatarUrl : cfg.ownerAvatarUrl,
         gpsLockEnabled: Boolean(body.gpsLockEnabled),
         recoveryLat: typeof body.recoveryLat === "number" ? body.recoveryLat : cfg.recoveryLat,
         recoveryLng: typeof body.recoveryLng === "number" ? body.recoveryLng : cfg.recoveryLng,
@@ -178,7 +183,13 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const body = (await req.json()) as { slug?: string; plan?: PlanTier; isOpen?: boolean };
+    const body = (await req.json()) as {
+      slug?: string;
+      plan?: PlanTier;
+      isOpen?: boolean;
+      addMonths?: number;
+      subscriptionMonths?: number;
+    };
     if (!body.slug) {
       return NextResponse.json({ error: "Missing slug" }, { status: 400 });
     }
@@ -186,12 +197,33 @@ export async function PATCH(req: Request) {
     if (!existing?.state?.restaurant) {
       return NextResponse.json({ error: "Restaurant not found" }, { status: 404 });
     }
+
+    const prevRest = existing.state.restaurant;
+    let nextEndsAt = prevRest.subscriptionEndsAt;
+    let nextMonths = prevRest.subscriptionMonths ?? 1;
+
+    if (typeof body.addMonths === "number" && body.addMonths > 0) {
+      const baseTime =
+        typeof prevRest.subscriptionEndsAt === "number" && prevRest.subscriptionEndsAt > Date.now()
+          ? prevRest.subscriptionEndsAt
+          : Date.now();
+      nextEndsAt = baseTime + body.addMonths * 30 * 86400000;
+      nextMonths = (prevRest.subscriptionMonths ?? 0) + body.addMonths;
+    } else if (typeof body.subscriptionMonths === "number" && body.subscriptionMonths > 0) {
+      nextMonths = body.subscriptionMonths;
+      nextEndsAt = Date.now() + body.subscriptionMonths * 30 * 86400000;
+    } else if (body.plan && !nextEndsAt) {
+      nextMonths = 1;
+      nextEndsAt = Date.now() + 30 * 86400000;
+    }
+
     const updatedState: TenantPersisted = {
       ...existing.state,
       restaurant: {
-        ...existing.state.restaurant,
+        ...prevRest,
         ...(body.plan ? { plan: body.plan } : {}),
         ...(typeof body.isOpen === "boolean" ? { isOpen: body.isOpen } : {}),
+        ...(nextEndsAt ? { subscriptionEndsAt: nextEndsAt, subscriptionMonths: nextMonths } : {}),
       },
     };
     const ok = await upsertTenantState(body.slug, updatedState);

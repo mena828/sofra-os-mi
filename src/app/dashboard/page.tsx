@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { useSofra } from "@/lib/store";
-import { FontFamilyKey, MenuTemplateKey, StaffRole } from "@/lib/types";
+import { FontFamilyKey, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
 import {
   LayoutDashboard,
   Palette,
@@ -42,9 +42,20 @@ import {
   MessageCircle,
   Clock,
   Bike,
+  Lock,
+  Crown,
 } from "lucide-react";
 
 type TabId = "overview" | "branding" | "menu" | "operations" | "receipt" | "staff" | "qr" | "promos" | "delivery";
+
+const PLAN_ORDER: Record<PlanTier, number> = { free: 0, growth: 1, business: 2 };
+const PLAN_DISPLAY: Record<PlanTier, string> = { free: "Starter", growth: "PRO", business: "ULTRA" };
+const TAB_REQUIRED_PLAN: Partial<Record<TabId, PlanTier>> = {
+  receipt: "growth",
+  promos: "growth",
+  delivery: "growth",
+  staff: "business",
+};
 
 function NumericInput({
   value,
@@ -434,13 +445,22 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <span className="text-zinc-500">—</span>
                 <span className="text-white">{restaurant.nameAr}</span>
               </h1>
-              <p className="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 mt-0.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                <p className="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  تحديثات لحظية • مباشر مع المنيو والكاشير والمطبخ
+                </p>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                  <Crown className="h-3 w-3" />
+                  باقة {PLAN_DISPLAY[restaurant.plan] || "Starter"}
+                  {restaurant.subscriptionEndsAt
+                    ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
+                    : ""}
                 </span>
-                تحديثات لحظية • مباشر مع المنيو والكاشير والمطبخ
-              </p>
+              </div>
             </div>
           </div>
 
@@ -514,18 +534,34 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
+            const reqPlan = TAB_REQUIRED_PLAN[tab.id as TabId];
+            const locked = reqPlan ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan] : false;
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as TabId)}
-                className={`shrink-0 lg:w-full flex items-center gap-2.5 rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold transition border ${
+                className={`shrink-0 lg:w-full flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold transition border ${
                   active
                     ? "bg-gradient-to-r from-amber-400 to-amber-500 border-amber-300 text-zinc-950 font-black shadow-lg shadow-amber-500/20"
                     : "bg-[#0E1117] border-white/10 text-zinc-300 hover:border-white/20 hover:text-white"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{tab.label}</span>
+                <span className="flex items-center gap-2.5">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{tab.label}</span>
+                </span>
+                {locked && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      active
+                        ? "bg-zinc-950/20 text-zinc-950"
+                        : "bg-amber-500/15 border border-amber-400/30 text-amber-300"
+                    }`}
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                    {PLAN_DISPLAY[reqPlan!]}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -533,6 +569,41 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
         {/* Main Content Area */}
         <main className="lg:col-span-9 space-y-6 min-w-0">
+          {(() => {
+            const reqPlan = TAB_REQUIRED_PLAN[activeTab];
+            const isLocked = reqPlan ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan] : false;
+            if (!isLocked || !reqPlan) return null;
+            return (
+              <div className="rounded-[24px] border-2 border-amber-400/50 bg-gradient-to-br from-amber-500/20 via-[#121622] to-rose-500/10 backdrop-blur-2xl p-5 sm:p-6 shadow-[0_20px_60px_rgba(245,158,11,0.2)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="h-11 w-11 rounded-2xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+                    <Lock className="h-5 w-5 text-amber-300" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-sm sm:text-base font-black text-white">
+                      🔒 الميزة دي مقفولة في باقتك الحالية ({PLAN_DISPLAY[restaurant.plan || "free"]})
+                    </h3>
+                    <p className="text-xs text-zinc-200 leading-relaxed">
+                      عشان تفتح القسم ده وتستخدمه بالكامل، لازم تشترك في باقة{" "}
+                      <strong className="text-amber-300">سُفرة {PLAN_DISPLAY[reqPlan]}</strong> يا هندسة! بمجرد الترقية من إدارة المنصة هتتفتحلك لحظياً في نفس الثانية.
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 self-start sm:self-center rounded-full border border-amber-300/50 bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg">
+                  متاح في {PLAN_DISPLAY[reqPlan]}
+                </span>
+              </div>
+            );
+          })()}
+
+          <div
+            className={
+              TAB_REQUIRED_PLAN[activeTab] &&
+              PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[TAB_REQUIRED_PLAN[activeTab]!]
+                ? "pointer-events-none select-none opacity-30 blur-[2px] transition space-y-6"
+                : "space-y-6"
+            }
+          >
           {/* 1. OVERVIEW & Z-REPORT */}
           {activeTab === "overview" && (
             <div className="space-y-6">
@@ -3295,6 +3366,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </div>
             </div>
           )}
+          </div>
         </main>
       </div>
 

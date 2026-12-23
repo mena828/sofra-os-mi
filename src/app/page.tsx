@@ -794,15 +794,15 @@ export default function LandingPage() {
 
         <div className="grid gap-6 lg:grid-cols-2 items-stretch">
           {/* BEFORE: Dark Dimmed Card */}
-          <div className="rounded-[28px] border border-white/10 bg-[#0A0B0F] p-7 sm:p-8 space-y-5 opacity-85">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+          <div className="rounded-[28px] border border-white/10 bg-[#0A0B0F] p-5 sm:p-8 space-y-5 opacity-85">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-white/10 pb-4">
               <div>
                 <span className="text-[11px] font-mono font-bold text-rose-400/90">BEFORE SOFRA</span>
-                <h3 className="text-xl font-black text-zinc-200 mt-0.5">
+                <h3 className="text-lg sm:text-xl font-black text-zinc-200 mt-0.5">
                   {isAr ? "قبل سُفرة — الفوضى والتكلفة العالية" : "Before — Manual Chaos & High Costs"}
                 </h3>
               </div>
-              <span className="rounded-full bg-rose-500/15 border border-rose-500/30 px-3 py-1 text-xs font-bold text-rose-300">
+              <span className="self-start sm:self-auto shrink-0 whitespace-nowrap rounded-full bg-rose-500/15 border border-rose-500/30 px-3 py-1 text-xs font-bold text-rose-300">
                 {isAr ? "بطء وغلطات" : "Slow"}
               </span>
             </div>
@@ -827,15 +827,15 @@ export default function LandingPage() {
           </div>
 
           {/* AFTER: Glowing Bright 3D Glassmorphic Card */}
-          <div className="relative rounded-[28px] border-2 border-amber-400/70 border-t-amber-200 bg-gradient-to-br from-amber-500/20 via-[#121620] to-emerald-500/10 backdrop-blur-2xl p-7 sm:p-8 space-y-5 shadow-[0_28px_80px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.28)]">
-            <div className="flex items-center justify-between border-b border-white/15 pb-4">
+          <div className="relative rounded-[28px] border-2 border-amber-400/70 border-t-amber-200 bg-gradient-to-br from-amber-500/20 via-[#121620] to-emerald-500/10 backdrop-blur-2xl p-5 sm:p-8 space-y-5 shadow-[0_28px_80px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.28)]">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-white/15 pb-4">
               <div>
                 <span className="text-[11px] font-mono font-bold text-emerald-300">AFTER SOFRAOS</span>
-                <h3 className="text-xl font-black text-white mt-0.5">
+                <h3 className="text-lg sm:text-xl font-black text-white mt-0.5">
                   {isAr ? "بعد سُفرة — سرعة وأتمتة كاملة 100%" : "After — Instant Cloud Automation"}
                 </h3>
               </div>
-              <span className="rounded-full bg-emerald-500 px-3 py-1 text-xs font-black text-zinc-950 shadow-lg shadow-emerald-500/30">
+              <span className="self-start sm:self-auto shrink-0 whitespace-nowrap rounded-full bg-emerald-500 px-3 py-1 text-xs font-black text-zinc-950 shadow-lg shadow-emerald-500/30">
                 {isAr ? "0% عمولة" : "0% Fee"}
               </span>
             </div>
