@@ -6,12 +6,15 @@ export function isSupabaseConfigured(): boolean {
 }
 
 function getHeaders(extra?: Record<string, string>): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
     "Content-Type": "application/json",
     ...extra,
   };
+  if (SUPABASE_KEY.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+  }
+  return headers;
 }
 
 export async function fetchTenantState<T>(slug: string): Promise<{ state: T; updatedAt: string } | null> {

@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS public.sofra_gps_pairs (
 ALTER TABLE public.sofra_tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sofra_gps_pairs ENABLE ROW LEVEL SECURITY;
 
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.sofra_tenants TO anon, authenticated;
+GRANT ALL ON TABLE public.sofra_gps_pairs TO anon, authenticated;
+
 DROP POLICY IF EXISTS "Allow public read/write sofra_tenants" ON public.sofra_tenants;
 CREATE POLICY "Allow public read/write sofra_tenants"
   ON public.sofra_tenants
