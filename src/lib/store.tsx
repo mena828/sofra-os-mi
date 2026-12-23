@@ -324,12 +324,11 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     };
 
     const cloudPoll = setInterval(() => {
-      // If WebSocket is alive, poll rarely (25s) as a safety net; otherwise 8s
-      if (wsConnected) return;
+      // Fast 3.5s visible-tab delta sync (?since= returns 17 bytes when unchanged)
       syncOnce();
-    }, 8000);
+    }, 3500);
 
-    const safetyPoll = setInterval(syncOnce, 25000);
+    const safetyPoll = setInterval(syncOnce, 15000);
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
