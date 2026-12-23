@@ -152,8 +152,8 @@ export default function LandingPage() {
             className="lg:col-span-6 min-w-0 space-y-6"
           >
             <div className="flex flex-col items-center w-full lg:w-fit space-y-5">
-              <div className="inline-flex max-w-full items-center justify-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] sm:text-xs font-bold text-amber-300 text-center">
-                <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap">
+                <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
                     ? "0% عمولة على كل أوردر — يعمل من المتصفح بدون تحميل تطبيق"
