@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
-import { Download, Share, PlusSquare, MonitorSmartphone, X } from "lucide-react";
+import { Download, Share, PlusSquare, MonitorSmartphone, X, ExternalLink } from "lucide-react";
 
 const PWA_ENTRY_KEY = "sofra_pwa_entry_route";
 const APP_SCREEN_ROUTES = ["/pos", "/dashboard", "/kds", "/queue", "/admin"];
@@ -94,7 +94,19 @@ export function PwaInstallButton({
     };
   }, []);
 
-  if (isStandalone) return null;
+  if (isStandalone) {
+    return (
+      <button
+        type="button"
+        onClick={() => window.open(window.location.href, "_blank", "noopener,noreferrer")}
+        title="فتح هذه الشاشة في المتصفح العادي مع إبقاء التطبيق مفتوحاً"
+        className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-2 sm:py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/15 text-zinc-300 text-[11px] font-bold transition-all cursor-pointer shrink-0 ${className}`}
+      >
+        <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+        <span className="hidden lg:inline">فتح في المتصفح</span>
+      </button>
+    );
+  }
 
   const handleClick = async () => {
     // Remember which screen the user installed from so reopening the app lands directly here
