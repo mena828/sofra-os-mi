@@ -338,10 +338,15 @@ export async function PATCH(req: Request) {
     }
 
     const prevRest = existing.state.restaurant;
-    let nextEndsAt = prevRest.subscriptionEndsAt;
-    let nextMonths = prevRest.subscriptionMonths ?? 1;
+    const effectivePlan = body.plan ?? prevRest.plan;
+    let nextEndsAt: number | undefined = prevRest.subscriptionEndsAt;
+    let nextMonths: number | undefined = prevRest.subscriptionMonths ?? 1;
 
-    if (typeof body.setDays === "number" && !Number.isNaN(body.setDays)) {
+    if (effectivePlan === "free") {
+      // Starter plan is free/unlimited — remove any remaining days counter
+      nextEndsAt = undefined;
+      nextMonths = undefined;
+    } else if (typeof body.setDays === "number" && !Number.isNaN(body.setDays)) {
       const clampedDays = Math.max(0, Math.round(body.setDays));
       nextEndsAt = Date.now() + clampedDays * 86400000;
       nextMonths = Math.max(0, Math.round(clampedDays / 30));
@@ -366,17 +371,23 @@ export async function PATCH(req: Request) {
       nextEndsAt = Date.now() + 30 * 86400000;
     }
 
+    const nextRestaurant: RestaurantConfig = {
+      ...prevRest,
+      ...(body.plan ? { plan: body.plan } : {}),
+      ...(typeof body.isOpen === "boolean" ? { isOpen: body.isOpen } : {}),
+      ...(typeof body.isSuspended === "boolean" ? { isSuspended: body.isSuspended } : {}),
+    };
+    if (effectivePlan === "free") {
+      delete nextRestaurant.subscriptionEndsAt;
+      delete nextRestaurant.subscriptionMonths;
+    } else if (typeof nextEndsAt === "number") {
+      nextRestaurant.subscriptionEndsAt = nextEndsAt;
+      nextRestaurant.subscriptionMonths = nextMonths;
+    }
+
     const updatedState: TenantPersisted = {
       ...existing.state,
-      restaurant: {
-        ...prevRest,
-        ...(body.plan ? { plan: body.plan } : {}),
-        ...(typeof body.isOpen === "boolean" ? { isOpen: body.isOpen } : {}),
-        ...(typeof body.isSuspended === "boolean" ? { isSuspended: body.isSuspended } : {}),
-        ...(typeof nextEndsAt === "number"
-          ? { subscriptionEndsAt: nextEndsAt, subscriptionMonths: nextMonths }
-          : {}),
-      },
+      restaurant: nextRestaurant,
     };
     const ok = await upsertTenantState(body.slug, updatedState);
     return NextResponse.json({ ok });
