@@ -10,15 +10,50 @@ import { PlanTier, RestaurantConfig } from "@/lib/types";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 
+interface SecurityLogEntry {
+  id: string;
+  type: "login" | "failed_login" | "failed_pin";
+  message: string;
+  createdAt: number;
+}
+
 interface AdminConfig {
   username: string;
   password: string;
   ownerAvatarUrl?: string;
+  settingsPin?: string;
+  alertEmail?: string;
+  notifyOnLogin?: boolean;
+  lastFailedAlertAt?: number;
+  securityLogs?: SecurityLogEntry[];
   gpsLockEnabled: boolean;
   recoveryLat?: number;
   recoveryLng?: number;
   recoveryRadiusMeters: number;
   updatedAt: number;
+}
+
+async function sendSecurityEmail(to: string, subject: string, html: string) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !to) return false;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: process.env.RESEND_FROM_EMAIL || "SofraOS Security <onboarding@resend.dev>",
+        to: [to],
+        subject,
+        html,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 interface TenantPersisted {
@@ -106,12 +141,17 @@ export async function GET(req: Request) {
       recoveryLat: cfg.recoveryLat,
       recoveryLng: cfg.recoveryLng,
       recoveryRadiusMeters: cfg.recoveryRadiusMeters,
+      alertEmail: cfg.alertEmail || "",
+      notifyOnLogin: Boolean(cfg.notifyOnLogin),
+      hasCustomPin: Boolean(cfg.settingsPin && cfg.settingsPin !== "1024"),
+      securityLogs: (cfg.securityLogs || []).slice(0, 15),
     },
     health: {
       supabase: isSupabaseConfigured(),
       gemini: Boolean(process.env.GEMINI_API_KEY),
       firebaseOtp: Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
       customRecoveryKeySet: Boolean(process.env.ADMIN_RECOVERY_KEY),
+      emailAlertsConfigured: Boolean(process.env.RESEND_API_KEY),
     },
   });
 }
@@ -123,9 +163,87 @@ export async function POST(req: Request) {
 
     if (body.action === "login") {
       if (body.username === cfg.username && body.password === cfg.password) {
+        const nextLogs: SecurityLogEntry[] = [
+          {
+            id: `log-${Date.now()}`,
+            type: "login" as const,
+            message: "تم تسجيل دخول المالك بنجاح إلى لوحة المطور",
+            createdAt: Date.now(),
+          },
+          ...(cfg.securityLogs || []),
+        ].slice(0, 15);
+        await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs, updatedAt: Date.now() });
+        if (cfg.notifyOnLogin && cfg.alertEmail) {
+          await sendSecurityEmail(
+            cfg.alertEmail,
+            "🔔 تنبيه أمان SofraOS: تم تسجيل دخول إلى لوحة المطور",
+            `<div dir="rtl" style="font-family:sans-serif;padding:16px"><h2>تنبيه دخول — لوحة تحكم المطور</h2><p>تم تسجيل الدخول بنجاح لحساب المالك <b>${cfg.username}</b> بتاريخ ${new Date().toLocaleString("ar-EG")}.</p></div>`
+          );
+        }
         return NextResponse.json({ ok: true });
       }
+
+      // Failed login: send AT MOST ONE alert email per 6 hours even on 1,000,000 attempts
+      const now = Date.now();
+      const shouldEmail = Boolean(cfg.alertEmail) && now - (cfg.lastFailedAlertAt || 0) > 6 * 3600000;
+      const nextLogs: SecurityLogEntry[] = [
+        {
+          id: `log-${now}`,
+          type: "failed_login" as const,
+          message: `محاولة دخول فاشلة باسم: "${String(body.username || "").slice(0, 32)}"`,
+          createdAt: now,
+        },
+        ...(cfg.securityLogs || []),
+      ].slice(0, 15);
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        securityLogs: nextLogs,
+        ...(shouldEmail ? { lastFailedAlertAt: now } : {}),
+        updatedAt: now,
+      });
+      if (shouldEmail && cfg.alertEmail) {
+        await sendSecurityEmail(
+          cfg.alertEmail,
+          "🚨 تحذير أمان SofraOS: محاولة دخول فاشلة للوحة المطور",
+          `<div dir="rtl" style="font-family:sans-serif;padding:16px"><h2>تحذير محاولة دخول غير مصرح بها</h2><p>حاول شخص الدخول إلى لوحة المطور باسم مستخدم: <b>${String(body.username || "")}</b> بتاريخ ${new Date().toLocaleString("ar-EG")}.</p><p>لن يتم إرسال رسائل متكررة لنفس الحادثة لمدة 6 ساعات.</p></div>`
+        );
+      }
       return NextResponse.json({ ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة" }, { status: 401 });
+    }
+
+    if (body.action === "verify-pin") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const expectedPin = cfg.settingsPin || "1024";
+      if (String(body.pin || "").trim() === expectedPin) {
+        return NextResponse.json({ ok: true });
+      }
+      const now = Date.now();
+      const shouldEmail = Boolean(cfg.alertEmail) && now - (cfg.lastFailedAlertAt || 0) > 6 * 3600000;
+      const nextLogs: SecurityLogEntry[] = [
+        {
+          id: `log-${now}`,
+          type: "failed_pin" as const,
+          message: "محاولة إدخال PIN خاطئ لإعدادات المطور الآمن",
+          createdAt: now,
+        },
+        ...(cfg.securityLogs || []),
+      ].slice(0, 15);
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        securityLogs: nextLogs,
+        ...(shouldEmail ? { lastFailedAlertAt: now } : {}),
+        updatedAt: now,
+      });
+      if (shouldEmail && cfg.alertEmail) {
+        await sendSecurityEmail(
+          cfg.alertEmail,
+          "🚨 تنبيه SofraOS: محاولة فتح إعدادات المطور بـ PIN خاطئ",
+          `<div dir="rtl" style="font-family:sans-serif;padding:16px"><h2>محاولة فتح إعدادات المطور</h2><p>تم إدخال كود PIN خاطئ في قسم إعدادات المطور الآمن بتاريخ ${new Date().toLocaleString("ar-EG")}.</p></div>`
+        );
+      }
+      return NextResponse.json({ ok: false, error: "كود الـ PIN غير صحيح" }, { status: 401 });
     }
 
     if (body.action === "recover") {
@@ -166,6 +284,12 @@ export async function POST(req: Request) {
         username: (body.newUsername || cfg.username).trim(),
         password: (body.newPassword || cfg.password).trim(),
         ownerAvatarUrl: typeof body.ownerAvatarUrl === "string" ? body.ownerAvatarUrl : cfg.ownerAvatarUrl,
+        settingsPin:
+          typeof body.newPin === "string" && /^\d{4}$/.test(body.newPin.trim())
+            ? body.newPin.trim()
+            : cfg.settingsPin || "1024",
+        alertEmail: typeof body.alertEmail === "string" ? body.alertEmail.trim() : cfg.alertEmail,
+        notifyOnLogin: typeof body.notifyOnLogin === "boolean" ? body.notifyOnLogin : cfg.notifyOnLogin,
         gpsLockEnabled: Boolean(body.gpsLockEnabled),
         recoveryLat: typeof body.recoveryLat === "number" ? body.recoveryLat : cfg.recoveryLat,
         recoveryLng: typeof body.recoveryLng === "number" ? body.recoveryLng : cfg.recoveryLng,
