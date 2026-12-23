@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { Cairo, Tajawal, IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
+import "./globals.css";
+import { SofraProvider } from "@/lib/store";
+
+const cairo = Cairo({
+  subsets: ["arabic", "latin"],
+  variable: "--font-cairo",
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+const tajawal = Tajawal({
+  subsets: ["arabic", "latin"],
+  variable: "--font-tajawal",
+  weight: ["400", "500", "700", "800"],
+});
+
+const ibmPlex = IBM_Plex_Sans_Arabic({
+  subsets: ["arabic", "latin"],
+  variable: "--font-ibm",
+  weight: ["400", "500", "600", "700"],
+});
+
+const readex = Readex_Pro({
+  subsets: ["arabic", "latin"],
+  variable: "--font-readex",
+  weight: ["400", "500", "600", "700"],
+});
+
+export const metadata: Metadata = {
+  title: "سُفرة | SofraOS — نظام إدارة المطاعم والمنيو الذكي",
+  description:
+    "منصة SaaS سحابية لمطاعم وكافيهات مصر والوطن العربي: منيو 3D ذكي، كاشير سحابي، طباعة حرارية 80mm، وشاشة مطبخ بدون عمولات.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="ar"
+      dir="rtl"
+      className={`${cairo.variable} ${tajawal.variable} ${ibmPlex.variable} ${readex.variable} dark`}
+    >
+      <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">
+        <SofraProvider>{children}</SofraProvider>
+      </body>
+    </html>
+  );
+}

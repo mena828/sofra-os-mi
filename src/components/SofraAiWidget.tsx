@@ -1,0 +1,253 @@
+"use client";
+
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { MenuItem } from "@/lib/types";
+import { Send, X, Plus, Sparkles, Loader2 } from "lucide-react";
+
+interface Props {
+  restaurantName: string;
+  menuItems: MenuItem[];
+  primaryColor: string;
+  onAddToCart: (item: MenuItem) => void;
+}
+
+interface ChatMsg {
+  id: string;
+  role: "user" | "bot";
+  text: string;
+  recommendations?: MenuItem[];
+}
+
+export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddToCart }: Props) {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [learnedPrefs, setLearnedPrefs] = useState<string[]>([]);
+  const [messages, setMessages] = useState<ChatMsg[]>([
+    {
+      id: "welcome",
+      role: "bot",
+      text: "أهلاً بيك! أنا «سُفرة» مساعدك الذكي 🍽️ قولي نفسك في إيه النهاردة؟ (مثلاً: حاجة حرشة، حاجة بتبظ جبنة، أو مشويات عالفحم)",
+    },
+  ]);
+
+  const handleAsk = async (customText?: string) => {
+    const query = (customText ?? input).trim();
+    if (!query || loading) return;
+
+    const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: "user", text: query };
+    setMessages((prev) => [...prev, userMsg]);
+    if (!customText) setInput("");
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/sofra-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: query,
+          restaurantName,
+          menuItems,
+          history: messages.map((m) => ({ role: m.role, text: m.text })),
+        }),
+      });
+      const data = await res.json();
+      const recs = menuItems.filter(
+        (m) => Array.isArray(data.recommendedIds) && data.recommendedIds.includes(m.id)
+      );
+
+      if (data.learnedPref && !learnedPrefs.includes(data.learnedPref)) {
+        setLearnedPrefs((prev) => [...prev, data.learnedPref]);
+      }
+
+      const botMsg: ChatMsg = {
+        id: `b-${Date.now() + 1}`,
+        role: "bot",
+        text: data.reply,
+        recommendations: recs,
+      };
+      setMessages((prev) => [...prev, botMsg]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { id: `err-${Date.now()}`, role: "bot", text: "حصلت مشكلة في الاتصال، جرب تاني!" },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      {/* Compact Floating Glassmorphic Rectangle Directly Above the 3D Orb */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.95 }}
+            transition={{ type: "spring", stiffness: 340, damping: 28 }}
+            className="fixed bottom-36 left-4 z-50 w-[calc(100vw-2rem)] max-w-[360px] h-[430px] rounded-3xl bg-zinc-950/85 backdrop-blur-2xl border border-white/20 text-zinc-100 flex flex-col shadow-[0_24px_70px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.15)] overflow-hidden"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.03]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  style={{ borderColor: primaryColor }}
+                  className="h-8 w-8 rounded-full border-2 overflow-hidden shrink-0"
+                >
+                  <img src="/images/logo.jpg" alt="Sofra AI" className="h-full w-full object-cover" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <span>سُفرة AI</span>
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  </h3>
+                  <p className="text-[10px] text-emerald-400 truncate">
+                    {learnedPrefs.length > 0
+                      ? `ذوقك: ${learnedPrefs.join(" • ")}`
+                      : "متصل بالمنيو — اسألني أي حاجة"}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setOpen(false)}
+                className="rounded-full bg-white/10 p-1.5 text-zinc-300 hover:bg-white/20 hover:text-white transition"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Quick Mood Chips */}
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-b border-white/10 bg-black/25">
+              {["حاجة حرشة 🔥", "بتبظ جبنة 🧀", "مشويات 🍖", "عصير منعش 🍹"].map((chip) => (
+                <button
+                  key={chip}
+                  onClick={() => handleAsk(chip)}
+                  className="shrink-0 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            {/* Messages */}
+            <div className="no-scrollbar flex-1 overflow-y-auto p-3 space-y-2.5">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`flex flex-col ${m.role === "user" ? "items-start" : "items-end"}`}
+                >
+                  <div
+                    className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-[11px] leading-relaxed backdrop-blur-xl ${
+                      m.role === "user"
+                        ? "bg-gradient-to-br from-amber-500/25 via-amber-500/15 to-amber-600/10 border border-amber-400/40 border-t-amber-300/60 text-amber-50 font-semibold shadow-[0_8px_20px_rgba(245,158,11,0.18)]"
+                        : "bg-gradient-to-br from-white/[0.1] via-white/[0.05] to-transparent border border-white/15 border-t-white/30 text-zinc-100 shadow-[0_8px_20px_rgba(0,0,0,0.45)]"
+                    }`}
+                  >
+                    {m.text}
+                  </div>
+
+                  {m.recommendations && m.recommendations.length > 0 && (
+                    <div className="mt-1.5 w-full space-y-1.5">
+                      {m.recommendations.map((rec) => (
+                        <div
+                          key={rec.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.06] p-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <img
+                              src={rec.image}
+                              alt={rec.nameAr}
+                              className="h-9 w-9 rounded-lg object-cover shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold text-white truncate">{rec.nameAr}</p>
+                              <p style={{ color: primaryColor }} className="text-[11px] font-extrabold">
+                                {rec.price} ج.م
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => onAddToCart(rec)}
+                            style={{ backgroundColor: primaryColor }}
+                            className="shrink-0 flex items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-black text-zinc-950"
+                          >
+                            <Plus className="h-3 w-3" />
+                            أضف
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {loading && (
+                <div className="flex justify-end">
+                  <div className="flex items-center gap-1.5 rounded-2xl bg-white/[0.06] px-3 py-2 text-[11px] text-zinc-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>بيفكر في أحلى ترشيح...</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Input */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAsk();
+              }}
+              className="p-2.5 border-t border-white/10 bg-white/[0.03] flex gap-1.5"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="اكتب مزاجك هنا..."
+                className="flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                style={{ backgroundColor: primaryColor }}
+                className="rounded-xl px-3 py-2 text-zinc-950 font-bold disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 3D Glowing Circular Orb Button */}
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="fixed bottom-16 left-4 z-40 group flex flex-col items-center gap-1 focus:outline-none"
+      >
+        <div className="relative">
+          <span
+            style={{ backgroundColor: primaryColor }}
+            className="absolute -inset-1 rounded-full opacity-45 blur-md group-hover:opacity-80 transition duration-300 animate-pulse"
+          />
+          <div
+            style={{ borderColor: primaryColor }}
+            className="relative h-14 w-14 rounded-full border-2 bg-zinc-950 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.2)] transition-transform duration-300 group-hover:scale-110 overflow-hidden"
+          >
+            <img src="/images/logo.jpg" alt="Sofra AI" className="h-full w-full rounded-full object-cover" />
+          </div>
+          <span
+            style={{ backgroundColor: primaryColor }}
+            className="absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full text-zinc-950 shadow-md ring-2 ring-zinc-950"
+          >
+            <Sparkles className="h-3 w-3" />
+          </span>
+        </div>
+        <span className="rounded-full bg-zinc-950/90 backdrop-blur-md border border-white/15 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
+          اسأل سُفرة
+        </span>
+      </button>
+    </>
+  );
+}

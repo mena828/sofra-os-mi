@@ -1,0 +1,176 @@
+import { NextRequest, NextResponse } from "next/server";
+
+interface ParsedDish {
+  nameAr: string;
+  descAr: string;
+  price: number;
+  categoryId: string;
+  image: string;
+}
+
+const DEFAULT_FOOD_IMG =
+  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80";
+
+function guessCategory(text: string): string {
+  const t = text.toLowerCase();
+  if (t.includes("مشوي") || t.includes("كفتة") || t.includes("كباب") || t.includes("فراخ") || t.includes("grill")) {
+    return "grills";
+  }
+  if (t.includes("برجر") || t.includes("شاورما") || t.includes("سندوتش") || t.includes("كريب") || t.includes("burger")) {
+    return "sandwiches";
+  }
+  if (t.includes("سلطة") || t.includes("بطاطس") || t.includes("مقبلات") || t.includes("حمص") || t.includes("طحينة")) {
+    return "appetizers";
+  }
+  if (t.includes("عصير") || t.includes("كركديه") || t.includes("بيبسي") || t.includes("شاي") || t.includes("قهوة") || t.includes("ليمون")) {
+    return "drinks";
+  }
+  if (t.includes("حلو") || t.includes("أم علي") || t.includes("كنافة") || t.includes("كيك") || t.includes("أيس")) {
+    return "desserts";
+  }
+  return "grills";
+}
+
+function localParseMenuText(rawText: string): ParsedDish[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) return [];
+
+  // Try JSON array first
+  if (trimmed.startsWith("[")) {
+    try {
+      const arr = JSON.parse(trimmed);
+      if (Array.isArray(arr)) {
+        return arr
+          .map((row) => ({
+            nameAr: String(row.nameAr || row.name || "صنف جديد"),
+            descAr: String(row.descAr || row.description || "محضر طازجاً يومياً"),
+            price: Number(row.price) || 100,
+            categoryId: row.categoryId || guessCategory(String(row.category || row.nameAr || "")),
+            image: String(row.image || DEFAULT_FOOD_IMG),
+          }))
+          .filter((d) => d.nameAr);
+      }
+    } catch {
+      // fall through to line parser
+    }
+  }
+
+  // Line-by-line / CSV parser
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 2 && !l.startsWith("name") && !l.startsWith("الاسم"));
+
+  return lines.map((line) => {
+    // Check if CSV (comma or semicolon separated)
+    if (line.includes(",") || line.includes(";")) {
+      const parts = line.split(/[,;]/).map((p) => p.trim());
+      const nameAr = parts[0] || "صنف جديد";
+      const priceMatch = (parts[1] || "").match(/\d+(\.\d+)?/);
+      const price = priceMatch ? Number(priceMatch[0]) : 100;
+      const catOrDesc = parts[2] || "";
+      const descAr = parts[3] || catOrDesc || "محضر طازجاً يومياً";
+      const image = parts[4]?.startsWith("http") || parts[4]?.startsWith("/") ? parts[4] : DEFAULT_FOOD_IMG;
+      return {
+        nameAr,
+        descAr,
+        price,
+        categoryId: guessCategory(`${nameAr} ${catOrDesc}`),
+        image,
+      };
+    }
+
+    // Free-form line e.g. "طاجن لحمة بالبصل 240 ج.م"
+    const priceMatch = line.match(/(\d+(?:\.\d+)?)/);
+    const price = priceMatch ? Number(priceMatch[1]) : 120;
+    const nameAr = line
+      .replace(/(\d+(?:\.\d+)?)/g, "")
+      .replace(/ج\.?م|egp|جنيه|-|:/gi, "")
+      .trim();
+
+    return {
+      nameAr: nameAr || "صنف مستورد",
+      descAr: "تم استيراده تلقائياً — جاهز للتعديل",
+      price,
+      categoryId: guessCategory(nameAr),
+      image: DEFAULT_FOOD_IMG,
+    };
+  });
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { rawText = "", imageBase64 = "", mimeType = "image/jpeg" } = body as {
+      rawText?: string;
+      imageBase64?: string;
+      mimeType?: string;
+    };
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      if (imageBase64 && !rawText) {
+        return NextResponse.json({
+          items: [],
+          needsApiKey: true,
+          message:
+            "لتحليل صور المنيو أو ملفات PDF تلقائياً، أضف GEMINI_API_KEY في .env.local — أو انسخ البرومبت الجاهز واستخرجه من ChatGPT/Gemini والصق النتيجة هنا!",
+          source: "needs-key",
+        });
+      }
+      return NextResponse.json({
+        items: localParseMenuText(rawText),
+        source: "local",
+      });
+    }
+
+    const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+      {
+        text: `استخرج جميع أصناف الطعام والمشروبات من المدخلات التالية بصيغة JSON array فقط بدون markdown.
+كل عنصر لازم يكون فيه:
+{"nameAr": "اسم الصنف بالعربي", "descAr": "وصف مختصر", "price": 150, "categoryId": "grills|sandwiches|appetizers|drinks|desserts", "image": "رابط الصورة إن وجد أو فارغ"}`,
+      },
+    ];
+
+    if (rawText) parts.push({ text: rawText });
+    if (imageBase64) {
+      parts.push({
+        inlineData: {
+          mimeType,
+          data: imageBase64.replace(/^data:[^;]+;base64,/, ""),
+        },
+      });
+    }
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      return NextResponse.json({ items: localParseMenuText(rawText), source: "local" });
+    }
+
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parsed = JSON.parse(text);
+    const items: ParsedDish[] = (Array.isArray(parsed) ? parsed : []).map((d) => ({
+      nameAr: String(d.nameAr || "صنف جديد"),
+      descAr: String(d.descAr || "محضر طازجاً"),
+      price: Number(d.price) || 100,
+      categoryId: d.categoryId || "grills",
+      image: d.image && String(d.image).startsWith("http") ? String(d.image) : DEFAULT_FOOD_IMG,
+    }));
+
+    return NextResponse.json({ items, source: "gemini" });
+  } catch {
+    return NextResponse.json({ items: [], source: "error" }, { status: 400 });
+  }
+}

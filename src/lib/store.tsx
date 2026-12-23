@@ -1,0 +1,430 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import {
+  MenuCategory,
+  MenuItem,
+  Order,
+  OrderStatus,
+  RestaurantConfig,
+  ShiftState,
+  StaffAccount,
+  WaiterCall,
+} from "./types";
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_MENU_ITEMS,
+  DEFAULT_RESTAURANT,
+  DEFAULT_STAFF,
+  INITIAL_ORDERS,
+} from "./seed";
+
+const STORAGE_KEY = "sofra_os_state_v1";
+const CHANNEL_NAME = "sofra_os_realtime_sync";
+
+interface PersistedState {
+  restaurant: RestaurantConfig;
+  categories: MenuCategory[];
+  menuItems: MenuItem[];
+  orders: Order[];
+  waiterCalls: WaiterCall[];
+  shift: ShiftState;
+  staffAccounts: StaffAccount[];
+  nextOrderNumber: number;
+}
+
+interface SofraContextValue extends PersistedState {
+  updateRestaurant: (patch: Partial<RestaurantConfig>) => void;
+  addStaffAccount: (staff: StaffAccount) => void;
+  updateStaffAccount: (id: string, patch: Partial<StaffAccount>) => void;
+  deleteStaffAccount: (id: string) => void;
+  addMenuItem: (item: MenuItem) => void;
+  updateMenuItem: (id: string, patch: Partial<MenuItem>) => void;
+  deleteMenuItem: (id: string) => void;
+  addCategory: (cat: MenuCategory) => void;
+  toggleCategory: (id: string) => void;
+  deleteCategory: (id: string) => void;
+  placeOrder: (order: Omit<Order, "id" | "orderNumber" | "createdAt">) => Order;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  rateOrder: (orderId: string, rating: number, feedbackText?: string) => void;
+  markOrderPrinted: (orderId: string) => void;
+  triggerWaiterCall: (tableNumber: number, reason: WaiterCall["reason"]) => void;
+  resolveWaiterCall: (callId: string) => void;
+  toggleShift: (openingCash?: number, cashierName?: string) => void;
+  resetDemoData: () => void;
+}
+
+const initialPersistedState: PersistedState = {
+  restaurant: DEFAULT_RESTAURANT,
+  categories: DEFAULT_CATEGORIES,
+  menuItems: DEFAULT_MENU_ITEMS,
+  orders: INITIAL_ORDERS,
+  waiterCalls: [],
+  shift: {
+    isOpen: true,
+    openedAt: Date.now() - 4 * 60 * 60 * 1000,
+    cashierName: "كريم حسن",
+    openingCash: 1000,
+  },
+  staffAccounts: DEFAULT_STAFF,
+  nextOrderNumber: 103,
+};
+
+const SofraContext = createContext<SofraContextValue | null>(null);
+
+export function playNotificationChime(type: "order" | "waiter" | "ready" = "order") {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const notes =
+      type === "order"
+        ? [587.33, 880, 1174.66] // Crisp POS chime
+        : type === "waiter"
+        ? [659.25, 659.25] // Double bell
+        : [523.25, 659.25, 783.99];
+
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.12 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.12);
+      osc.stop(now + idx * 0.12 + 0.36);
+    });
+  } catch {
+    // Ignore audio context autoplay restrictions silently
+  }
+}
+
+export function SofraProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<PersistedState>(initialPersistedState);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Load initial state from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as PersistedState;
+        if (parsed && parsed.restaurant) {
+          // Ensure new fields like logoUrl and local /images/* assets hydrate cleanly
+          const hydratedRestaurant = {
+            ...DEFAULT_RESTAURANT,
+            ...parsed.restaurant,
+            logoUrl: parsed.restaurant.logoUrl || DEFAULT_RESTAURANT.logoUrl,
+            bannerUrl:
+              parsed.restaurant.bannerUrl?.startsWith("/images/")
+                ? parsed.restaurant.bannerUrl
+                : DEFAULT_RESTAURANT.bannerUrl,
+          };
+          const defaultImgMap = new Map(DEFAULT_MENU_ITEMS.map((m) => [m.id, m.image]));
+          const hydratedItems = (parsed.menuItems || DEFAULT_MENU_ITEMS).map((item) => ({
+            ...item,
+            image:
+              item.image?.startsWith("/images/")
+                ? item.image
+                : defaultImgMap.get(item.id) || item.image,
+          }));
+          setState({
+            ...parsed,
+            restaurant: hydratedRestaurant,
+            menuItems: hydratedItems,
+            staffAccounts: parsed.staffAccounts || DEFAULT_STAFF,
+          });
+        }
+      }
+    } catch {
+      // Fallback to initial state
+    }
+    setHydrated(true);
+  }, []);
+
+  // BroadcastChannel + storage event listener for instant cross-tab sync
+  useEffect(() => {
+    if (!hydrated) return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel(CHANNEL_NAME);
+      channel.onmessage = (event) => {
+        if (event.data && event.data.type === "STATE_SYNC") {
+          setState(event.data.payload);
+        }
+      };
+    } catch {
+      // BroadcastChannel unsupported fallback
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          setState(JSON.parse(e.newValue));
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      channel?.close();
+    };
+  }, [hydrated]);
+
+  const commitState = useCallback((updater: (prev: PersistedState) => PersistedState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        const channel = new BroadcastChannel(CHANNEL_NAME);
+        channel.postMessage({ type: "STATE_SYNC", payload: next });
+        channel.close();
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const updateRestaurant = useCallback(
+    (patch: Partial<RestaurantConfig>) => {
+      commitState((prev) => ({
+        ...prev,
+        restaurant: { ...prev.restaurant, ...patch },
+      }));
+    },
+    [commitState]
+  );
+
+  const addStaffAccount = useCallback(
+    (staff: StaffAccount) => {
+      commitState((prev) => ({
+        ...prev,
+        staffAccounts: [staff, ...(prev.staffAccounts || [])],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateStaffAccount = useCallback(
+    (id: string, patch: Partial<StaffAccount>) => {
+      commitState((prev) => ({
+        ...prev,
+        staffAccounts: (prev.staffAccounts || []).map((s) =>
+          s.id === id ? { ...s, ...patch } : s
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteStaffAccount = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        staffAccounts: (prev.staffAccounts || []).filter((s) => s.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const addMenuItem = useCallback(
+    (item: MenuItem) => {
+      commitState((prev) => ({
+        ...prev,
+        menuItems: [item, ...prev.menuItems],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateMenuItem = useCallback(
+    (id: string, patch: Partial<MenuItem>) => {
+      commitState((prev) => ({
+        ...prev,
+        menuItems: prev.menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteMenuItem = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        menuItems: prev.menuItems.filter((m) => m.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const addCategory = useCallback(
+    (cat: MenuCategory) => {
+      commitState((prev) => ({
+        ...prev,
+        categories: [...prev.categories, cat],
+      }));
+    },
+    [commitState]
+  );
+
+  const toggleCategory = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        categories: prev.categories.map((c) =>
+          c.id === id ? { ...c, active: c.active === false ? true : false } : c
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteCategory = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        categories: prev.categories.filter((c) => c.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const placeOrder = useCallback(
+    (orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">): Order => {
+      let createdOrder!: Order;
+      commitState((prev) => {
+        createdOrder = {
+          ...orderInput,
+          id: `ord-${Date.now()}`,
+          orderNumber: prev.nextOrderNumber,
+          createdAt: Date.now(),
+        };
+        return {
+          ...prev,
+          orders: [createdOrder, ...prev.orders],
+          nextOrderNumber: prev.nextOrderNumber + 1,
+        };
+      });
+      return createdOrder;
+    },
+    [commitState]
+  );
+
+  const updateOrderStatus = useCallback(
+    (orderId: string, status: OrderStatus) => {
+      commitState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status } : o)),
+      }));
+    },
+    [commitState]
+  );
+
+  const rateOrder = useCallback(
+    (orderId: string, rating: number, feedbackText?: string) => {
+      commitState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) => (o.id === orderId ? { ...o, rating, feedbackText } : o)),
+      }));
+    },
+    [commitState]
+  );
+
+  const markOrderPrinted = useCallback(
+    (orderId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) => (o.id === orderId ? { ...o, printedAt: Date.now() } : o)),
+      }));
+    },
+    [commitState]
+  );
+
+  const triggerWaiterCall = useCallback(
+    (tableNumber: number, reason: WaiterCall["reason"]) => {
+      commitState((prev) => ({
+        ...prev,
+        waiterCalls: [
+          {
+            id: `wc-${Date.now()}`,
+            tableNumber,
+            reason,
+            createdAt: Date.now(),
+            resolved: false,
+          },
+          ...prev.waiterCalls,
+        ],
+      }));
+    },
+    [commitState]
+  );
+
+  const resolveWaiterCall = useCallback(
+    (callId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        waiterCalls: prev.waiterCalls.map((c) => (c.id === callId ? { ...c, resolved: true } : c)),
+      }));
+    },
+    [commitState]
+  );
+
+  const toggleShift = useCallback(
+    (openingCash = 1000, cashierName = "كريم حسن") => {
+      commitState((prev) => ({
+        ...prev,
+        shift: prev.shift.isOpen
+          ? { ...prev.shift, isOpen: false }
+          : { isOpen: true, openedAt: Date.now(), cashierName, openingCash },
+      }));
+    },
+    [commitState]
+  );
+
+  const resetDemoData = useCallback(() => {
+    commitState(() => initialPersistedState);
+  }, [commitState]);
+
+  return (
+    <SofraContext.Provider
+      value={{
+        ...state,
+        updateRestaurant,
+        addStaffAccount,
+        updateStaffAccount,
+        deleteStaffAccount,
+        addMenuItem,
+        updateMenuItem,
+        deleteMenuItem,
+        addCategory,
+        toggleCategory,
+        deleteCategory,
+        placeOrder,
+        updateOrderStatus,
+        rateOrder,
+        markOrderPrinted,
+        triggerWaiterCall,
+        resolveWaiterCall,
+        toggleShift,
+        resetDemoData,
+      }}
+    >
+      {children}
+    </SofraContext.Provider>
+  );
+}
+
+export function useSofra() {
+  const ctx = useContext(SofraContext);
+  if (!ctx) throw new Error("useSofra must be used within SofraProvider");
+  return ctx;
+}

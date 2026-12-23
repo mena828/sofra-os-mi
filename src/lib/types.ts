@@ -1,0 +1,168 @@
+export type FontFamilyKey = "cairo" | "tajawal" | "ibm" | "readex";
+export type MenuTemplateKey = "modern-dark" | "classic-light" | "street-fast";
+export type KitchenMode = "printer-only" | "kds";
+export type OrderType = "dine-in" | "delivery" | "takeaway";
+export type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "rejected";
+export type PaymentMethod = "cash" | "card" | "instapay";
+export type PlanTier = "free" | "growth" | "business";
+export type StaffRole = "cashier" | "kitchen" | "manager";
+
+export interface StaffAccount {
+  id: string;
+  name: string;
+  username: string;
+  password: string;
+  role: StaffRole;
+  active: boolean;
+}
+
+export interface ScreenPins {
+  pos: string;
+  kds: string;
+  queue: string;
+}
+
+export interface AddonOption {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  price: number;
+}
+
+export interface MenuItem {
+  id: string;
+  categoryId: string;
+  nameAr: string;
+  nameEn: string;
+  descAr: string;
+  descEn: string;
+  price: number;
+  image: string;
+  available: boolean;
+  isPopular?: boolean;
+  isUpsell?: boolean;
+  calories?: number;
+  prepMinutes?: number;
+  addons: AddonOption[];
+}
+
+export interface MenuCategory {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  icon: string;
+  active?: boolean;
+}
+
+export interface DeliveryZone {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  fee: number;
+}
+
+export interface PromoCode {
+  code: string;
+  discountPercent: number;
+  active: boolean;
+}
+
+export interface RestaurantConfig {
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  taglineAr: string;
+  taglineEn: string;
+  city: string;
+  logoText: string;
+  logoUrl?: string;
+  bannerUrl: string;
+  primaryColor: string;
+  fontFamily: FontFamilyKey;
+  template: MenuTemplateKey;
+  cardStyle?: "glass" | "rounded" | "sharp";
+  showCalories?: boolean;
+  animatedEmojis?: boolean;
+  kitchenMode: KitchenMode;
+  plan: PlanTier;
+  isOpen: boolean;
+  vatRate: number; // e.g., 14
+  serviceRate: number; // e.g., 12
+  tableCount: number;
+  // Security settings
+  geofencingEnabled: boolean;
+  geofenceRadiusMeters: number;
+  dailyPin: string;
+  pinRequired: boolean;
+  rateLimitMaxOrders: number;
+  wifiWhitelistEnabled: boolean;
+  autoPrintDineIn: boolean;
+  deliveryOtpRequired: boolean;
+  instapayHandle: string;
+  receiptConfig?: {
+    paperWidth: "80mm" | "58mm";
+    headerNote: string;
+    footerNote: string;
+    printKitchenCopy: boolean;
+    showPricesOnCustomerCopy: boolean;
+  };
+  deliveryZones: DeliveryZone[];
+  promoCodes: PromoCode[];
+  screenPins?: ScreenPins;
+}
+
+export interface OrderItem {
+  menuItemId: string;
+  nameAr: string;
+  nameEn: string;
+  unitPrice: number;
+  quantity: number;
+  selectedAddons: AddonOption[];
+  notes?: string;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: number;
+  createdAt: number;
+  type: OrderType;
+  tableNumber?: number;
+  status: OrderStatus;
+  items: OrderItem[];
+  subtotal: number;
+  discountAmount: number;
+  promoCode?: string;
+  vatAmount: number;
+  serviceAmount: number;
+  deliveryFee: number;
+  total: number;
+  paymentMethod: PaymentMethod;
+  customerName?: string;
+  customerPhone?: string;
+  deliveryZone?: string;
+  deliveryAddress?: string;
+  generalNotes?: string;
+  securityVerified: {
+    geofencePassed?: boolean;
+    pinPassed?: boolean;
+    otpPassed?: boolean;
+  };
+  rating?: number;
+  feedbackText?: string;
+  printedAt?: number;
+}
+
+export interface WaiterCall {
+  id: string;
+  tableNumber: number;
+  reason: "waiter" | "bill" | "water";
+  createdAt: number;
+  resolved: boolean;
+}
+
+export interface ShiftState {
+  isOpen: boolean;
+  openedAt?: number;
+  cashierName: string;
+  openingCash: number;
+}

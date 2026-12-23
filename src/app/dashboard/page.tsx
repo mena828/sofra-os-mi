@@ -1,0 +1,1761 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import { QRCodeSVG } from "qrcode.react";
+import { useSofra } from "@/lib/store";
+import { FontFamilyKey, MenuTemplateKey, StaffRole } from "@/lib/types";
+import {
+  LayoutDashboard,
+  Palette,
+  UtensilsCrossed,
+  ShieldCheck,
+  QrCode,
+  ArrowRight,
+  ExternalLink,
+  Plus,
+  Trash2,
+  Eye,
+  EyeOff,
+  Printer,
+  Star,
+  RotateCcw,
+  Upload,
+  Sparkles,
+  Loader2,
+  CheckCircle2,
+  Users,
+  Copy,
+  KeyRound,
+  RefreshCw,
+  Edit3,
+  Check,
+  Monitor,
+  ChefHat,
+  Tv,
+} from "lucide-react";
+
+type TabId = "overview" | "branding" | "menu" | "operations" | "staff" | "qr";
+
+export default function OwnerDashboardPage() {
+  const {
+    restaurant,
+    categories,
+    menuItems,
+    orders,
+    shift,
+    staffAccounts,
+    updateRestaurant,
+    addStaffAccount,
+    updateStaffAccount,
+    deleteStaffAccount,
+    addMenuItem,
+    updateMenuItem,
+    deleteMenuItem,
+    addCategory,
+    toggleCategory,
+    deleteCategory,
+    resetDemoData,
+  } = useSofra();
+
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
+
+  // New Menu Item State
+  const [newName, setNewName] = useState("");
+  const [newPrice, setNewPrice] = useState("150");
+  const [newCat, setNewCat] = useState(categories[0]?.id || "grills");
+  const [newDesc, setNewDesc] = useState("");
+
+  // New Category State
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatIcon, setNewCatIcon] = useState("🍽️");
+
+  // AI Menu Import State
+  const [importOpen, setImportOpen] = useState(false);
+  const [importRawText, setImportRawText] = useState("");
+  const [importLoading, setImportLoading] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [importedPreview, setImportedPreview] = useState<
+    Array<{ nameAr: string; descAr: string; price: number; categoryId: string; image: string }>
+  >([]);
+
+  // Delivery Zone & Promo Code inputs
+  const [zoneName, setZoneName] = useState("");
+  const [zoneFee, setZoneFee] = useState("25");
+  const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [promoDiscountInput, setPromoDiscountInput] = useState("15");
+
+  // Staff Account State
+  const [staffUsername, setStaffUsername] = useState("");
+  const [staffPassword, setStaffPassword] = useState("1234");
+  const [staffRole, setStaffRole] = useState<StaffRole>("cashier");
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
+  const [editPassVal, setEditPassVal] = useState("");
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
+
+  // Dynamic QR Tables State
+  const [customTableNum, setCustomTableNum] = useState("");
+
+  const validOrders = orders.filter((o) => o.status !== "rejected");
+  const totalRevenue = validOrders.reduce((s, o) => s + o.total, 0);
+  const avgOrder = validOrders.length > 0 ? totalRevenue / validOrders.length : 0;
+  const ratedOrders = orders.filter((o) => o.rating && o.rating > 0);
+  const avgRating =
+    ratedOrders.length > 0
+      ? (ratedOrders.reduce((s, o) => s + (o.rating || 0), 0) / ratedOrders.length).toFixed(1)
+      : "4.9";
+
+  const baseUrl =
+    typeof window !== "undefined" ? window.location.origin : "https://sofraos.com";
+
+  const handleAddItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    addMenuItem({
+      id: `m-${Date.now()}`,
+      categoryId: newCat,
+      nameAr: newName.trim(),
+      nameEn: newName.trim(),
+      descAr: newDesc.trim() || "طبق طازج محضر يومياً بأجود المكونات",
+      descEn: newDesc.trim() || "Freshly prepared daily",
+      price: Number(newPrice) || 100,
+      image:
+        "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+      available: true,
+      addons: [],
+    });
+    setNewName("");
+    setNewDesc("");
+  };
+
+  const handleImportAnalyze = async (file?: File) => {
+    setImportLoading(true);
+    setImportNotice(null);
+    try {
+      let rawText = importRawText;
+      let imageBase64 = "";
+      let mimeType = "image/jpeg";
+
+      if (file) {
+        if (file.type.startsWith("image/") || file.type === "application/pdf") {
+          mimeType = file.type;
+          imageBase64 = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.readAsDataURL(file);
+          });
+        } else {
+          rawText = await file.text();
+          setImportRawText(rawText);
+        }
+      }
+
+      const res = await fetch("/api/import-menu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText, imageBase64, mimeType }),
+      });
+      const data = await res.json();
+      if (data.message) setImportNotice(data.message);
+      if (Array.isArray(data.items)) {
+        setImportedPreview(data.items);
+      }
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
+  const confirmImportAll = () => {
+    importedPreview.forEach((dish, idx) => {
+      addMenuItem({
+        id: `imp-${Date.now()}-${idx}`,
+        categoryId: dish.categoryId || "grills",
+        nameAr: dish.nameAr,
+        nameEn: dish.nameAr,
+        descAr: dish.descAr,
+        descEn: dish.descAr,
+        price: dish.price,
+        image: dish.image,
+        available: true,
+        addons: [],
+      });
+    });
+    setImportedPreview([]);
+    setImportRawText("");
+    setImportOpen(false);
+  };
+
+  const peakHours = [
+    { hour: "1 ظ", pct: 25 },
+    { hour: "3 ع", pct: 48 },
+    { hour: "5 م", pct: 62 },
+    { hour: "7 م", pct: 85 },
+    { hour: "9 م", pct: 100 },
+    { hour: "11 م", pct: 74 },
+  ];
+
+  const tableCount = Math.max(1, restaurant.tableCount || 5);
+
+  return (
+    <div className="min-h-screen bg-[#07080B] text-zinc-100">
+      {/* Executive Glass Header */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-4 py-3 no-print">
+        <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <div className="relative shrink-0">
+              <span className="absolute -inset-1 rounded-xl bg-amber-500/30 blur-md" />
+              <div className="relative h-10 w-10 rounded-xl border border-amber-400/50 bg-zinc-950 p-0.5 overflow-hidden shadow-lg">
+                <img
+                  src="/images/logo.jpg"
+                  alt="SofraOS"
+                  className="h-full w-full rounded-lg object-cover"
+                />
+              </div>
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-black flex items-center gap-1.5 flex-wrap">
+                <span className="bg-gradient-to-l from-amber-300 via-amber-400 to-amber-500 bg-clip-text text-transparent">
+                  لوحة التحكم
+                </span>
+                <span className="text-zinc-500">—</span>
+                <span className="text-white">{restaurant.nameAr}</span>
+              </h1>
+              <p className="text-[11px] text-zinc-400">
+                أي تعديل هنا يسمّع لحظياً في المنيو والكاشير والمطبخ
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/m/${restaurant.slug}?table=4`}
+              target="_blank"
+              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>معاينة المنيو</span>
+            </Link>
+            <Link
+              href="/pos"
+              className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/10 transition"
+            >
+              الكاشير POS
+            </Link>
+            <button
+              onClick={resetDemoData}
+              title="إعادة ضبط بيانات الديمو"
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-amber-400 transition"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl p-4 sm:p-6 grid gap-6 lg:grid-cols-12">
+        {/* Sidebar Navigation */}
+        <aside className="no-scrollbar lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print">
+          {[
+            { id: "overview", label: "التقارير والـ Z-Report", icon: LayoutDashboard },
+            { id: "branding", label: "الهوية والقوالب الـ 3D", icon: Palette },
+            { id: "menu", label: "إدارة المنيو والأصناف", icon: UtensilsCrossed },
+            { id: "operations", label: "المطبخ، الضرائب والأمان", icon: ShieldCheck },
+            { id: "staff", label: "طاقم العمل وروابط PIN", icon: Users },
+            { id: "qr", label: "مركز الـ QR والترابيزات", icon: QrCode },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as TabId)}
+                className={`shrink-0 lg:w-full flex items-center gap-2.5 rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold transition border ${
+                  active
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 border-amber-300 text-zinc-950 font-black shadow-lg shadow-amber-500/20"
+                    : "bg-[#0E1117] border-white/10 text-zinc-300 hover:border-white/20 hover:text-white"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* Main Content Area */}
+        <main className="lg:col-span-9 space-y-6">
+          {/* 1. OVERVIEW & Z-REPORT */}
+          {activeTab === "overview" && (
+            <div className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
+                  <p className="text-xs text-zinc-400">إجمالي المبيعات</p>
+                  <p className="text-2xl font-black text-amber-400 mt-1 tabular-nums">
+                    {totalRevenue.toFixed(0)} ج.م
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
+                  <p className="text-xs text-zinc-400">عدد الأوردرات</p>
+                  <p className="text-2xl font-black text-white mt-1 tabular-nums">{validOrders.length}</p>
+                </div>
+                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
+                  <p className="text-xs text-zinc-400">متوسط الفاتورة</p>
+                  <p className="text-2xl font-black text-emerald-400 mt-1 tabular-nums">
+                    {avgOrder.toFixed(0)} ج.م
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
+                  <p className="text-xs text-zinc-400">تقييم العملاء</p>
+                  <p className="text-2xl font-black text-amber-400 mt-1 flex items-center gap-1 tabular-nums">
+                    {avgRating} <Star className="h-5 w-5 fill-amber-400" />
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
+                  <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
+                  <div className="flex items-end justify-between gap-2 h-40 pt-4">
+                    {peakHours.map((p) => (
+                      <div key={p.hour} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
+                        <div
+                          style={{ height: `${p.pct}%` }}
+                          className="w-full max-w-[34px] rounded-t-lg bg-gradient-to-t from-amber-600 to-amber-400"
+                        />
+                        <span className="text-[11px] text-zinc-400 font-semibold">{p.hour}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        shift.isOpen
+                          ? "bg-emerald-500/20 text-emerald-400"
+                          : "bg-zinc-700 text-zinc-300"
+                      }`}
+                    >
+                      {shift.isOpen ? "وردية مفتوحة" : "وردية مغلقة"}
+                    </span>
+                  </div>
+                  <div className="space-y-2 text-xs pt-2">
+                    <div className="flex justify-between text-zinc-300">
+                      <span>الكاشير المسؤول:</span>
+                      <span className="font-bold text-white">{shift.cashierName}</span>
+                    </div>
+                    <div className="flex justify-between text-zinc-300">
+                      <span>رصيد بداية الوردية:</span>
+                      <span className="font-bold">{shift.openingCash} ج.م</span>
+                    </div>
+                    <div className="flex justify-between text-zinc-300">
+                      <span>مبيعات الكاش:</span>
+                      <span className="font-bold text-emerald-400">
+                        {validOrders
+                          .filter((o) => o.paymentMethod === "cash")
+                          .reduce((s, o) => s + o.total, 0)
+                          .toFixed(0)}{" "}
+                        ج.م
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-zinc-300">
+                      <span>فيزا / إنستاباي:</span>
+                      <span className="font-bold text-sky-400">
+                        {validOrders
+                          .filter((o) => o.paymentMethod !== "cash")
+                          .reduce((s, o) => s + o.total, 0)
+                          .toFixed(0)}{" "}
+                        ج.م
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. BRANDING & 3D TEMPLATES WITH GLOWING ANIMATED 3D PHONE */}
+          {activeTab === "branding" && (
+            <div className="grid gap-6 xl:grid-cols-12 items-start">
+              <div className="xl:col-span-7 rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-6">
+                <div>
+                  <h2 className="text-lg font-black text-white">هوية المطعم وتصميم المنيو</h2>
+                  <p className="text-xs text-zinc-400">كل تعديل يظهر فوراً على الموبايل الـ 3D المضيء</p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-1.5">
+                      اسم المطعم (عربي)
+                    </label>
+                    <input
+                      type="text"
+                      value={restaurant.nameAr}
+                      onChange={(e) => updateRestaurant({ nameAr: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-1.5">
+                      الوصف المختصر
+                    </label>
+                    <input
+                      type="text"
+                      value={restaurant.taglineAr}
+                      onChange={(e) => updateRestaurant({ taglineAr: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-1.5">
+                      اختصار اللوجو
+                    </label>
+                    <input
+                      type="text"
+                      value={restaurant.logoText}
+                      onChange={(e) => updateRestaurant({ logoText: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-1.5">
+                      اللون الأساسي للمنيو
+                    </label>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <input
+                        type="color"
+                        value={restaurant.primaryColor}
+                        onChange={(e) => updateRestaurant({ primaryColor: e.target.value })}
+                        className="h-9 w-12 rounded-lg bg-transparent cursor-pointer"
+                      />
+                      {["#f59e0b", "#10b981", "#2646e8", "#e11d48", "#8b5cf6"].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => updateRestaurant({ primaryColor: c })}
+                          style={{ backgroundColor: c }}
+                          className={`h-7 w-7 rounded-full border-2 transition ${
+                            restaurant.primaryColor === c ? "border-white scale-110" : "border-transparent"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4 Arabic Fonts */}
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2">
+                    الخط العربي للمنيو (4 خطوط فخمة)
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { id: "cairo", label: "Cairo" },
+                      { id: "tajawal", label: "Tajawal" },
+                      { id: "ibm", label: "IBM Plex" },
+                      { id: "readex", label: "Readex Pro" },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        onClick={() => updateRestaurant({ fontFamily: f.id as FontFamilyKey })}
+                        className={`rounded-xl border p-2.5 text-xs font-bold transition ${
+                          restaurant.fontFamily === f.id
+                            ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                            : "border-white/10 bg-white/5 text-zinc-300"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3 Menu Templates */}
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-2">قالب المنيو</label>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    {[
+                      { id: "modern-dark", title: "مودرن داكن", desc: "زجاجي 3D فاخر" },
+                      { id: "classic-light", title: "كلاسيك فاتح", desc: "مريح للعائلات" },
+                      { id: "street-fast", title: "ستريت فود", desc: "إضافة سريعة 2×2" },
+                    ].map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        onClick={() => updateRestaurant({ template: tpl.id as MenuTemplateKey })}
+                        className={`rounded-2xl border p-3 text-right transition ${
+                          restaurant.template === tpl.id
+                            ? "border-amber-500 bg-amber-500/15"
+                            : "border-white/10 bg-white/5 hover:bg-white/10"
+                        }`}
+                      >
+                        <p className="font-extrabold text-xs text-white">{tpl.title}</p>
+                        <p className="text-[10px] text-zinc-400 mt-0.5">{tpl.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Card Style & Toggles */}
+                <div className="grid gap-4 sm:grid-cols-2 border-t border-white/10 pt-4">
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 mb-2">شكل الكروت</label>
+                    <div className="grid grid-cols-3 gap-2 text-[11px] font-bold">
+                      {[
+                        { id: "glass", label: "زجاجي 3D" },
+                        { id: "rounded", label: "دائري ناعم" },
+                        { id: "sharp", label: "حاد عصري" },
+                      ].map((cs) => (
+                        <button
+                          key={cs.id}
+                          onClick={() =>
+                            updateRestaurant({ cardStyle: cs.id as "glass" | "rounded" | "sharp" })
+                          }
+                          className={`rounded-xl border py-2 transition ${
+                            (restaurant.cardStyle || "glass") === cs.id
+                              ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                              : "border-white/10 bg-white/5 text-zinc-300"
+                          }`}
+                        >
+                          {cs.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 justify-end">
+                    <label className="w-full flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3 cursor-pointer">
+                      <span className="text-xs font-bold text-zinc-200">عرض السعرات الحرارية</span>
+                      <input
+                        type="checkbox"
+                        checked={restaurant.showCalories ?? true}
+                        onChange={(e) => updateRestaurant({ showCalories: e.target.checked })}
+                        className="accent-amber-500 h-4 w-4"
+                      />
+                    </label>
+                    <label className="w-full flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3 cursor-pointer">
+                      <span className="text-xs font-bold text-zinc-200">إيموجي الأقسام متحركة</span>
+                      <input
+                        type="checkbox"
+                        checked={restaurant.animatedEmojis ?? true}
+                        onChange={(e) => updateRestaurant({ animatedEmojis: e.target.checked })}
+                        className="accent-amber-500 h-4 w-4"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* LIVE GLOWING & FLOATING 3D PHONE PREVIEW */}
+              <div className="xl:col-span-5 flex flex-col items-center justify-center sticky top-24 py-4">
+                <div className="relative">
+                  {/* Dynamic Ambient Glow Behind Phone */}
+                  <div
+                    style={{
+                      background: `radial-gradient(circle, ${restaurant.primaryColor}40 0%, rgba(16,185,129,0.12) 45%, transparent 72%)`,
+                    }}
+                    className="pointer-events-none absolute -inset-10 blur-2xl"
+                  />
+
+                  <motion.div
+                    animate={{ y: [0, -7, 0] }}
+                    transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+                    whileHover={{ rotateY: 0, rotateX: 0, scale: 1.02 }}
+                    className="relative w-[300px] sm:w-[320px] rounded-[44px] border-[6px] border-zinc-800 bg-zinc-950 p-2.5 shadow-[0_35px_80px_-15px_rgba(0,0,0,0.95),inset_0_1px_1px_rgba(255,255,255,0.2)] ring-1 ring-white/20 transition-all duration-500"
+                    style={{
+                      transform: "perspective(1200px) rotateY(8deg) rotateX(3deg)",
+                    }}
+                  >
+                    <div className="mx-auto mb-2 h-5 w-24 rounded-full bg-black border border-white/10 flex items-center justify-center">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    </div>
+
+                    <div
+                      className={`no-scrollbar font-${restaurant.fontFamily} h-[540px] overflow-y-auto rounded-[32px] border border-white/10 transition-colors duration-300 ${
+                        restaurant.template === "classic-light"
+                          ? "bg-[#FAF8F5] text-zinc-900"
+                          : "bg-[#09090B] text-zinc-100"
+                      }`}
+                    >
+                      <div className="relative h-32 w-full">
+                        <img
+                          src={restaurant.bannerUrl}
+                          alt="Banner"
+                          className="h-full w-full object-cover"
+                        />
+                        <div
+                          className={`absolute inset-0 ${
+                            restaurant.template === "classic-light"
+                              ? "bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/65 to-transparent"
+                              : "bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-transparent"
+                          }`}
+                        />
+                        <div className="absolute bottom-2 inset-x-3 flex items-center gap-2">
+                          {restaurant.logoUrl ? (
+                            <img
+                              src={restaurant.logoUrl}
+                              alt={restaurant.nameAr}
+                              className="h-9 w-9 rounded-xl object-cover shrink-0 shadow ring-1 ring-white/20"
+                            />
+                          ) : (
+                            <div
+                              style={{ backgroundColor: restaurant.primaryColor }}
+                              className="h-9 w-9 rounded-xl flex items-center justify-center text-zinc-950 font-black text-xs shrink-0 shadow"
+                            >
+                              {restaurant.logoText}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold truncate">{restaurant.nameAr}</p>
+                            <p className="text-[9px] opacity-75 truncate">{restaurant.taglineAr}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 py-2.5">
+                        <span
+                          style={{ backgroundColor: restaurant.primaryColor, color: "#09090b" }}
+                          className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold"
+                        >
+                          الكل
+                        </span>
+                        {categories.slice(0, 3).map((c, idx) => (
+                          <span
+                            key={c.id}
+                            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 ${
+                              restaurant.template === "classic-light"
+                                ? "bg-zinc-200 text-zinc-700"
+                                : "bg-white/10 text-zinc-300"
+                            }`}
+                          >
+                            {restaurant.animatedEmojis !== false ? (
+                              <motion.span
+                                animate={{ y: [0, -2, 0] }}
+                                transition={{ duration: 1.8, repeat: Infinity, delay: idx * 0.25 }}
+                              >
+                                {c.icon}
+                              </motion.span>
+                            ) : (
+                              <span>{c.icon}</span>
+                            )}
+                            <span>{c.nameAr}</span>
+                          </span>
+                        ))}
+                      </div>
+
+                      <div
+                        className={`px-3 pb-16 ${
+                          restaurant.template === "street-fast"
+                            ? "grid grid-cols-2 gap-2"
+                            : "space-y-2.5"
+                        }`}
+                      >
+                        {menuItems.slice(0, 4).map((item) => (
+                          <div
+                            key={item.id}
+                            className={`overflow-hidden p-2 transition-all duration-300 ${
+                              restaurant.cardStyle === "sharp"
+                                ? `rounded-[4px] border-2 ${
+                                    restaurant.template === "classic-light"
+                                      ? "bg-white border-zinc-900/25"
+                                      : "bg-zinc-950 border-white/25"
+                                  }`
+                                : restaurant.cardStyle === "rounded"
+                                ? `rounded-[24px] border ${
+                                    restaurant.template === "classic-light"
+                                      ? "bg-white border-zinc-200 shadow-md"
+                                      : "bg-zinc-900/80 border-white/10"
+                                  }`
+                                : `rounded-2xl border backdrop-blur-xl ${
+                                    restaurant.template === "classic-light"
+                                      ? "bg-white/80 border-white shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
+                                      : "bg-gradient-to-br from-white/[0.1] to-white/[0.02] border-white/20 border-t-white/35 shadow-[0_10px_25px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                                  }`
+                            } ${
+                              restaurant.template === "street-fast"
+                                ? "flex flex-col gap-1.5"
+                                : restaurant.template === "classic-light"
+                                ? "flex flex-row items-center gap-2.5"
+                                : "flex gap-2.5"
+                            }`}
+                          >
+                            <img
+                              src={item.image}
+                              alt={item.nameAr}
+                              className={
+                                restaurant.template === "street-fast"
+                                  ? "aspect-[16/10] w-full rounded-lg object-cover object-center"
+                                  : "h-14 w-14 rounded-xl object-cover object-center shrink-0"
+                              }
+                            />
+                            <div className="flex-1 min-w-0 flex flex-col justify-between">
+                              <p className="text-[11px] font-extrabold truncate mt-0.5">{item.nameAr}</p>
+                              <div className="flex items-center justify-between mt-1">
+                                <span
+                                  style={{ color: restaurant.primaryColor }}
+                                  className="text-[11px] font-black"
+                                >
+                                  {item.price} ج.م
+                                </span>
+                                <span
+                                  style={{ backgroundColor: restaurant.primaryColor }}
+                                  className="h-5 w-5 rounded-md flex items-center justify-center text-[11px] font-black text-zinc-950"
+                                >
+                                  +
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </motion.div>
+                </div>
+                <p className="mt-4 text-[11px] text-zinc-400">
+                  معاينة 3D تفاعلية — مرّر الماوس على الموبايل لاعتداله
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 3. MENU & CATEGORIES MANAGEMENT + AI IMPORT */}
+          {activeTab === "menu" && (
+            <div className="space-y-6">
+              {/* Custom Categories Manager */}
+              <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-black text-white text-sm">أقسام المنيو (تقدر تضيف أو تخفي أي قسم)</h3>
+                    <p className="text-[11px] text-zinc-400">
+                      لو مطعمك بيقدم بيتزا، حلويات، أو قهوة مختصة — ضيف أقسامك الخاصة هنا
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={newCatIcon}
+                    onChange={(e) => setNewCatIcon(e.target.value)}
+                    placeholder="🍕"
+                    className="w-14 text-center rounded-xl border border-white/10 bg-zinc-950 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    placeholder="اسم القسم الجديد (مثلاً: بيتزا إيطالي)"
+                    className="flex-1 min-w-[180px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newCatName.trim()) return;
+                      const id = `cat-${Date.now()}`;
+                      addCategory({
+                        id,
+                        nameAr: newCatName.trim(),
+                        nameEn: newCatName.trim(),
+                        icon: newCatIcon.trim() || "🍽️",
+                        active: true,
+                      });
+                      setNewCat(id);
+                      setNewCatName("");
+                    }}
+                    className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    + إضافة قسم
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((cat) => {
+                    const isActive = cat.active !== false;
+                    return (
+                      <div
+                        key={cat.id}
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          isActive
+                            ? "border-sky-500/35 bg-sky-500/10 text-white"
+                            : "border-white/10 bg-white/5 text-zinc-500 opacity-60"
+                        }`}
+                      >
+                        <span>{cat.icon}</span>
+                        <span>{cat.nameAr}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleCategory(cat.id)}
+                          title={isActive ? "إخفاء القسم" : "إظهار القسم"}
+                          className="text-sky-400 hover:text-sky-300"
+                        >
+                          {isActive ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCategory(cat.id)}
+                          className="text-zinc-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <form onSubmit={handleAddItem} className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-bold text-white flex items-center gap-2">
+                    <Plus className="h-4 w-4 text-amber-400" />
+                    إضافة صنف جديد للمنيو
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setImportOpen(true)}
+                    className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-extrabold text-amber-300 hover:bg-amber-500/25 transition"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>استيراد منيو بالـ AI (PDF / CSV / صورة)</span>
+                  </button>
+                </div>
+
+                {/* Clickable Category Pills (No ugly <select>!) */}
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">اختر القسم:</label>
+                  <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+                    {categories.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setNewCat(c.id)}
+                        className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold border transition flex items-center gap-1.5 ${
+                          newCat === c.id
+                            ? "bg-amber-500 border-amber-400 text-zinc-950 font-black"
+                            : "bg-zinc-950 border-white/10 text-zinc-300 hover:border-white/25"
+                        }`}
+                      >
+                        <span>{c.icon}</span>
+                        <span>{c.nameAr}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="اسم الصنف"
+                    required
+                    className="sm:col-span-2 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    value={newPrice}
+                    onChange={(e) => setNewPrice(e.target.value)}
+                    placeholder="السعر (ج.م)"
+                    className="rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm font-bold text-amber-400 focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    value={newDesc}
+                    onChange={(e) => setNewDesc(e.target.value)}
+                    placeholder="وصف قصير للطبق..."
+                    className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    إضافة للمنيو
+                  </button>
+                </div>
+              </form>
+
+              <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
+                <h3 className="font-bold text-white">الأصناف الحالية ({menuItems.length})</h3>
+                <div className="space-y-2.5">
+                  {menuItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={item.image}
+                          alt={item.nameAr}
+                          className="h-12 w-12 rounded-lg object-cover shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-white truncate">{item.nameAr}</p>
+                          <p className="text-xs text-amber-400 font-bold">{item.price} ج.م</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => updateMenuItem(item.id, { available: !item.available })}
+                          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            item.available
+                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                              : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                          }`}
+                        >
+                          {item.available ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                          {item.available ? "متاح" : "نفذت الكمية"}
+                        </button>
+                        <button
+                          onClick={() => deleteMenuItem(item.id)}
+                          className="rounded-lg bg-white/5 p-2 text-zinc-400 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. OPERATIONS, RECEIPT DESIGNER, TAXES & SECURITY */}
+          {activeTab === "operations" && (
+            <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-6 space-y-6">
+              <div>
+                <h2 className="text-lg font-extrabold text-white">وضع المطبخ والطباعة</h2>
+                <div className="grid gap-3 sm:grid-cols-2 mt-3">
+                  <button
+                    onClick={() => updateRestaurant({ kitchenMode: "printer-only" })}
+                    className={`rounded-2xl border p-4 text-right ${
+                      restaurant.kitchenMode === "printer-only"
+                        ? "border-amber-500 bg-amber-500/15"
+                        : "border-white/10 bg-white/5"
+                    }`}
+                  >
+                    <p className="font-extrabold text-sm text-white">
+                      وضع الطابعة الحرارية فقط (بدون شاشة مطبخ)
+                    </p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      مناسب لمطاعم أسوان والمحافظات: يطبع بون عميل + بون مطبخ بدون أسعار تلقائياً.
+                    </p>
+                  </button>
+                  <button
+                    onClick={() => updateRestaurant({ kitchenMode: "kds" })}
+                    className={`rounded-2xl border p-4 text-right ${
+                      restaurant.kitchenMode === "kds"
+                        ? "border-amber-500 bg-amber-500/15"
+                        : "border-white/10 bg-white/5"
+                    }`}
+                  >
+                    <p className="font-extrabold text-sm text-white">وضع شاشة المطبخ التفاعلية (KDS)</p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      يعرض الأوردرات على تابلت/شاشة في المطبخ بنظام شبكة كروت ثابتة ومؤقت.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3 border-t border-white/10 pt-5">
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1">ضريبة القيمة المضافة %</label>
+                  <input
+                    type="number"
+                    value={restaurant.vatRate}
+                    onChange={(e) => updateRestaurant({ vatRate: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1">الخدمة (صالة) %</label>
+                  <input
+                    type="number"
+                    value={restaurant.serviceRate}
+                    onChange={(e) => updateRestaurant({ serviceRate: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1">كود الجلسة اليومي (PIN)</label>
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={restaurant.dailyPin}
+                    onChange={(e) => updateRestaurant({ dailyPin: e.target.value })}
+                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm font-mono font-bold text-amber-400"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-white/10 pt-5 text-sm">
+                <h3 className="font-bold text-white mb-2">إعدادات منظومة الحماية (Anti-Spam)</h3>
+                {[
+                  { key: "geofencingEnabled", label: "التحقق من الموقع الجغرافي للصالة (Geofencing 80m)" },
+                  { key: "pinRequired", label: "طلب كود الجلسة اليومي (Dynamic PIN) للصالة" },
+                  { key: "autoPrintDineIn", label: "طباعة أوردرات الصالة تلقائياً بعد التحقق" },
+                  { key: "deliveryOtpRequired", label: "تأكيد رقم الموبايل (OTP) لأوردرات الدليفري" },
+                  { key: "wifiWhitelistEnabled", label: "قصر أوردرات الصالة على واي فاي المطعم (اختياري)" },
+                ].map((toggle) => {
+                  const val = restaurant[toggle.key as keyof typeof restaurant] as boolean;
+                  return (
+                    <button
+                      key={toggle.key}
+                      type="button"
+                      onClick={() => updateRestaurant({ [toggle.key]: !val })}
+                      className={`w-full flex items-center justify-between rounded-2xl border p-3.5 transition ${
+                        val
+                          ? "border-sky-500/40 bg-sky-500/[0.08] shadow-[0_0_20px_rgba(14,165,233,0.12)]"
+                          : "border-white/10 bg-white/[0.02]"
+                      }`}
+                    >
+                      <span className="text-xs font-bold text-zinc-100">{toggle.label}</span>
+                      <span
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-all duration-300 ${
+                          val
+                            ? "bg-sky-500 shadow-[0_0_16px_rgba(56,189,248,0.75)]"
+                            : "bg-zinc-800 border border-white/15"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-300 ${
+                            val ? "-translate-x-6" : "-translate-x-1"
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Receipt Designer */}
+              <div className="border-t border-white/10 pt-5 space-y-3">
+                <h3 className="font-bold text-white text-sm">تخصيص شكل البون الحراري (Receipt Designer)</h3>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">مقاس الورق</label>
+                    <select
+                      value={restaurant.receiptConfig?.paperWidth || "80mm"}
+                      onChange={(e) =>
+                        updateRestaurant({
+                          receiptConfig: {
+                            paperWidth: e.target.value as "80mm" | "58mm",
+                            headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                            footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                          },
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="80mm">80mm (طابعة كاشير قياسية)</option>
+                      <option value="58mm">58mm (طابعة بلوتوث صغيرة)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">رسالة أعلى البون</label>
+                    <input
+                      type="text"
+                      value={restaurant.receiptConfig?.headerNote || ""}
+                      onChange={(e) =>
+                        updateRestaurant({
+                          receiptConfig: {
+                            paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                            headerNote: e.target.value,
+                            footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                          },
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">رسالة أسفل البون</label>
+                    <input
+                      type="text"
+                      value={restaurant.receiptConfig?.footerNote || ""}
+                      onChange={(e) =>
+                        updateRestaurant({
+                          receiptConfig: {
+                            paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                            headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                            footerNote: e.target.value,
+                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                          },
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Delivery Zones */}
+              <div className="border-t border-white/10 pt-5 space-y-3">
+                <h3 className="font-bold text-white text-sm">مناطق التوصيل وأسعارها</h3>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={zoneName}
+                    onChange={(e) => setZoneName(e.target.value)}
+                    placeholder="اسم المنطقة (مثلاً: المسلة)"
+                    className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    value={zoneFee}
+                    onChange={(e) => setZoneFee(e.target.value)}
+                    placeholder="الرسوم"
+                    className="w-24 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!zoneName.trim()) return;
+                      updateRestaurant({
+                        deliveryZones: [
+                          ...restaurant.deliveryZones,
+                          {
+                            id: `z-${Date.now()}`,
+                            nameAr: zoneName.trim(),
+                            nameEn: zoneName.trim(),
+                            fee: Number(zoneFee) || 20,
+                          },
+                        ],
+                      });
+                      setZoneName("");
+                    }}
+                    className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950"
+                  >
+                    إضافة منطقة
+                  </button>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {restaurant.deliveryZones.map((z) => (
+                    <div
+                      key={z.id}
+                      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                    >
+                      <span className="font-bold text-white">{z.nameAr}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-amber-400 font-bold">{z.fee} ج.م</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRestaurant({
+                              deliveryZones: restaurant.deliveryZones.filter((x) => x.id !== z.id),
+                            })
+                          }
+                          className="text-zinc-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Promo Codes */}
+              <div className="border-t border-white/10 pt-5 space-y-3">
+                <h3 className="font-bold text-white text-sm">كوبونات الخصم (Promo Codes)</h3>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={promoCodeInput}
+                    onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                    placeholder="كود الخصم (مثلاً: VIP20)"
+                    className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white"
+                  />
+                  <input
+                    type="number"
+                    value={promoDiscountInput}
+                    onChange={(e) => setPromoDiscountInput(e.target.value)}
+                    placeholder="نسبة %"
+                    className="w-24 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!promoCodeInput.trim()) return;
+                      updateRestaurant({
+                        promoCodes: [
+                          ...restaurant.promoCodes,
+                          {
+                            code: promoCodeInput.trim(),
+                            discountPercent: Number(promoDiscountInput) || 10,
+                            active: true,
+                          },
+                        ],
+                      });
+                      setPromoCodeInput("");
+                    }}
+                    className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950"
+                  >
+                    إنشاء كوبون
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {restaurant.promoCodes.map((p) => (
+                    <div
+                      key={p.code}
+                      className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs"
+                    >
+                      <span className="font-mono font-bold text-amber-400">{p.code}</span>
+                      <span className="text-zinc-300">({p.discountPercent}%)</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRestaurant({
+                            promoCodes: restaurant.promoCodes.filter((x) => x.code !== p.code),
+                          })
+                        }
+                        className="text-zinc-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. STAFF ACCOUNTS & PIN-PROTECTED DEVICE LINKS (REDESIGNED) */}
+          {activeTab === "staff" && (
+            <div className="space-y-6">
+              {/* Direct Screen Links with 4-Digit PIN */}
+              <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5">
+                <div>
+                  <h2 className="text-lg font-black text-white flex items-center gap-2">
+                    <KeyRound className="h-5 w-5 text-amber-400" />
+                    <span>روابط الشاشات المباشرة بكود PIN</span>
+                  </h2>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    افتح الرابط على جهاز الكاشير أو التابلت أو التلفزيون، واكتب الـ PIN لتشغيل الشاشة فوراً
+                  </p>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-3">
+                  {[
+                    {
+                      key: "pos",
+                      title: "شاشة الكاشير POS",
+                      path: "/pos?access=pin",
+                      icon: Monitor,
+                      accent: "text-amber-400 border-t-amber-400/60",
+                    },
+                    {
+                      key: "kds",
+                      title: "شاشة المطبخ KDS",
+                      path: "/kds?access=pin",
+                      icon: ChefHat,
+                      accent: "text-rose-400 border-t-rose-400/60",
+                    },
+                    {
+                      key: "queue",
+                      title: "شاشة انتظار العملاء TV",
+                      path: "/queue?access=pin",
+                      icon: Tv,
+                      accent: "text-emerald-400 border-t-emerald-400/60",
+                    },
+                  ].map((scr) => {
+                    const Icon = scr.icon;
+                    const pinVal =
+                      restaurant.screenPins?.[scr.key as "pos" | "kds" | "queue"] || "1122";
+                    const fullLink = `${baseUrl}${scr.path}`;
+                    return (
+                      <div
+                        key={scr.key}
+                        className={`rounded-2xl border border-white/10 border-t-2 ${scr.accent} bg-[#13161F] p-4 space-y-3.5`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-sm text-white">{scr.title}</span>
+                          <Icon className="h-4 w-4 opacity-80" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-zinc-400 mb-1">كود الـ PIN</label>
+                          <input
+                            type="text"
+                            maxLength={4}
+                            value={pinVal}
+                            onChange={(e) =>
+                              updateRestaurant({
+                                screenPins: {
+                                  pos: restaurant.screenPins?.pos || "1122",
+                                  kds: restaurant.screenPins?.kds || "3344",
+                                  queue: restaurant.screenPins?.queue || "5566",
+                                  [scr.key]: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-base font-black text-amber-400 tracking-widest text-center focus:border-amber-500 focus:outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(fullLink);
+                              setCopiedLink(scr.key);
+                              setTimeout(() => setCopiedLink(null), 1500);
+                            }}
+                            className="flex items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>{copiedLink === scr.key ? "تم النسخ" : "نسخ الرابط"}</span>
+                          </button>
+                          <Link
+                            href={scr.path}
+                            target="_blank"
+                            className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>فتح</span>
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Staff Accounts (Clean Username + Password + Role Pills + Inline Edit) */}
+              <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5">
+                <div>
+                  <h3 className="font-black text-white text-base">حسابات الكاشير والموظفين</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    أنشئ يوزر وباسورد لكل موظف، وتقدر تعدّل الباسورد أو توقف الحساب في أي وقت
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#13161F] p-4 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        اسم المستخدم (Username)
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={staffUsername}
+                        onChange={(e) => setStaffUsername(e.target.value.replace(/\s+/g, ""))}
+                        placeholder="ahmed.pos"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm font-mono text-white focus:border-amber-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        كلمة المرور (Password)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={staffPassword}
+                          onChange={(e) => setStaffPassword(e.target.value)}
+                          placeholder="1234"
+                          className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm font-mono font-bold text-amber-400 focus:border-amber-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStaffPassword(String(Math.floor(1000 + Math.random() * 9000)))
+                          }
+                          className="shrink-0 flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-200 hover:border-amber-400/50 hover:text-amber-300 transition"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>توليد</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    {/* Custom Dark Segmented Role Pills (No ugly <select>!) */}
+                    <div className="flex items-center gap-1.5 rounded-xl bg-zinc-950 p-1 border border-white/10 text-xs font-bold">
+                      {[
+                        { id: "cashier", label: "كاشير POS" },
+                        { id: "kitchen", label: "شاشة المطبخ" },
+                        { id: "manager", label: "مدير" },
+                      ].map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => setStaffRole(r.id as StaffRole)}
+                          className={`rounded-lg px-3.5 py-1.5 transition ${
+                            staffRole === r.id
+                              ? "bg-amber-500 text-zinc-950 font-black"
+                              : "text-zinc-400 hover:text-white"
+                          }`}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!staffUsername.trim()) return;
+                        addStaffAccount({
+                          id: `st-${Date.now()}`,
+                          name: staffUsername.trim(),
+                          username: staffUsername.trim(),
+                          password: staffPassword.trim() || "1234",
+                          role: staffRole,
+                          active: true,
+                        });
+                        setStaffUsername("");
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 px-5 py-2.5 text-xs font-black text-zinc-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>إضافة حساب الموظف</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Staff List with Inline Password Edit */}
+                <div className="space-y-2.5">
+                  {(staffAccounts || []).map((st) => {
+                    const isEditing = editingStaffId === st.id;
+                    return (
+                      <div
+                        key={st.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#13161F] p-3.5 text-xs"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-black text-sm text-white">
+                              {st.username}
+                            </span>
+                            <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                              {st.role === "cashier"
+                                ? "كاشير POS"
+                                : st.role === "kitchen"
+                                ? "شاشة المطبخ"
+                                : "مدير"}
+                            </span>
+                          </div>
+                          {isEditing ? (
+                            <div className="flex items-center gap-2 pt-1">
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={editPassVal}
+                                onChange={(e) => setEditPassVal(e.target.value)}
+                                placeholder="الباسورد الجديد"
+                                className="w-32 rounded-lg border border-amber-500/50 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-amber-400 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (editPassVal.trim()) {
+                                    updateStaffAccount(st.id, { password: editPassVal.trim() });
+                                  }
+                                  setEditingStaffId(null);
+                                }}
+                                className="flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-zinc-950"
+                              >
+                                <Check className="h-3 w-3" /> حفظ
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-zinc-400 font-mono">
+                              Password: <strong className="text-zinc-200">{st.password}</strong>
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStaffId(isEditing ? null : st.id);
+                              setEditPassVal(st.password);
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-amber-400/50"
+                          >
+                            <Edit3 className="h-3 w-3 text-amber-400" />
+                            <span>تعديل</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateStaffAccount(st.id, { active: !st.active })}
+                            className={`rounded-lg px-3 py-1.5 font-bold ${
+                              st.active
+                                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                                : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                            }`}
+                          >
+                            {st.active ? "مُفعّل" : "موقوف"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteStaffAccount(st.id)}
+                            className="rounded-lg bg-white/5 p-2 text-zinc-400 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 6. DYNAMIC QR CENTER & TABLE MANAGEMENT */}
+          {activeTab === "qr" && (
+            <div className="space-y-6">
+              <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-4 no-print">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-black text-white">مركز توليد وطباعة أكواد الـ QR</h2>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      السيستم بيولّد كود QR فوري لكل ترابيزة — أي عميل يمسحه بيفتح منيو مطعمك برقم الترابيزة تلقائياً
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => window.print()}
+                    className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    <Printer className="h-4 w-4" />
+                    طباعة جميع البطاقات
+                  </button>
+                </div>
+
+                {/* Add / Remove Tables Controls */}
+                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => updateRestaurant({ tableCount: tableCount + 1 })}
+                    className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>إضافة ترابيزة رقم {tableCount + 1}</span>
+                  </button>
+
+                  {tableCount > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => updateRestaurant({ tableCount: tableCount - 1 })}
+                      className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>حذف آخر ترابيزة ({tableCount})</span>
+                    </button>
+                  )}
+
+                  <div className="flex items-center gap-2 mr-auto">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={customTableNum}
+                      onChange={(e) => setCustomTableNum(e.target.value)}
+                      placeholder="عدد الترابيزات"
+                      className="w-32 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const n = Number(customTableNum);
+                        if (n >= 1 && n <= 100) {
+                          updateRestaurant({ tableCount: n });
+                          setCustomTableNum("");
+                        }
+                      }}
+                      className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-white hover:bg-white/10"
+                    >
+                      تطبيق
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {/* General QR */}
+                <div className="rounded-2xl border-2 border-amber-500/60 bg-white text-zinc-950 p-5 text-center space-y-3 shadow-xl">
+                  <span className="inline-block rounded-full bg-amber-500 px-3 py-0.5 text-[11px] font-extrabold">
+                    QR عام (دليفري وتيك أواي)
+                  </span>
+                  <div className="flex justify-center py-2">
+                    <QRCodeSVG value={`${baseUrl}/m/${restaurant.slug}`} size={130} />
+                  </div>
+                  <p className="font-extrabold text-sm">{restaurant.nameAr}</p>
+                  <p className="text-[11px] text-zinc-600">امسح الكود لتصفح المنيو والطلب</p>
+                </div>
+
+                {/* Dynamic Per-Table QRs */}
+                {Array.from({ length: tableCount }, (_, i) => i + 1).map((tbl) => (
+                  <div
+                    key={tbl}
+                    className="rounded-2xl border border-zinc-300 bg-white text-zinc-950 p-5 text-center space-y-3 shadow-lg"
+                  >
+                    <span className="inline-block rounded-full bg-zinc-900 text-white px-3 py-0.5 text-[11px] font-extrabold">
+                      ترابيزة رقم {tbl}
+                    </span>
+                    <div className="flex justify-center py-2">
+                      <QRCodeSVG
+                        value={`${baseUrl}/m/${restaurant.slug}?table=${tbl}`}
+                        size={130}
+                      />
+                    </div>
+                    <p className="font-extrabold text-sm">{restaurant.nameAr}</p>
+                    <p className="text-[11px] text-zinc-600">
+                      كود الجلسة اليومي:{" "}
+                      <span className="font-mono font-bold">{restaurant.dailyPin}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* AI Menu Import Modal */}
+      {importOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setImportOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-3xl bg-[#0E1117] border border-white/15 p-6 space-y-4 max-h-[88vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h3 className="font-extrabold text-white text-base">
+                    استيراد المنيو بالذكاء الاصطناعي (AI Import)
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    ارفع ملف CSV / JSON / صورة منيو ورقي، أو الصق الأصناف والأسعار
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setImportOpen(false)}
+                className="rounded-lg bg-white/10 px-3 py-1 text-xs font-bold text-zinc-300"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 rounded-xl border border-dashed border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 cursor-pointer hover:bg-amber-500/15">
+                <Upload className="h-4 w-4" />
+                <span>اختر ملف (PDF / صورة منيو / CSV / JSON)</span>
+                <input
+                  type="file"
+                  accept=".csv,.txt,.json,.pdf,image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImportAnalyze(f);
+                  }}
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const aiPrompt = `استخرج كل الأصناف من المنيو المرفق بصيغة JSON array فقط بدون أي كلام زيادة، بحيث كل عنصر يحتوي على:
+[{"nameAr": "اسم الصنف", "descAr": "وصف مختصر", "price": 150, "categoryId": "grills", "image": ""}]`;
+                  navigator.clipboard?.writeText(aiPrompt);
+                  setCopiedPrompt(true);
+                  setTimeout(() => setCopiedPrompt(false), 2000);
+                }}
+                className="flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2.5 text-xs font-bold text-sky-300 hover:bg-sky-500/25 transition"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>{copiedPrompt ? "تم نسخ البرومبت ✓" : "انسخ برومبت لـ ChatGPT / Gemini"}</span>
+              </button>
+            </div>
+
+            {importNotice && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-bold text-amber-200">
+                {importNotice}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-400 mb-1.5">
+                أو الصق المنيو هنا:
+              </label>
+              <textarea
+                rows={4}
+                value={importRawText}
+                onChange={(e) => setImportRawText(e.target.value)}
+                placeholder={"طاجن لحمة بالبصل 240 ج.م\nفراخ مشوية عالفحم 210 ج.م\nعصير مانجو فريش 55 ج.م"}
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 p-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={importLoading || !importRawText.trim()}
+              onClick={() => handleImportAnalyze()}
+              className="flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-zinc-950 disabled:opacity-50"
+            >
+              {importLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              <span>تحليل بالـ AI واستخراج الأصناف</span>
+            </button>
+
+            {importedPreview.length > 0 && (
+              <div className="space-y-3 border-t border-white/10 pt-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-emerald-400">
+                    تم استخراج {importedPreview.length} صنف جاهز للإضافة:
+                  </p>
+                  <button
+                    type="button"
+                    onClick={confirmImportAll}
+                    className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    اعتماد وإضافة الكل للمنيو
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {importedPreview.map((d, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-white">{d.nameAr}</p>
+                        <p className="text-[11px] text-zinc-400">{d.descAr}</p>
+                      </div>
+                      <span className="font-black text-amber-400">{d.price} ج.م</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

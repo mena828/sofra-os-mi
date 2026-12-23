@@ -1,0 +1,1054 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
+import { MelorAiWidget } from "@/components/MelorAiWidget";
+import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
+import { PlanTier } from "@/lib/types";
+import {
+  Sparkles,
+  QrCode,
+  Monitor,
+  Printer,
+  ShieldCheck,
+  TrendingUp,
+  Check,
+  Smartphone,
+  ChefHat,
+  LayoutDashboard,
+  Clock,
+  Zap,
+  Globe,
+  Tv,
+  ArrowUpLeft,
+  Star,
+  Layers,
+  CreditCard,
+} from "lucide-react";
+
+// Hero Typography & Metrics Preset:
+// 1 = Original Cairo font + stacked metrics (Saved Preset #1)
+// 2 = Hamdy V2 Bold headline + layered overlapping depth numbers (Preset #2)
+const HERO_STYLE_PRESET: 1 | 2 = 2;
+
+export default function LandingPage() {
+  const [lang, setLang] = useState<"ar" | "en">("ar");
+  const [monthlySales, setMonthlySales] = useState(120000);
+  const [commissionRate, setCommissionRate] = useState(25);
+  const [activeSimTab, setActiveSimTab] = useState<"menu" | "pos" | "kds">("pos");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const [authModal, setAuthModal] = useState<{
+    open: boolean;
+    mode: "login" | "register";
+    plan: PlanTier;
+  }>({ open: false, mode: "register", plan: "growth" });
+  const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
+  const [btnHovered, setBtnHovered] = useState(false);
+
+  const isAr = lang === "ar";
+  const monthlySaved = Math.round((monthlySales * commissionRate) / 100);
+  const yearlySaved = monthlySaved * 12;
+
+  const priceGrowth = billingCycle === "monthly" ? 499 : 399;
+  const priceBusiness = billingCycle === "monthly" ? 1199 : 959;
+
+  const toggleLang = () => {
+    const next = lang === "ar" ? "en" : "ar";
+    setLang(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
+      document.documentElement.lang = next;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#070709] text-zinc-100 overflow-x-hidden">
+      {/* Executive Subtle Ambient Grid & Glow */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div
+          className="absolute inset-0 opacity-[0.035]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
+            backgroundSize: "48px 48px",
+          }}
+        />
+        <div className="absolute -top-48 right-1/4 h-[500px] w-[500px] rounded-full bg-amber-500/12 blur-[140px]" />
+        <div className="absolute top-1/2 -left-32 h-[420px] w-[420px] rounded-full bg-emerald-500/8 blur-[140px]" />
+      </div>
+
+      {/* Floating Centered Glassmorphic Header */}
+      <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
+        <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+          <div className="flex items-center gap-3">
+            <div className="relative shrink-0">
+              <span className="absolute -inset-0.5 rounded-xl bg-amber-500/20 blur-sm" />
+              <div className="relative h-9 w-9 rounded-xl border border-amber-400/40 bg-zinc-950 p-0.5 overflow-hidden shadow-inner">
+                <img
+                  src="/images/logo.jpg"
+                  alt="SofraOS Logo"
+                  className="h-full w-full rounded-lg object-cover"
+                />
+              </div>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-lg font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
+                {isAr ? "سُفرة" : "SofraOS"}
+              </span>
+              <span className="hidden sm:inline text-[11px] font-mono font-bold text-amber-400/80">
+                SofraOS
+              </span>
+            </div>
+          </div>
+
+          <nav className="hidden md:flex items-center gap-7 text-xs font-bold text-zinc-300">
+            <a href="#live-demo" className="hover:text-amber-400 transition-colors">
+              {isAr ? "الشاشات" : "Screens"}
+            </a>
+            <a href="#calculator" className="hover:text-amber-400 transition-colors">
+              {isAr ? "حاسبة التوفير" : "Savings"}
+            </a>
+            <a href="#architecture" className="hover:text-amber-400 transition-colors">
+              {isAr ? "المميزات" : "Features"}
+            </a>
+            <a href="#pricing" className="hover:text-amber-400 transition-colors">
+              {isAr ? "الباقات" : "Pricing"}
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleLang}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-[11px] font-bold text-zinc-300 hover:bg-white/10 transition"
+            >
+              <Globe className="h-3.5 w-3.5 text-amber-400" />
+              <span>{isAr ? "EN" : "عربي"}</span>
+            </button>
+            <button
+              onClick={() => setAuthModal({ open: true, mode: "login", plan: "growth" })}
+              className="hidden sm:inline-flex rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+            >
+              {isAr ? "دخول" : "Sign In"}
+            </button>
+            <button
+              onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-zinc-950 shadow-[0_6px_18px_rgba(245,158,11,0.3)] hover:brightness-110 transition"
+            >
+              {isAr ? "ابدأ مجاناً" : "Start Free"}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section className="relative mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 lg:pt-20 lg:pb-24">
+        <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="lg:col-span-6 space-y-6"
+          >
+            <div className="flex flex-col items-center lg:w-fit space-y-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-bold text-amber-300">
+                <Zap className="h-3.5 w-3.5 text-amber-400" />
+                <span>
+                  {isAr
+                    ? "0% عمولة على كل أوردر — يعمل من المتصفح بدون تحميل تطبيق"
+                    : "0% Commission — Browser-Based Cloud POS & 3D Menu"}
+                </span>
+              </div>
+
+              <h1
+                className={`font-black tracking-tight text-white ${
+                  HERO_STYLE_PRESET === 2
+                    ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.85]"
+                    : "text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
+                }`}
+              >
+                {isAr ? (
+                  <>
+                    <span className="block">النظام السحابي</span>
+                    <span className="block">
+                      المتكامل{" "}
+                      <span className="inline-block py-4 -my-4 px-3 mr-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                        لإدارة مطعمك
+                      </span>
+                    </span>
+                    <span className="block">ومضاعفة مبيعاتك</span>
+                  </>
+                ) : (
+                  <>
+                    The Complete{" "}
+                    <span className="bg-gradient-to-r from-amber-300 to-emerald-400 bg-clip-text text-transparent">
+                      Cloud OS
+                    </span>{" "}
+                    For Modern Restaurants
+                  </>
+                )}
+              </h1>
+            </div>
+
+            <p className="max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
+              {isAr
+                ? "منيو 3D ذكي بـ 3 قوالب، كاشير سحابي يطبع بون حراري 80mm تلقائياً (حتى لو مفيش شاشة في المطبخ)، وحماية متكاملة ضد الطلبات الوهمية."
+                : "3D QR Menu with 3 dynamic templates, Cloud POS with auto 80mm thermal printing, and multi-layer anti-spam protection."}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                href="/m/nile-grill?table=4"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 px-6 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
+              >
+                <Smartphone className="h-4 w-4" />
+                {isAr ? "افتح المنيو التفاعلي الآن" : "Open Live Menu"}
+              </Link>
+              <Link
+                href="/pos"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-bold text-white hover:bg-white/10 transition"
+              >
+                <Monitor className="h-4 w-4 text-emerald-400" />
+                {isAr ? "جرب شاشة الكاشير" : "Try Cloud POS"}
+              </Link>
+            </div>
+
+            {/* Trust Metrics (Preset 1 vs Preset 2 Overlapping Depth Effect) */}
+            {HERO_STYLE_PRESET === 1 ? (
+              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10">
+                <div>
+                  <p className="text-xl sm:text-2xl font-black text-white">0%</p>
+                  <p className="text-[11px] text-zinc-400">{isAr ? "عمولة على الأوردرات" : "Order Commission"}</p>
+                </div>
+                <div>
+                  <p className="text-xl sm:text-2xl font-black text-amber-400">80mm</p>
+                  <p className="text-[11px] text-zinc-400">{isAr ? "طباعة حرارية تلقائية" : "Auto Thermal Print"}</p>
+                </div>
+                <div>
+                  <p className="text-xl sm:text-2xl font-black text-emerald-400">+22%</p>
+                  <p className="text-[11px] text-zinc-400">{isAr ? "زيادة متوسط الفاتورة" : "Avg Ticket Lift"}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-6 border-t border-white/10">
+                {[
+                  {
+                    num: "0%",
+                    label: isAr ? "عمولة على الأوردرات" : "Order Commission",
+                    color: "text-zinc-200",
+                  },
+                  {
+                    num: "80mm",
+                    label: isAr ? "طباعة حرارية تلقائية" : "Auto Thermal Print",
+                    color: "text-amber-400",
+                  },
+                  {
+                    num: "+22%",
+                    label: isAr ? "زيادة متوسط الفاتورة" : "Avg Ticket Lift",
+                    color: "text-emerald-400",
+                  },
+                ].map((m) => (
+                  <div key={m.num} className="relative pt-7 pb-1">
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
+                        WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
+                      }}
+                      className={`pointer-events-none select-none absolute top-0 right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
+                    >
+                      {m.num}
+                    </span>
+                    <p className="relative z-10 text-xs sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                      {m.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+
+          {/* Interactive Executive System Console */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.1 }}
+            className="lg:col-span-6"
+          >
+            <div className="rounded-3xl bg-[#0D0F14]/90 backdrop-blur-2xl p-4 sm:p-6 border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.75)] space-y-4">
+              {/* Console Top Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src="/images/logo.jpg"
+                    alt="SofraOS"
+                    className="h-7 w-7 rounded-lg object-cover ring-1 ring-amber-500/40"
+                  />
+                  <div>
+                    <p className="text-xs font-extrabold text-white">
+                      {isAr ? "نيل جريل — أسوان" : "Nile Grill — Aswan"}
+                    </p>
+                    <p className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      {isAr ? "مربوط لايف بالكاشير والمطبخ" : "Live Synced"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-1 rounded-xl bg-black/40 p-1 border border-white/10 text-[11px] font-bold">
+                  {[
+                    { id: "pos", label: isAr ? "الكاشير" : "POS" },
+                    { id: "menu", label: isAr ? "المنيو" : "Menu" },
+                    { id: "kds", label: isAr ? "المطبخ" : "KDS" },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveSimTab(tab.id as "pos" | "menu" | "kds")}
+                      className={`rounded-lg px-3 py-1.5 transition ${
+                        activeSimTab === tab.id
+                          ? "bg-amber-500 text-zinc-950 font-black"
+                          : "text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Cohesive Monochrome/Amber Console Body */}
+              {activeSimTab === "pos" && (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-[#13161E] p-4 space-y-3">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-black text-zinc-950">
+                          #104
+                        </span>
+                        <div>
+                          <p className="text-xs font-extrabold text-white">صالة • ترابيزة 4</p>
+                          <p className="text-[10px] text-zinc-400">Geofencing ✓ • PIN ✓</p>
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
+                        طُبع 80mm تلقائياً
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-zinc-300">
+                      <div className="flex justify-between">
+                        <span>1× ميكس جريل النيل الملكي</span>
+                        <span className="font-bold text-white">385 ج.م</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>2× كركديه أسواني مثلج</span>
+                        <span className="font-bold text-white">90 ج.م</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
+                      <span className="text-zinc-400">الإجمالي شامل الضريبة</span>
+                      <span className="text-sm font-black text-amber-400">599 ج.م</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/10 bg-[#13161E] p-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                        <Printer className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-white truncate">
+                          طباعة حرارية نسختين (عميل + مطبخ بدون أسعار)
+                        </p>
+                        <p className="text-[11px] text-zinc-400 truncate">
+                          يعمل مباشرة بدون الحاجة لشاشة في المطبخ
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href="/pos"
+                      className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 hover:text-zinc-950 transition"
+                    >
+                      افتح الكاشير
+                    </Link>
+                  </div>
+                </div>
+              )}
+
+              {activeSimTab === "menu" && (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-[#13161E] p-3.5 flex items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <span className="text-[10px] font-bold text-amber-400">الأكثر طلباً</span>
+                      <h4 className="font-extrabold text-white text-sm truncate">
+                        ميكس جريل النيل الملكي
+                      </h4>
+                      <p className="text-[11px] text-zinc-400 truncate">
+                        كفتة + شيش طاووق + ريش ضاني + أرز بسمتي
+                      </p>
+                      <p className="text-sm font-black text-amber-400 pt-0.5">385 ج.م</p>
+                    </div>
+                    <img
+                      src="/images/dish-mix-grill.jpg"
+                      alt="Mix Grill"
+                      className="h-20 w-24 rounded-xl object-cover border border-white/10 shrink-0"
+                    />
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#13161E] px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <span className="font-semibold text-zinc-300">
+                      اقتراح Upsell: كركديه أسواني مثلج
+                    </span>
+                    <span className="font-black text-emerald-400">+45 ج.م</span>
+                  </div>
+                </div>
+              )}
+
+              {activeSimTab === "kds" && (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-[#13161E] overflow-hidden">
+                    <div className="bg-amber-500 text-zinc-950 px-3.5 py-2 flex justify-between items-center text-xs font-black">
+                      <span>#104 • صالة ترابيزة 4</span>
+                      <span>8 دقائق</span>
+                    </div>
+                    <div className="p-3.5 space-y-2 text-xs">
+                      <p className="font-bold text-white">1× ميكس جريل النيل الملكي</p>
+                      <p className="rounded bg-rose-500/20 border border-rose-500/30 px-2 py-1 text-[11px] font-bold text-rose-200">
+                        ملاحظة: بدون بصل في السلطة
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Hardware & Ecosystem Visual Showcase */}
+      <section className="mx-auto max-w-7xl px-4 pb-6 sm:px-6">
+        <div className="glass-panel overflow-hidden rounded-3xl border border-white/15">
+          <div className="grid lg:grid-cols-12 items-center">
+            <div className="lg:col-span-7 relative h-64 sm:h-80 lg:h-[380px]">
+              <img
+                src="/images/hero-system.jpg"
+                alt="منظومة سُفرة للكاشير والمنيو والطباعة الحرارية"
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-l from-[#070709] via-transparent to-transparent hidden lg:block" />
+            </div>
+            <div className="lg:col-span-5 p-6 sm:p-8 space-y-4">
+              <span className="inline-block rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-[11px] font-extrabold text-amber-400">
+                جاهز للتشغيل في أي مطعم
+              </span>
+              <h2 className="text-2xl font-black text-white leading-snug">
+                تابلت الكاشير + موبايل العميل + طابعة 80mm في تناغم لحظي
+              </h2>
+              <p className="text-sm text-zinc-400 leading-relaxed">
+                كل ترابيزة ليها QR Code خاص بيها؛ بمجرد ما العميل يطلب، الأوردر بيوصل للكاشير برقم الترابيزة تلقائياً بصوت تنبيه، والطابعة الحرارية بتطبع بون العميل وبون المطبخ فوراً بدون أي تدخل يدوي.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Link
+                  href="/pos"
+                  className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  افتح شاشة الكاشير الآن
+                </Link>
+                <Link
+                  href="/m/nile-grill?table=4"
+                  className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10 transition"
+                >
+                  جرب المنيو
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Live System Launchpad (5 Screens Interactive Cards) */}
+      <section id="live-demo" className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-white/10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <span className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                LIVE SYNCED ECOSYSTEM
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
+                {isAr
+                  ? "جرّب الـ 5 شاشات لايف دلوقتي (مربوطة ببعض في نفس اللحظة)"
+                  : "Test All 5 Live-Synced Screens Now"}
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-1.5 text-xs font-bold text-emerald-400">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+              {isAr ? "تزامن فوري عبر التابات" : "Real-time Cross-Tab Sync"}
+            </span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            {/* 1. Customer Menu Card (2 cols) */}
+            <Link
+              href="/m/nile-grill?table=4"
+              className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-amber-400">01 • منيو العميل 3D</span>
+                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+              </div>
+              {/* Mini UI Preview */}
+              <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-white">ميكس جريل النيل</span>
+                  <span className="text-[11px] font-black text-amber-400">385 ج.م</span>
+                </div>
+                <div className="flex gap-1.5 text-[10px]">
+                  <span className="rounded bg-amber-500 px-2 py-0.5 font-bold text-zinc-950">صالة (4)</span>
+                  <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400">دليفري</span>
+                  <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400 mr-auto">سُفرة AI</span>
+                </div>
+              </div>
+              <p className="text-xs text-zinc-400">ترابيزة 4 + سلة ذكية + نداء الويتر + سُفرة AI</p>
+            </Link>
+
+            {/* 2. Cloud POS Card (2 cols) */}
+            <Link
+              href="/pos"
+              className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-emerald-400">02 • شاشة الكاشير POS</span>
+                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-emerald-400 transition" />
+              </div>
+              {/* Mini Split-Pane Preview */}
+              <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-[10px]">
+                <div className="rounded-lg bg-white/5 p-2 space-y-1">
+                  <p className="font-black text-white">#104 • صالة 4</p>
+                  <p className="text-emerald-400 font-bold">495 ج.م</p>
+                </div>
+                <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 p-2 flex flex-col justify-between">
+                  <p className="font-bold text-emerald-300">بون 80mm</p>
+                  <p className="text-zinc-300">عميل + مطبخ</p>
+                </div>
+              </div>
+              <p className="text-xs text-zinc-400">تنبيه صوتي + معاينة وطباعة بون 80mm تلقائياً</p>
+            </Link>
+
+            {/* 3. Owner Dashboard Card (2 cols) */}
+            <Link
+              href="/dashboard"
+              className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-sky-400">03 • لوحة تحكم المدير</span>
+                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-sky-400 transition" />
+              </div>
+              {/* Mini Chart + QR Preview */}
+              <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 flex items-end justify-between gap-2 h-[66px]">
+                <div className="flex items-end gap-1.5 h-full">
+                  <div className="w-2.5 h-[40%] rounded-t bg-sky-500/60" />
+                  <div className="w-2.5 h-[70%] rounded-t bg-sky-500/80" />
+                  <div className="w-2.5 h-[100%] rounded-t bg-amber-400" />
+                  <div className="w-2.5 h-[60%] rounded-t bg-sky-500/60" />
+                </div>
+                <div className="text-left">
+                  <p className="text-[10px] text-zinc-400">موبايل 3D + QR</p>
+                  <p className="text-xs font-black text-white">Z-Report</p>
+                </div>
+              </div>
+              <p className="text-xs text-zinc-400">تخصيص 3D مباشر + AI Import + مركز الـ QR</p>
+            </Link>
+
+            {/* 4. KDS Card (3 cols) */}
+            <Link
+              href="/kds"
+              className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-rose-400">04 • شاشة المطبخ KDS (اختيارية)</span>
+                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-rose-400 transition" />
+              </div>
+              <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-[10px]">
+                <div className="rounded-lg overflow-hidden border border-white/10">
+                  <div className="bg-emerald-500 text-zinc-950 px-2 py-1 font-black flex justify-between">
+                    <span>#104</span>
+                    <span>4 د</span>
+                  </div>
+                  <div className="p-2 text-zinc-300 font-bold">1× ميكس جريل</div>
+                </div>
+                <div className="rounded-lg overflow-hidden border border-white/10">
+                  <div className="bg-amber-500 text-zinc-950 px-2 py-1 font-black flex justify-between">
+                    <span>#101</span>
+                    <span>12 د</span>
+                  </div>
+                  <div className="p-2 text-zinc-300 font-bold">2× كفتة حاتي</div>
+                </div>
+              </div>
+              <p className="text-xs text-zinc-400">شبكة كروت أفقية ثابتة + إجمالي المطلوب تحضيره + مؤقت تأخير</p>
+            </Link>
+
+            {/* 5. Queue Display Card (3 cols) */}
+            <Link
+              href="/queue"
+              className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-purple-400">05 • شاشة انتظار العملاء (TV)</span>
+                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-purple-400 transition" />
+              </div>
+              <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-center text-[11px] font-black">
+                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 py-2 text-amber-300">
+                  جاري التجهيز: #104
+                </div>
+                <div className="rounded-lg bg-emerald-500 py-2 text-zinc-950">
+                  جاهز للاستلام: #101
+                </div>
+              </div>
+              <p className="text-xs text-zinc-400">تُعرض على شاشة التلفزيون لمتابعة أرقام الطلبات لحظياً</p>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Commission Savings Calculator */}
+      <section id="calculator" className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+        <div className="glass-panel rounded-3xl p-6 sm:p-10">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-7 space-y-5">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-400">
+                <TrendingUp className="h-4 w-4" />
+                <span>{isAr ? "حاسبة التوفير الحقيقية" : "Commission Savings Calculator"}</span>
+              </div>
+              <h2 className="text-2xl font-black text-white sm:text-3xl">
+                {isAr
+                  ? "احسب بتدفع كام عمولة لتطبيقات التوصيل كل سنة!"
+                  : "See How Much You Lose to Delivery Apps"}
+              </h2>
+              <p className="text-sm text-zinc-400">
+                {isAr
+                  ? "تطبيقات التوصيل بتاخد من 20% لـ 30% من تعبك. مع سُفرة عميلك بيطلب من منيو مطعمك بـ 0% عمولة."
+                  : "Keep 100% of your revenue with direct QR & delivery ordering."}
+              </p>
+
+              <div className="space-y-4 pt-2">
+                <div>
+                  <div className="flex justify-between text-sm font-semibold mb-2">
+                    <span className="text-zinc-300">
+                      {isAr ? "مبيعات الدليفري الشهرية:" : "Monthly Delivery Sales:"}
+                    </span>
+                    <span className="text-amber-400 font-black">
+                      {monthlySales.toLocaleString()} {isAr ? "ج.م" : "EGP"}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={20000}
+                    max={500000}
+                    step={10000}
+                    value={monthlySales}
+                    onChange={(e) => setMonthlySales(Number(e.target.value))}
+                    className="w-full accent-amber-500 cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-sm font-semibold mb-2">
+                    <span className="text-zinc-300">
+                      {isAr ? "نسبة عمولة تطبيق التوصيل:" : "Delivery App Commission:"}
+                    </span>
+                    <span className="text-rose-400 font-black">{commissionRate}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={30}
+                    step={1}
+                    value={commissionRate}
+                    onChange={(e) => setCommissionRate(Number(e.target.value))}
+                    className="w-full accent-rose-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 to-zinc-950 p-6 text-center space-y-4">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                  {isAr ? "توفيرك الصافي مع سُفرة (0% عمولة)" : "Your Net Savings"}
+                </p>
+                <div>
+                  <p className="text-4xl font-black text-white sm:text-5xl">
+                    {monthlySaved.toLocaleString()}{" "}
+                    <span className="text-lg text-emerald-400">ج.م</span>
+                  </p>
+                  <p className="text-xs text-zinc-400 mt-1">{isAr ? "شهرياً في جيبك" : "Saved monthly"}</p>
+                </div>
+                <div className="border-t border-white/10 pt-4">
+                  <p className="text-sm text-zinc-300">
+                    {isAr ? "توفيرك السنوي:" : "Yearly Savings:"}{" "}
+                    <span className="font-black text-amber-400">
+                      {yearlySaved.toLocaleString()} {isAr ? "ج.م" : "EGP"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Architecture & Features */}
+      <section id="architecture" className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <h2 className="text-2xl font-black text-white sm:text-4xl">
+            {isAr ? "مصمم لتشغيل المطاعم الحقيقي في مصر" : "Engineered for Real Kitchens"}
+          </h2>
+          <p className="mt-3 text-sm text-zinc-400">
+            {isAr
+              ? "سواء عندك شاشات في المطبخ أو شغال بطابعة حرارية فقط — كل تفصيلة محسوبة."
+              : "Works with or without kitchen displays, built with enterprise-grade reliability."}
+          </p>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            {
+              icon: <Layers className="h-6 w-6 text-amber-400" />,
+              title: isAr ? "3 قوالب 3D + 4 خطوط عربية" : "3 Templates + 4 Arabic Fonts",
+              desc: isAr
+                ? "مودرن داكن فاخر، كلاسيك فاتح نظيف، أو ستريت فود سريع — تتحكم فيهم لحظياً من لوحة المدير."
+                : "Modern Dark, Classic Clean, or Street Fast Food controlled live from Owner Dashboard.",
+            },
+            {
+              icon: <Printer className="h-6 w-6 text-emerald-400" />,
+              title: isAr ? "وضع الطابعة فقط (بدون شاشة مطبخ)" : "Printer-Only Kitchen Mode",
+              desc: isAr
+                ? "يطبع بون عميل بالأسعار + بون مطبخ بدون أسعار وبخط ضخم للملاحظات تلقائياً على طابعة 80mm."
+                : "Auto-prints Customer receipt + Kitchen ticket with large bold notes on 80mm thermal printers.",
+            },
+            {
+              icon: <ShieldCheck className="h-6 w-6 text-sky-400" />,
+              title: isAr ? "منظومة حماية ضد الطلبات الوهمية" : "Anti-Spam Order Security",
+              desc: isAr
+                ? "Geofencing (80م) + كود جلسة يومي + Rate Limit للصالة، وOTP + موافقة الكاشير للدليفري."
+                : "Geofencing + Daily PIN + Rate Limit for dine-in; OTP + Cashier approval for delivery.",
+            },
+            {
+              icon: <ChefHat className="h-6 w-6 text-rose-400" />,
+              title: isAr ? "شاشة مطبخ KDS ثابتة" : "Fixed-Grid KDS",
+              desc: isAr
+                ? "شبكة أفقية ثابتة مستحيل الأوردر يتوه فيها، بمؤقت يتغير لونه عند التأخير وعداد علوي."
+                : "Fixed horizontal grid with color-coded timers so zero orders ever get buried.",
+            },
+            {
+              icon: <CreditCard className="h-6 w-6 text-purple-400" />,
+              title: isAr ? "ضرائب، توصيل، وإنستاباي" : "VAT, Zones & InstaPay",
+              desc: isAr
+                ? "حساب تلقائي للضريبة 14% والخدمة 12%، مناطق توصيل، كوبونات خصم، ودفع كاش/فيزا/إنستاباي."
+                : "Built-in VAT/Service calculation, delivery zone fees, promo codes, and InstaPay support.",
+            },
+            {
+              icon: <Clock className="h-6 w-6 text-amber-400" />,
+              title: isAr ? "تقارير الذروة وZ-Report" : "Peak Hours & Z-Report",
+              desc: isAr
+                ? "تقرير وردية دقيق، ساعات الذروة، وتقييمات العملاء الفورية من غير ما تنزل على جوجل."
+                : "Shift Z-Reports, peak hour analytics, and 1-tap private customer feedback.",
+            },
+          ].map((feat, i) => (
+            <div key={i} className="glass-card-3d rounded-2xl p-6 space-y-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/5 border border-white/10">
+                {feat.icon}
+              </div>
+              <h3 className="text-lg font-extrabold text-white">{feat.title}</h3>
+              <p className="text-sm leading-relaxed text-zinc-400">{feat.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Upgraded 3D Pricing Section */}
+      <section id="pricing" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+        <div className="text-center max-w-2xl mx-auto mb-12 space-y-4">
+          <span className="inline-block rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-[11px] font-extrabold text-amber-400">
+            {isAr ? "استثمار بعائد فوري" : "TRANSPARENT SAAS PRICING"}
+          </span>
+          <h2 className="text-2xl font-black text-white sm:text-4xl">
+            {isAr ? "باقات واضحة بـ 0% عمولة على أوردراتك" : "Transparent SaaS Pricing"}
+          </h2>
+          <p className="text-sm text-zinc-400">
+            {isAr
+              ? "اشتراكك الشهري أقل من عمولة 3 أوردرات فقط على تطبيقات التوصيل — وكل ميزة هنا شغالة فعلياً في السيستم."
+              : "Every feature listed is live and ready to deploy."}
+          </p>
+
+          {/* Monthly / Yearly Toggle */}
+          <div className="inline-flex items-center rounded-2xl bg-[#111318] p-1.5 border border-white/15 text-xs font-bold shadow-lg">
+            <button
+              onClick={() => setBillingCycle("monthly")}
+              className={`rounded-xl px-5 py-2.5 transition ${
+                billingCycle === "monthly" ? "bg-amber-500 text-zinc-950 font-black" : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              {isAr ? "دفع شهري" : "Monthly"}
+            </button>
+            <button
+              onClick={() => setBillingCycle("yearly")}
+              className={`rounded-xl px-5 py-2.5 transition flex items-center gap-2 ${
+                billingCycle === "yearly" ? "bg-amber-500 text-zinc-950 font-black" : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              <span>{isAr ? "دفع سنوي" : "Yearly"}</span>
+              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-black text-emerald-400">
+                {isAr ? "وفر 20%" : "-20%"}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-3 lg:items-stretch pt-4 [perspective:1400px]">
+          {/* 1. Starter (3D Inward Right Tilt on Desktop) */}
+          <div className="rounded-[28px] border border-white/15 border-t-white/30 bg-gradient-to-b from-white/[0.07] via-[#0E1016]/90 to-[#08090C]/95 backdrop-blur-2xl p-7 sm:p-8 flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-500 ease-out lg:[transform:rotateY(-8deg)_scale(0.97)] lg:hover:[transform:rotateY(0deg)_scale(1.01)]">
+            <div>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-black text-white">{isAr ? "ستارتر" : "Starter"}</h3>
+                <span className="rounded-lg bg-white/10 border border-white/10 px-2.5 py-1 text-[10px] font-mono font-bold text-zinc-300">
+                  FREE
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-zinc-400">
+                {isAr ? "لتجربة المنيو الرقمي وعرض الأصناف بدون أوردرات" : "Digital menu showcase"}
+              </p>
+
+              <div className="my-6 pb-6 border-b border-white/10 flex items-baseline gap-2">
+                <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums text-white">
+                  0
+                </span>
+                <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-extrabold text-zinc-300">
+                  {isAr ? "ج.م" : "EGP"}
+                </span>
+              </div>
+
+              <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> منيو QR عام تفاعلي بدون تحميل تطبيق</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> حتى 30 صنف وصورة + إخفاء الصنف فوراً</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> 3 قوالب تصميم + 4 خطوط عربية + لون مخصص</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> دعم العربية (RTL) والإنجليزية (LTR)</li>
+                <li className="flex items-center gap-3 text-zinc-500"><span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[11px]">✕</span> بدون استقبال أوردرات أونلاين أو كاشير</li>
+              </ul>
+            </div>
+            <button
+              onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
+              className="mt-8 block w-full rounded-2xl border border-white/15 bg-white/[0.06] py-3.5 text-center text-sm font-extrabold text-white hover:bg-white/15 transition"
+            >
+              {isAr ? "ابدأ مجاناً الآن" : "Start Free"}
+            </button>
+          </div>
+
+          {/* 2. Sofra PRO (Flagship 3D Center Pedestal) */}
+          <div className="relative z-10 lg:-translate-y-4 lg:scale-[1.03] rounded-[28px] border-2 border-amber-400/85 border-t-amber-200 bg-gradient-to-b from-amber-500/20 via-[#12141C]/95 to-[#08090C] backdrop-blur-2xl p-7 sm:p-8 flex flex-col justify-between shadow-[0_32px_90px_rgba(245,158,11,0.25),inset_0_1px_0_rgba(255,255,255,0.3)] transition-transform duration-500 hover:scale-[1.04]">
+            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 py-1 text-[11px] font-black text-zinc-950 shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+              <Star className="h-3.5 w-3.5 fill-zinc-950" />
+              {isAr ? "الأكثر طلباً لمطاعم مصر" : "MOST POPULAR"}
+            </div>
+            <div>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-black text-white">{isAr ? "سُفرة PRO" : "Sofra PRO"}</h3>
+                <span className="rounded-lg bg-amber-500/20 border border-amber-400/40 px-2.5 py-1 text-[10px] font-mono font-black text-amber-300">
+                  PRO
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-zinc-300">
+                {isAr ? "النظام التشغيلي الكامل للمطاعم والكافيهات النشطة" : "Full operations for active venues"}
+              </p>
+
+              <div className="my-6 pb-6 border-b border-white/10">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  {billingCycle === "yearly" && (
+                    <span className="text-xl font-bold text-zinc-500 line-through tabular-nums">
+                      499
+                    </span>
+                  )}
+                  <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
+                    {priceGrowth}
+                  </span>
+                  <span className="rounded-md bg-amber-500/20 border border-amber-400/30 px-2 py-0.5 text-xs font-black text-amber-300">
+                    {isAr ? "ج.م" : "EGP"}
+                  </span>
+                </div>
+                {billingCycle === "yearly" ? (
+                  <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                    الإجمالي السنوي: 4,788 ج.م (وفر 1,200 ج.م)
+                  </p>
+                ) : (
+                  <p className="mt-2.5 text-[11px] font-semibold text-amber-300/90">
+                    تغطي تكلفتها من أول 3 أوردرات دليفري!
+                  </p>
+                )}
+              </div>
+
+              <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-100">
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> أوردرات صالة + دليفري بـ 0% عمولة</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={1} /> QR مخصص لكل ترابيزة يظهر برقمها عند الكاشير</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> شاشة الكاشير POS + طباعة 80mm (عميل + مطبخ)</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> نداء الويتر وطلب الفاتورة + تتبع الطلب لايف</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> حماية الصالة (Geofencing + PIN يومي + Rate Limit)</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> ضريبة 14% وخدمة 12% + مناطق التوصيل + Z-Report</li>
+              </ul>
+            </div>
+            <button
+              onClick={() => setAuthModal({ open: true, mode: "register", plan: "growth" })}
+              className="mt-8 block w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-600 py-4 text-center text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
+            >
+              {isAr ? "اشترك في سُفرة PRO" : "Choose Sofra PRO"}
+            </button>
+          </div>
+
+          {/* 3. Sofra ULTRA (3D Inward Left Tilt on Desktop) */}
+          <div className="rounded-[28px] border border-emerald-500/35 border-t-emerald-300/50 bg-gradient-to-b from-emerald-500/[0.12] via-[#0E1016]/90 to-[#08090C]/95 backdrop-blur-2xl p-7 sm:p-8 flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-500 ease-out lg:[transform:rotateY(8deg)_scale(0.97)] lg:hover:[transform:rotateY(0deg)_scale(1.01)]">
+            <div>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-black text-white">{isAr ? "سُفرة ULTRA" : "Sofra ULTRA"}</h3>
+                <span className="rounded-lg bg-emerald-500/20 border border-emerald-400/35 px-2.5 py-1 text-[10px] font-mono font-black text-emerald-300">
+                  ULTRA
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-zinc-400">
+                {isAr ? "كل أدوات الذكاء الاصطناعي والمطبخ والشاشات" : "Full AI + KDS + Queue Suite"}
+              </p>
+
+              <div className="my-6 pb-6 border-b border-white/10">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  {billingCycle === "yearly" && (
+                    <span className="text-xl font-bold text-zinc-500 line-through tabular-nums">
+                      1,199
+                    </span>
+                  )}
+                  <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums text-white">
+                    {priceBusiness.toLocaleString()}
+                  </span>
+                  <span className="rounded-md bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-xs font-black text-emerald-300">
+                    {isAr ? "ج.م" : "EGP"}
+                  </span>
+                </div>
+                {billingCycle === "yearly" ? (
+                  <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                    الإجمالي السنوي: 11,508 ج.م (وفر 2,880 ج.م)
+                  </p>
+                ) : (
+                  <p className="mt-2.5 text-[11px] font-semibold text-zinc-400">
+                    النظام المتكامل للمطاعم الكبيرة والسلاسل
+                  </p>
+                )}
+              </div>
+
+              <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> كل مميزات باقة سُفرة PRO بالكامل</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> شاشة المطبخ KDS + شاشة انتظار التيك أواي TV</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> مساعد العميل الذكي «سُفرة AI» + استيراد المنيو بالـ AI</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> محرك Upsell الذكي + شريط الهدية المجانية</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> كوبونات خصم + OTP للدليفري + تقييمات 1-Tap</li>
+                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> تحكم كامل في الزوايا والإيموجي المتحركة وتعدد الفروع</li>
+              </ul>
+            </div>
+            <button
+              onClick={() => setAuthModal({ open: true, mode: "register", plan: "business" })}
+              className="mt-8 block w-full rounded-2xl border border-emerald-400/40 bg-emerald-500/15 py-3.5 text-center text-sm font-extrabold text-emerald-300 hover:bg-emerald-500/25 transition"
+            >
+              {isAr ? "اشترك في سُفرة ULTRA" : "Choose Sofra ULTRA"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Full-Width 3D Glassmorphic Bottom Conversion Strip */}
+      <section className="w-full border-y border-white/15 bg-gradient-to-r from-[#0B0C10]/95 via-amber-500/[0.09] to-[#0B0C10]/95 backdrop-blur-2xl shadow-[0_0_60px_rgba(245,158,11,0.08),inset_0_1px_0_rgba(255,255,255,0.14)]">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-right">
+            {/* 3D Glowing Circular Glass Logo */}
+            <div className="relative shrink-0">
+              <span className="absolute -inset-1.5 rounded-full bg-amber-500/40 blur-lg" />
+              <div className="relative h-16 w-16 rounded-full border-2 border-amber-400/70 bg-zinc-950 p-1 shadow-[0_12px_30px_rgba(245,158,11,0.35),inset_0_2px_4px_rgba(255,255,255,0.3)] overflow-hidden">
+                <img
+                  src="/images/logo.jpg"
+                  alt="SofraOS"
+                  className="h-full w-full rounded-full object-cover"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-2xl font-black text-white leading-snug">
+                {isAr
+                  ? "بطّل تدفع 25% من تعبك عمولات — خلّي أرباح مطعمك في جيبك من النهاردة"
+                  : "Stop Paying 25% Commissions — Keep 100% of Your Restaurant Revenue"}
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-300">
+                {isAr
+                  ? "منيو 3D ذكي، كاشير سحابي، وطباعة 80mm تلقائية بدون أي عمولة على أوردراتك."
+                  : "Smart 3D Menu, Cloud POS, and automatic 80mm thermal printing with 0% commission."}
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setAuthModal({ open: true, mode: "register", plan: "growth" })}
+            onMouseEnter={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setBtnPos({
+                x: ((e.clientX - rect.left) / rect.width) * 100,
+                y: ((e.clientY - rect.top) / rect.height) * 100,
+              });
+              setBtnHovered(true);
+            }}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setBtnPos({
+                x: ((e.clientX - rect.left) / rect.width) * 100,
+                y: ((e.clientY - rect.top) / rect.height) * 100,
+              });
+            }}
+            onMouseLeave={() => setBtnHovered(false)}
+            className="relative overflow-hidden shrink-0 w-full md:w-auto rounded-2xl bg-gradient-to-r from-amber-400 to-amber-600 px-10 py-4 text-sm sm:text-base font-black text-zinc-950 shadow-[0_14px_35px_rgba(245,158,11,0.35)] transition-shadow duration-500 hover:shadow-[0_18px_45px_rgba(16,185,129,0.4)]"
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                left: `${btnPos.x}%`,
+                top: `${btnPos.y}%`,
+                transform: `translate(-50%, -50%) scale(${btnHovered ? 3.2 : 0})`,
+              }}
+              className="pointer-events-none absolute h-40 w-40 rounded-full bg-gradient-to-r from-emerald-400 via-emerald-300 to-amber-200 opacity-95 transition-transform duration-700 ease-out"
+            />
+            <span className="relative z-10">{isAr ? "سجل الآن" : "Register Now"}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
+        <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <p>© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي.</p>
+          <div className="flex items-center gap-4">
+            <Link href="/m/nile-grill?table=4" className="hover:text-amber-400">المنيو</Link>
+            <Link href="/pos" className="hover:text-amber-400">الكاشير</Link>
+            <Link href="/dashboard" className="hover:text-amber-400">لوحة المدير</Link>
+            <Link href="/kds" className="hover:text-amber-400">المطبخ</Link>
+          </div>
+        </div>
+      </footer>
+
+      {/* Frosted Glassmorphic Auth & Subscription Modal */}
+      <AuthSubscriptionModal
+        isOpen={authModal.open}
+        onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))}
+        initialMode={authModal.mode}
+        initialPlan={authModal.plan}
+        initialBilling={billingCycle}
+      />
+
+      {/* Melor AI Floating Consultant */}
+      <MelorAiWidget />
+    </div>
+  );
+}
