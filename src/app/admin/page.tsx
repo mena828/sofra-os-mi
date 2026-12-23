@@ -659,19 +659,24 @@ export default function SuperAdminPage() {
         </div>
 
         <div className="relative w-full max-w-md rounded-3xl border border-white/15 border-t-white/25 bg-[#0A0D14]/90 backdrop-blur-2xl p-6 sm:p-8 shadow-[0_32px_90px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)] space-y-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <div className="h-12 w-12 overflow-hidden shrink-0 flex items-center justify-center">
-                <img src="/images/logo.svg" alt="SofraOS" className="h-full w-full object-contain drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="relative shrink-0 flex items-center justify-center">
+                <span className="absolute -inset-2 rounded-full bg-amber-500/20 blur-xl" />
+                <img
+                  src="/images/logo.svg"
+                  alt="SofraOS"
+                  className="relative h-12 w-12 object-contain drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                />
               </div>
-              <div>
-                <h1 className="text-lg font-black tracking-tight text-white">لوحة تحكم المطور</h1>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="font-agoka text-lg leading-normal text-amber-300">
+              <div className="min-w-0 space-y-1">
+                <h1 className="text-lg font-black text-white whitespace-nowrap">لوحة تحكم المطور</h1>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-agoka text-base leading-normal text-amber-300 whitespace-nowrap">
                     Mena Emad
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-zinc-300 font-bold">
-                    • مدير المنصة
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
+                    <span>مدير المنصة</span>
                     <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
                   </span>
                 </div>
@@ -679,7 +684,7 @@ export default function SuperAdminPage() {
             </div>
             <Link
               href="/"
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
+              className="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
             >
               <ArrowRight className="h-4 w-4" />
             </Link>
@@ -688,25 +693,25 @@ export default function SuperAdminPage() {
           {!recoverMode ? (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1.5">اسم المستخدم (Username)</label>
+                <label className="text-xs font-bold text-zinc-300 block mb-1.5">اسم المستخدم</label>
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Mena_828"
+                  placeholder="Username"
                   dir="ltr"
                   className="w-full rounded-xl border border-white/10 bg-black/55 px-4 py-3 text-sm text-white outline-none focus:border-amber-400 transition"
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1.5">كلمة المرور (Password)</label>
+                <label className="text-xs font-bold text-zinc-300 block mb-1.5">كلمة المرور</label>
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Password"
                   dir="ltr"
                   className="w-full rounded-xl border border-white/10 bg-black/55 px-4 py-3 text-sm text-white outline-none focus:border-amber-400 transition"
                 />
