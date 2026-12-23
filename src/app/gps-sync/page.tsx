@@ -57,7 +57,7 @@ function GpsSyncInner() {
     <div className="min-h-screen bg-[#07080B] text-zinc-100 flex items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-3xl border border-amber-500/30 bg-gradient-to-br from-[#141720] to-[#0A0B0F] p-6 text-center space-y-5 shadow-2xl">
         <img
-          src="/images/logo.jpg"
+          src="/images/logo.svg"
           alt="SofraOS"
           className="mx-auto h-14 w-14 rounded-2xl object-cover ring-2 ring-amber-400/50"
         />

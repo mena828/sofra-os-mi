@@ -661,8 +661,8 @@ export default function SuperAdminPage() {
         <div className="relative w-full max-w-md rounded-3xl border border-white/15 border-t-white/25 bg-[#0A0D14]/90 backdrop-blur-2xl p-6 sm:p-8 shadow-[0_32px_90px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)] space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              <div className="h-12 w-12 rounded-2xl border border-amber-400/35 bg-zinc-950 p-0.5 overflow-hidden shrink-0">
-                <img src="/images/logo.jpg" alt="SofraOS" className="h-full w-full rounded-xl object-cover" />
+              <div className="h-12 w-12 overflow-hidden shrink-0 flex items-center justify-center">
+                <img src="/images/logo.svg" alt="SofraOS" className="h-full w-full object-contain drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]" />
               </div>
               <div>
                 <h1 className="text-lg font-black tracking-tight text-white">لوحة تحكم المطور</h1>
@@ -805,7 +805,7 @@ export default function SuperAdminPage() {
     );
   }
 
-  const headerLogoSrc = editAvatar || settings?.ownerAvatarUrl || "/images/logo.jpg";
+  const headerLogoSrc = editAvatar || settings?.ownerAvatarUrl || "/images/logo.svg";
   const aiOrbAvatarSrc = "/images/mena-avatar.jpg";
 
   const navItems: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -864,9 +864,9 @@ export default function SuperAdminPage() {
               className="relative group shrink-0"
               title="شعار المنصة"
             >
-              <span className="absolute -inset-0.5 rounded-xl bg-amber-500/20 blur-sm" />
-              <div className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-amber-400/40 bg-zinc-950 p-0.5 overflow-hidden shadow-inner">
-                <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full rounded-lg object-cover" />
+              <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
+              <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden flex items-center justify-center">
+                <img src={headerLogoSrc} alt="SofraOS" className="h-full w-full object-contain drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]" />
               </div>
               <span className="absolute inset-0 rounded-xl bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                 <Camera className="h-3.5 w-3.5 text-amber-300" />

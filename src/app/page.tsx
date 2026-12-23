@@ -84,14 +84,12 @@ export default function LandingPage() {
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
-              <span className="absolute -inset-0.5 rounded-xl bg-amber-500/20 blur-sm" />
-              <div className="relative h-9 w-9 rounded-xl border border-amber-400/40 bg-zinc-950 p-0.5 overflow-hidden shadow-inner">
-                <img
-                  src="/images/logo.jpg"
-                  alt="SofraOS Logo"
-                  className="h-full w-full rounded-lg object-cover"
-                />
-              </div>
+              <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
+              <img
+                src="/images/logo.svg"
+                alt="SofraOS Logo"
+                className="relative h-10 w-10 sm:h-11 sm:w-11 object-contain drop-shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+              />
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-lg font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent">
@@ -283,9 +281,9 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="/images/logo.jpg"
+                    src="/images/logo.svg"
                     alt="SofraOS"
-                    className="h-7 w-7 rounded-lg object-cover ring-1 ring-amber-500/40"
+                    className="h-8 w-8 object-contain drop-shadow-[0_0_10px_rgba(245,158,11,0.4)]"
                   />
                   <div>
                     <p className="text-xs font-extrabold text-white">
@@ -1059,16 +1057,14 @@ export default function LandingPage() {
       <section className="w-full border-y border-white/15 bg-gradient-to-r from-[#0B0C10]/95 via-amber-500/[0.09] to-[#0B0C10]/95 backdrop-blur-2xl shadow-[0_0_60px_rgba(245,158,11,0.08),inset_0_1px_0_rgba(255,255,255,0.14)]">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-right">
-            {/* 3D Glowing Circular Glass Logo */}
+            {/* 3D Glowing Transparent Logo */}
             <div className="relative shrink-0">
-              <span className="absolute -inset-1.5 rounded-full bg-amber-500/40 blur-lg" />
-              <div className="relative h-16 w-16 rounded-full border-2 border-amber-400/70 bg-zinc-950 p-1 shadow-[0_12px_30px_rgba(245,158,11,0.35),inset_0_2px_4px_rgba(255,255,255,0.3)] overflow-hidden">
-                <img
-                  src="/images/logo.jpg"
-                  alt="SofraOS"
-                  className="h-full w-full rounded-full object-cover"
-                />
-              </div>
+              <span className="absolute -inset-2 rounded-full bg-amber-500/30 blur-xl" />
+              <img
+                src="/images/logo.svg"
+                alt="SofraOS"
+                className="relative h-16 w-16 object-contain drop-shadow-[0_8px_22px_rgba(245,158,11,0.5)]"
+              />
             </div>
 
             <div className="space-y-1">

@@ -265,7 +265,7 @@ function CloudPOSInner() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <img
-                src="/images/logo.jpg"
+                src="/images/logo.svg"
                 alt="SofraOS"
                 className="h-9 w-9 rounded-lg object-cover ring-1 ring-amber-500/30"
               />

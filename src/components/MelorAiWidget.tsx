@@ -99,7 +99,7 @@ export function MelorAiWidget() {
                 <div className="relative shrink-0">
                   <span className="absolute -inset-1 rounded-xl bg-amber-500/40 blur-md" />
                   <div className="relative h-9 w-9 rounded-xl border border-amber-400/60 bg-zinc-950 p-0.5 shadow-[0_6px_18px_rgba(245,158,11,0.35),inset_0_1px_1px_rgba(255,255,255,0.3)] overflow-hidden">
-                    <img src="/images/logo.jpg" alt="ميلور" className="h-full w-full rounded-lg object-cover" />
+                    <img src="/images/logo.svg" alt="ميلور" className="h-full w-full rounded-lg object-cover" />
                   </div>
                 </div>
                 <div className="min-w-0">
@@ -206,7 +206,7 @@ export function MelorAiWidget() {
         <div className="relative">
           <span className="absolute -inset-1 rounded-full bg-amber-500 opacity-45 blur-md group-hover:opacity-80 transition duration-300 animate-pulse" />
           <div className="relative h-14 w-14 rounded-full border-2 border-amber-500 bg-zinc-950 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.2)] transition-transform duration-300 group-hover:scale-110 overflow-hidden">
-            <img src="/images/logo.jpg" alt="ميلور" className="h-full w-full rounded-full object-cover" />
+            <img src="/images/logo.svg" alt="ميلور" className="h-full w-full rounded-full object-cover" />
           </div>
           <span className="absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-zinc-950 shadow-md ring-2 ring-zinc-950">
             <Sparkles className="h-3 w-3" />

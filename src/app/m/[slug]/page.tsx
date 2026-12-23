@@ -920,7 +920,7 @@ function CustomerMenuPage() {
 
       {/* Powered by SofraOS Subtle Footer */}
       <div className="mx-auto max-w-3xl px-4 pt-8 pb-4 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
-        <img src="/images/logo.jpg" alt="SofraOS" className="h-5 w-5 rounded object-cover" />
+        <img src="/images/logo.svg" alt="SofraOS" className="h-5 w-5 rounded object-cover" />
         <span>مدعوم بواسطة نظام سُفرة (SofraOS)</span>
       </div>
 

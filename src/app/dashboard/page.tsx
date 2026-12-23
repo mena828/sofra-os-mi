@@ -438,14 +438,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <ArrowRight className="h-4 w-4" />
             </Link>
             <div className="relative shrink-0">
-              <span className="absolute -inset-1 rounded-xl bg-amber-500/30 blur-md" />
-              <div className="relative h-10 w-10 rounded-xl border border-amber-400/50 bg-zinc-950 p-0.5 overflow-hidden shadow-lg">
-                <img
-                  src="/images/logo.jpg"
-                  alt="SofraOS"
-                  className="h-full w-full rounded-lg object-cover"
-                />
-              </div>
+              <span className="absolute -inset-1 rounded-full bg-amber-500/25 blur-md" />
+              <img
+                src="/images/logo.svg"
+                alt="SofraOS"
+                className="relative h-11 w-11 object-contain drop-shadow-[0_0_10px_rgba(245,158,11,0.45)]"
+              />
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-black flex items-center gap-1.5 flex-wrap">
