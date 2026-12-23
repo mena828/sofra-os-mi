@@ -294,9 +294,21 @@ export function AuthSubscriptionModal({
       return;
     }
 
-    // Registration validations: platform registration toggle + strong password + duplicate phone/email check
+    // Registration validations: platform registration toggle + 11-digit Egyptian phone + valid email + strong password + duplicate check
     if (!platformCfg.allowRegistrations) {
       setFormError("التسجيل للمطاعم الجديدة مغلق مؤقتاً من إدارة المنصة — تواصل مع الإدارة.");
+      return;
+    }
+    const cleanPhoneInput = phone.replace(/\D/g, "");
+    if (!/^01[0125]\d{8}$/.test(cleanPhoneInput)) {
+      setDupField("phone");
+      setFormError("رقم الموبايل ده غلط يا باشا — لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015، ارجع جرب تاني!");
+      return;
+    }
+    const cleanEmailInput = email.trim().toLowerCase();
+    if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmailInput)) {
+      setDupField("email");
+      setFormError("البريد الإلكتروني غير صحيح — لازم تكتب الإيميل كامل مثل example@gmail.com");
       return;
     }
     if (!isStrongPassword) {
@@ -633,21 +645,35 @@ export function AuthSubscriptionModal({
 
                       <div>
                         <label className="block text-xs font-bold text-zinc-300 mb-1">
-                          رقم موبايل المدير (واتساب)
+                          رقم موبايل المدير (11 رقم — واتساب)
                         </label>
-                        <input
-                          type="tel"
-                          dir="ltr"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="01012345678"
-                          required
-                          className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
-                            dupField === "email" || dupField === "both"
-                              ? "border-rose-500 focus:border-rose-400"
-                              : "border-white/15 focus:border-amber-500"
-                          }`}
-                        />
+                        <div className="flex items-center gap-2" dir="ltr">
+                          <span className="shrink-0 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-mono font-black text-amber-300">
+                            +20
+                          </span>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={11}
+                            value={phone}
+                            onChange={(e) => {
+                              setDupField(null);
+                              setPhone(e.target.value.replace(/\D/g, "").slice(0, 11));
+                            }}
+                            placeholder="01282892924"
+                            required
+                            className={`flex-1 rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm font-mono text-white focus:outline-none ${
+                              dupField === "phone" || dupField === "both"
+                                ? "border-rose-500 focus:border-rose-400"
+                                : "border-white/15 focus:border-amber-500"
+                            }`}
+                          />
+                        </div>
+                        {phone.length > 0 && !/^01[0125]\d{8}$/.test(phone) && (
+                          <p className="mt-1 text-[10px] font-bold text-rose-400">
+                            الرقم لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015 ({phone.length}/11)
+                          </p>
+                        )}
                       </div>
                     </>
                   )}
@@ -700,7 +726,7 @@ export function AuthSubscriptionModal({
                           dir="ltr"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="owner@restaurant.eg"
+                          placeholder="owner@gmail.com"
                           required
                           className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
                             dupField === "email" || dupField === "both"
