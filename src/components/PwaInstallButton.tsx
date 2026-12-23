@@ -8,7 +8,19 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-export function PwaInstallButton({ className = "" }: { className?: string }) {
+declare global {
+  interface Window {
+    __sofraDeferredPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
+export function PwaInstallButton({
+  className = "",
+  label = "تثبيت التطبيق",
+}: {
+  className?: string;
+  label?: string;
+}) {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(true);
@@ -26,22 +38,35 @@ export function PwaInstallButton({ className = "" }: { className?: string }) {
     const ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
     setIsIOS(ios);
 
+    if (window.__sofraDeferredPrompt) {
+      setDeferredPrompt(window.__sofraDeferredPrompt);
+    }
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
+      window.__sofraDeferredPrompt = e as BeforeInstallPromptEvent;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
+    const handlePromptReady = () => {
+      if (window.__sofraDeferredPrompt) {
+        setDeferredPrompt(window.__sofraDeferredPrompt);
+      }
+    };
+
     const handleAppInstalled = () => {
+      window.__sofraDeferredPrompt = null;
       setDeferredPrompt(null);
       setIsStandalone(true);
       setShowHelpModal(false);
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("sofra-pwa-prompt-ready", handlePromptReady);
     window.addEventListener("appinstalled", handleAppInstalled);
 
     return () => {
@@ -49,6 +74,7 @@ export function PwaInstallButton({ className = "" }: { className?: string }) {
         "beforeinstallprompt",
         handleBeforeInstallPrompt
       );
+      window.removeEventListener("sofra-pwa-prompt-ready", handlePromptReady);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
@@ -56,10 +82,12 @@ export function PwaInstallButton({ className = "" }: { className?: string }) {
   if (isStandalone) return null;
 
   const handleClick = async () => {
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
+    const promptEvent = deferredPrompt || window.__sofraDeferredPrompt;
+    if (promptEvent) {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
       if (choice.outcome === "accepted") {
+        window.__sofraDeferredPrompt = null;
         setDeferredPrompt(null);
       }
       return;
@@ -72,12 +100,12 @@ export function PwaInstallButton({ className = "" }: { className?: string }) {
       <button
         type="button"
         onClick={handleClick}
-        title="تثبيت الشاشة كتطبيق مستقل على الجهاز"
-        aria-label="تثبيت التطبيق"
+        title="تثبيت الشاشة كتطبيق مستقل — فتح أسهل بضغطة واحدة بدل المتصفح"
+        aria-label={label}
         className={`flex items-center gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-semibold transition-all cursor-pointer shrink-0 ${className}`}
       >
         <Download className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">تثبيت التطبيق</span>
+        <span className="hidden sm:inline">{label}</span>
       </button>
 
       {showHelpModal && (

@@ -441,47 +441,52 @@ function CloudPOSInner() {
           </div>
         </header>
 
-        {/* Live Incoming Order Banner */}
-        {newOrderAlert && (
-          <div className="border-b border-amber-500/50 bg-amber-500/20 px-4 py-2 text-center text-xs font-black text-amber-300 animate-pulse">
-            {newOrderAlert}
-          </div>
-        )}
-        {/* Active Waiter Calls Strip */}
-        {printToast && (
-          <div className="border-b border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-center text-xs font-extrabold text-emerald-300">
-            {printToast}
-          </div>
-        )}
-        {activeWaiterCalls.length > 0 && (
-          <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5">
-            <div className="mx-auto max-w-[1440px] flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-amber-400">
-                <Bell className="h-4 w-4 animate-bounce" />
-                <span>نداءات الصالة ({activeWaiterCalls.length}):</span>
+        {/* Fixed Bottom-Right Notifications Stack (Never pushes header or POS grid down) */}
+        {(newOrderAlert || printToast || activeWaiterCalls.length > 0) && (
+          <div className="fixed bottom-4 right-4 z-50 w-[min(360px,calc(100vw-2rem))] space-y-2 pointer-events-none no-print">
+            {newOrderAlert && (
+              <div className="pointer-events-auto rounded-2xl border border-amber-400/50 bg-[#14110B]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-amber-300 shadow-2xl animate-pulse">
+                {newOrderAlert}
               </div>
-              {activeWaiterCalls.map((wc) => (
-                <div
-                  key={wc.id}
-                  className="flex items-center gap-2.5 rounded-lg bg-zinc-950 border border-amber-500/40 px-3 py-1 text-xs"
-                >
-                  <span className="font-extrabold text-white">ترابيزة {wc.tableNumber}</span>
-                  <span className="text-amber-300 font-bold">
-                    {wc.reason === "bill"
-                      ? "طلب الفاتورة"
-                      : wc.reason === "water"
-                      ? `مياه إضافية (عدّ الموجودين على ترابيزة ${wc.tableNumber})`
-                      : "نداء ويتر"}
-                  </span>
-                  <button
-                    onClick={() => resolveWaiterCall(wc.id)}
-                    className="rounded bg-emerald-500 px-2 py-0.5 text-[11px] font-black text-zinc-950"
-                  >
-                    تم
-                  </button>
+            )}
+            {printToast && (
+              <div className="pointer-events-auto rounded-2xl border border-emerald-500/45 bg-[#091510]/95 backdrop-blur-xl px-4 py-3 text-xs font-extrabold text-emerald-300 shadow-2xl">
+                {printToast}
+              </div>
+            )}
+            {activeWaiterCalls.length > 0 && (
+              <div className="pointer-events-auto rounded-2xl border border-amber-500/40 bg-[#0D1017]/95 backdrop-blur-xl p-3 space-y-2 shadow-2xl">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-amber-400">
+                  <Bell className="h-4 w-4 animate-bounce shrink-0" />
+                  <span>نداءات الصالة ({activeWaiterCalls.length})</span>
                 </div>
-              ))}
-            </div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {activeWaiterCalls.map((wc) => (
+                    <div
+                      key={wc.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950/90 border border-amber-500/30 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-extrabold text-white block">ترابيزة {wc.tableNumber}</span>
+                        <span className="text-amber-300 font-bold text-[11px] block truncate">
+                          {wc.reason === "bill"
+                            ? "طلب الفاتورة"
+                            : wc.reason === "water"
+                            ? `مياه إضافية (عدّ الموجودين على ترابيزة ${wc.tableNumber})`
+                            : "نداء ويتر"}
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => resolveWaiterCall(wc.id)}
+                        className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-black text-zinc-950 shrink-0 transition"
+                      >
+                        تم
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

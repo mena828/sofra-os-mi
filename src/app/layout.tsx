@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Cairo, Tajawal, IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
 import "./globals.css";
 import { SofraProvider } from "@/lib/store";
@@ -55,6 +56,9 @@ export default function RootLayout({
       className={`${cairo.variable} ${tajawal.variable} ${ibmPlex.variable} ${readex.variable} dark`}
     >
       <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">
+        <Script id="pwa-prompt-capture" strategy="beforeInteractive">
+          {`window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); });`}
+        </Script>
         <SofraProvider>{children}</SofraProvider>
       </body>
     </html>

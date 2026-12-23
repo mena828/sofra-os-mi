@@ -134,7 +134,7 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <PwaInstallButton />
+            <PwaInstallButton label={isAr ? "تثبيت التطبيق" : "Install App"} />
             <button
               onClick={toggleLang}
               className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-[11px] font-bold text-zinc-300 hover:bg-white/10 transition"
@@ -1086,6 +1086,17 @@ export default function LandingPage() {
                   ? "منيو 3D ذكي، كاشير سحابي، وطباعة 80mm تلقائية بدون أي عمولة على أوردراتك."
                   : "Smart 3D Menu, Cloud POS, and automatic 80mm thermal printing with 0% commission."}
               </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                <PwaInstallButton
+                  label={isAr ? "تثبيت التطبيق على جهازك" : "Install App"}
+                  className="!px-3.5 !py-2"
+                />
+                <span className="text-[11px] font-semibold text-amber-300/85">
+                  {isAr
+                    ? "فتح أسهل بضغطة واحدة بدل ما تدخل المتصفح كل يوم"
+                    : "One-click app launch instead of opening the browser every day"}
+                </span>
+              </div>
             </div>
           </div>
 
