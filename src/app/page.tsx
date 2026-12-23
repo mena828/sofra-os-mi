@@ -64,7 +64,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070709] text-zinc-100 overflow-x-hidden">
+    <div className="min-h-screen w-full max-w-full bg-[#070709] text-zinc-100 overflow-x-clip">
       {/* Executive Subtle Ambient Grid & Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
@@ -149,11 +149,11 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45 }}
-            className="lg:col-span-6 space-y-6"
+            className="lg:col-span-6 min-w-0 space-y-6"
           >
-            <div className="flex flex-col items-center lg:w-fit space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-bold text-amber-300">
-                <Zap className="h-3.5 w-3.5 text-amber-400" />
+            <div className="flex flex-col items-center w-full lg:w-fit space-y-5">
+              <div className="inline-flex max-w-full items-center justify-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] sm:text-xs font-bold text-amber-300 text-center">
+                <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
                     ? "0% عمولة على كل أوردر — يعمل من المتصفح بدون تحميل تطبيق"
@@ -274,7 +274,7 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.1 }}
-            className="lg:col-span-6"
+            className="lg:col-span-6 min-w-0"
           >
             <div className="rounded-3xl bg-[#0D0F14]/90 backdrop-blur-2xl p-4 sm:p-6 border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.75)] space-y-4">
               {/* Console Top Bar */}
@@ -430,7 +430,7 @@ export default function LandingPage() {
       <section className="mx-auto max-w-7xl px-4 pb-6 sm:px-6">
         <div className="glass-panel overflow-hidden rounded-3xl border border-white/15">
           <div className="grid lg:grid-cols-12 items-center">
-            <div className="lg:col-span-7 relative h-64 sm:h-80 lg:h-[380px]">
+            <div className="lg:col-span-7 min-w-0 relative h-56 sm:h-80 lg:h-[380px]">
               <img
                 src="/images/hero-system.jpg"
                 alt="منظومة سُفرة للكاشير والمنيو والطباعة الحرارية"
@@ -438,7 +438,7 @@ export default function LandingPage() {
               />
               <div className="absolute inset-0 bg-gradient-to-l from-[#070709] via-transparent to-transparent hidden lg:block" />
             </div>
-            <div className="lg:col-span-5 p-6 sm:p-8 space-y-4">
+            <div className="lg:col-span-5 min-w-0 p-6 sm:p-8 space-y-4">
               <span className="inline-block rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-[11px] font-extrabold text-amber-400">
                 جاهز للتشغيل في أي مطعم
               </span>
@@ -615,7 +615,7 @@ export default function LandingPage() {
       <section id="calculator" className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
         <div className="glass-panel rounded-3xl p-6 sm:p-10">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-            <div className="lg:col-span-7 space-y-5">
+            <div className="lg:col-span-7 min-w-0 space-y-5">
               <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-400">
                 <TrendingUp className="h-4 w-4" />
                 <span>{isAr ? "حاسبة التوفير الحقيقية" : "Commission Savings Calculator"}</span>
@@ -672,7 +672,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5">
+            <div className="lg:col-span-5 min-w-0">
               <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 to-zinc-950 p-6 text-center space-y-4">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
                   {isAr ? "توفيرك الصافي مع سُفرة (0% عمولة)" : "Your Net Savings"}

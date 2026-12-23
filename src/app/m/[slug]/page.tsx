@@ -353,7 +353,7 @@ function CustomerMenuPage() {
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      className={`min-h-screen pb-28 transition-colors duration-300 ${fontClass} ${
+      className={`min-h-screen w-full max-w-full overflow-x-clip pb-28 transition-colors duration-300 ${fontClass} ${
         isLight
           ? "bg-[#ECE8E0] text-stone-900"
           : "bg-[#09090B] text-zinc-100"
