@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, Share, PlusSquare, MonitorSmartphone, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -108,70 +109,73 @@ export function PwaInstallButton({
         <span className="hidden sm:inline">{label}</span>
       </button>
 
-      {showHelpModal && (
-        <div
-          dir="rtl"
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
-          onClick={() => setShowHelpModal(false)}
-        >
+      {showHelpModal &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            className="w-full max-w-md rounded-2xl bg-zinc-900/95 border border-amber-500/30 p-5 shadow-2xl text-right"
-            onClick={(e) => e.stopPropagation()}
+            dir="rtl"
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+            onClick={() => setShowHelpModal(false)}
           >
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2 text-amber-400 font-bold text-base">
-                <MonitorSmartphone className="w-5 h-5" />
-                <span>تثبيت سُفرة كتطبيق مستقل</span>
+            <div
+              className="w-full max-w-md rounded-2xl bg-zinc-900/95 border border-amber-500/30 p-5 shadow-2xl text-right"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2 text-amber-400 font-bold text-base">
+                  <MonitorSmartphone className="w-5 h-5" />
+                  <span>تثبيت سُفرة كتطبيق مستقل</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowHelpModal(false)}
+                  className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
+
+              {isIOS ? (
+                <div className="space-y-3 text-sm text-zinc-300">
+                  <p className="text-zinc-400 text-xs">
+                    لتثبيت هذه الشاشة على الآيفون أو الآيباد من متصفح Safari:
+                  </p>
+                  <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-950/70 border border-zinc-800">
+                    <Share className="w-5 h-5 text-amber-400 shrink-0" />
+                    <span>
+                      1. اضغط على زر <strong>المشاركة (Share)</strong> أسفل المتصفح.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-950/70 border border-zinc-800">
+                    <PlusSquare className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <span>
+                      2. اختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 text-sm text-zinc-300">
+                  <p className="text-zinc-400 text-xs">
+                    يمكنك تثبيت هذه الشاشة على الكمبيوتر أو الأندرويد في خطوة واحدة:
+                  </p>
+                  <div className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 leading-relaxed">
+                    افتح قائمة المتصفح (<strong>⋮</strong>) أو اضغط على أيقونة التثبيت في شريط العنوان بالأعلى، ثم اختر{" "}
+                    <strong className="text-amber-400">تثبيت التطبيق / Install SofraOS</strong>.
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                className="mt-4 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                فهمت
               </button>
             </div>
-
-            {isIOS ? (
-              <div className="space-y-3 text-sm text-zinc-300">
-                <p className="text-zinc-400 text-xs">
-                  لتثبيت هذه الشاشة على الآيفون أو الآيباد من متصفح Safari:
-                </p>
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-950/70 border border-zinc-800">
-                  <Share className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span>
-                    1. اضغط على زر <strong>المشاركة (Share)</strong> أسفل المتصفح.
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-950/70 border border-zinc-800">
-                  <PlusSquare className="w-5 h-5 text-emerald-400 shrink-0" />
-                  <span>
-                    2. اختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3 text-sm text-zinc-300">
-                <p className="text-zinc-400 text-xs">
-                  يمكنك تثبيت هذه الشاشة على الكمبيوتر أو الأندرويد في خطوة واحدة:
-                </p>
-                <div className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 leading-relaxed">
-                  افتح قائمة المتصفح (<strong>⋮</strong>) أو اضغط على أيقونة التثبيت في شريط العنوان بالأعلى، ثم اختر{" "}
-                  <strong className="text-amber-400">تثبيت التطبيق / Install SofraOS</strong>.
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowHelpModal(false)}
-              className="mt-4 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm transition-colors cursor-pointer"
-            >
-              فهمت
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
