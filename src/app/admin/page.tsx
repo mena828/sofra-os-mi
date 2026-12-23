@@ -671,11 +671,11 @@ export default function SuperAdminPage() {
               </div>
               <div className="min-w-0 space-y-1">
                 <h1 className="text-lg font-black text-white whitespace-nowrap">لوحة تحكم المطور</h1>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-agoka text-base leading-normal text-amber-300 whitespace-nowrap">
+                <div className="flex items-center gap-2 flex-nowrap">
+                  <span className="font-agoka text-sm sm:text-base leading-normal text-amber-300 whitespace-nowrap">
                     Mena Emad
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">
                     <span>مدير المنصة</span>
                     <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
                   </span>
