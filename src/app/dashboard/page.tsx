@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { useSofra } from "@/lib/store";
+import { compressImageFile } from "@/lib/imageUtils";
 import { FontFamilyKey, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
 import {
   LayoutDashboard,
@@ -583,13 +584,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
         {/* Main Content Area */}
         <main className="lg:col-span-9 space-y-6 min-w-0">
-          {restaurant.isSuspended && (
+          {(restaurant.isSuspended ||
+            (typeof restaurant.subscriptionEndsAt === "number" &&
+              restaurant.subscriptionEndsAt <= Date.now())) && (
             <div className="rounded-[24px] border-2 border-rose-500/60 bg-gradient-to-br from-rose-500/20 via-[#150B10] to-black p-5 sm:p-6 shadow-[0_20px_60px_rgba(244,63,94,0.25)] space-y-2">
               <h3 className="text-base sm:text-lg font-black text-rose-300">
-                ⛔ حساب المطعم معلّق مؤقتاً من إدارة منصة سُفرة
+                {restaurant.isSuspended
+                  ? "⛔ حساب المطعم معلّق مؤقتاً من إدارة منصة سُفرة"
+                  : "⏳ انتهت مدة اشتراك مطعمك في منصة سُفرة"}
               </h3>
               <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                تم إيقاف لوحة التحكم مؤقتاً لحين مراجعة الاشتراك أو التواصل مع إدارة المنصة. بمجرد فك التعليق هتفتحلك فوراً خلال ثانيتين.
+                {restaurant.isSuspended
+                  ? "تم إيقاف لوحة التحكم مؤقتاً لحين مراجعة الاشتراك أو التواصل مع إدارة المنصة. بمجرد فك التعليق هتفتحلك فوراً خلال ثانيتين."
+                  : "انتهى عدد الأيام المتاح في اشتراكك. تواصل مع إدارة المنصة لتجديد الاشتراك وهيتفعل حسابك لحظياً في نفس اللحظة."}
               </p>
             </div>
           )}
@@ -627,6 +634,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           <div
             className={
               restaurant.isSuspended ||
+              (typeof restaurant.subscriptionEndsAt === "number" &&
+                restaurant.subscriptionEndsAt <= Date.now()) ||
               (TAB_REQUIRED_PLAN[activeTab] &&
                 PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[TAB_REQUIRED_PLAN[activeTab]!])
                 ? "pointer-events-none select-none opacity-30 blur-[2px] transition space-y-6"
@@ -979,12 +988,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           type="file"
                           accept="image/*"
                           className="hidden"
-                          onChange={(e) => {
+                          onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            const r = new FileReader();
-                            r.onload = () => updateRestaurant({ logoUrl: String(r.result || "") });
-                            r.readAsDataURL(f);
+                            const compressed = await compressImageFile(f, 360, 0.8);
+                            updateRestaurant({ logoUrl: compressed });
                           }}
                         />
                       </label>
@@ -1008,12 +1016,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           type="file"
                           accept="image/*"
                           className="hidden"
-                          onChange={(e) => {
+                          onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            const r = new FileReader();
-                            r.onload = () => updateRestaurant({ bannerUrl: String(r.result || "") });
-                            r.readAsDataURL(f);
+                            const compressed = await compressImageFile(f, 900, 0.78);
+                            updateRestaurant({ bannerUrl: compressed });
                           }}
                         />
                       </label>
@@ -2330,12 +2337,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       type="file"
                       accept="image/png,image/*"
                       className="hidden"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;
-                        const r = new FileReader();
-                        r.onload = () => updateRestaurant({ logoUrl: String(r.result || "") });
-                        r.readAsDataURL(f);
+                        const compressed = await compressImageFile(f, 320, 0.82);
+                        updateRestaurant({ logoUrl: compressed });
                       }}
                     />
                   </label>

@@ -112,6 +112,13 @@ export async function saveGpsPairToSupabase(
 ): Promise<boolean> {
   if (!isSupabaseConfigured() || !pairId) return false;
   try {
+    // Opportunistic cleanup: remove ephemeral GPS pairs older than 1 hour
+    const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
+    fetch(`${SUPABASE_URL}/rest/v1/sofra_gps_pairs?created_at=lt.${encodeURIComponent(oneHourAgo)}`, {
+      method: "DELETE",
+      headers: getHeaders({ Prefer: "return=minimal" }),
+    }).catch(() => {});
+
     const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_gps_pairs`, {
       method: "POST",
       headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
