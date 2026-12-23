@@ -2,7 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePathname, useRouter } from "next/navigation";
 import { Download, Share, PlusSquare, MonitorSmartphone, X } from "lucide-react";
+
+const PWA_ENTRY_KEY = "sofra_pwa_entry_route";
+const APP_SCREEN_ROUTES = ["/pos", "/dashboard", "/kds", "/queue", "/admin"];
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -22,6 +26,7 @@ export function PwaInstallButton({
   className?: string;
   label?: string;
 }) {
+  const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(true);
@@ -35,6 +40,15 @@ export function PwaInstallButton({
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
     setIsStandalone(standalone);
+
+    // If running inside the installed standalone app on an operational screen, remember it
+    if (standalone && pathname && APP_SCREEN_ROUTES.some((r) => pathname.startsWith(r))) {
+      try {
+        localStorage.setItem(PWA_ENTRY_KEY, pathname + window.location.search);
+      } catch {
+        // ignore storage errors
+      }
+    }
 
     const ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
     setIsIOS(ios);
@@ -83,6 +97,21 @@ export function PwaInstallButton({
   if (isStandalone) return null;
 
   const handleClick = async () => {
+    // Remember which screen the user installed from so reopening the app lands directly here
+    if (pathname && APP_SCREEN_ROUTES.some((r) => pathname.startsWith(r))) {
+      try {
+        localStorage.setItem(PWA_ENTRY_KEY, pathname + window.location.search);
+      } catch {
+        // ignore
+      }
+    } else if (pathname === "/") {
+      try {
+        localStorage.removeItem(PWA_ENTRY_KEY);
+      } catch {
+        // ignore
+      }
+    }
+
     const promptEvent = deferredPrompt || window.__sofraDeferredPrompt;
     if (promptEvent) {
       await promptEvent.prompt();
@@ -178,4 +207,34 @@ export function PwaInstallButton({
         )}
     </>
   );
+}
+
+/**
+ * When an installed PWA launches at "/", automatically restore the screen
+ * it was installed from (e.g. /pos, /dashboard, /kds, /admin) unless ?home=1 is passed.
+ */
+export function PwaEntryRedirect() {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (!standalone) return;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("home") === "1") return;
+
+    try {
+      const saved = localStorage.getItem(PWA_ENTRY_KEY);
+      if (saved && saved !== "/" && APP_SCREEN_ROUTES.some((r) => saved.startsWith(r))) {
+        router.replace(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, [router]);
+
+  return null;
 }

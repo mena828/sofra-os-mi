@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSofra } from "@/lib/store";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
@@ -20,17 +20,47 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState(false);
 
+  const expectedPin = restaurant.screenPins?.[screenKey] || "1122";
+  const storageKey = `sofra_pin_session_${screenKey}`;
+
+  // Restore saved PIN session if slug + PIN still match; auto-invalidate if owner changed PIN or slug
+  useEffect(() => {
+    if (!requiresPin) return;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        setUnlocked(false);
+        return;
+      }
+      const parsed = JSON.parse(raw) as { slug?: string; pin?: string };
+      if (parsed.slug === restaurant.slug && parsed.pin === expectedPin) {
+        setUnlocked(true);
+      } else {
+        localStorage.removeItem(storageKey);
+        setUnlocked(false);
+      }
+    } catch {
+      setUnlocked(false);
+    }
+  }, [requiresPin, storageKey, restaurant.slug, expectedPin]);
+
   if (!requiresPin || unlocked) {
     return <>{children}</>;
   }
-
-  const expectedPin = restaurant.screenPins?.[screenKey] || "1122";
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
     if (pinInput.trim() === expectedPin) {
       setUnlocked(true);
       setError(false);
+      try {
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({ slug: restaurant.slug, pin: expectedPin })
+        );
+      } catch {
+        // ignore
+      }
     } else {
       setError(true);
     }
@@ -65,7 +95,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
           </div>
           {error && (
             <p className="text-xs font-bold text-rose-400">
-              رمز الـ PIN غير صحيح (الرمز الافتراضي: {expectedPin})
+              رمز الـ PIN غير صحيح — تأكد من الرمز المعتمد من صاحب المطعم
             </p>
           )}
           <button

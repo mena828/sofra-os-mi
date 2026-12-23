@@ -11,7 +11,7 @@ import {
   SOFRA_WORDMARK_VARIANT,
 } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
-import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { PwaInstallButton, PwaEntryRedirect } from "@/components/PwaInstallButton";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
 import {
@@ -72,6 +72,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen w-full max-w-full bg-[#070709] text-zinc-100 overflow-x-clip">
+      <PwaEntryRedirect />
       {/* Executive Subtle Ambient Grid & Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div

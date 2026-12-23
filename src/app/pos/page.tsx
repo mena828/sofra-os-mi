@@ -35,6 +35,7 @@ import {
   Usb,
   Phone,
   Copy,
+  Download,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -319,6 +320,38 @@ function CloudPOSInner() {
 
             <div className="flex flex-wrap items-center gap-2">
               <PwaInstallButton />
+              <button
+                type="button"
+                onClick={() => {
+                  const header = ["رقم الأوردر", "التاريخ والوقت", "النوع", "الحالة", "اسم العميل", "الموبايل", "الإجمالي", "الخصم", "الدفع"];
+                  const rows = orders.map((o) => [
+                    `#${o.orderNumber}`,
+                    new Date(o.createdAt).toLocaleString("ar-EG"),
+                    o.type === "dine-in" ? `صالة ${o.tableNumber || ""}` : "دليفري",
+                    o.status,
+                    o.customerName || "-",
+                    o.customerPhone || "-",
+                    o.total.toFixed(2),
+                    o.discountAmount.toFixed(2),
+                    o.paymentMethod,
+                  ]);
+                  const csv = "\uFEFF" + [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+                  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `sofra-orders-${restaurant.slug}-${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  setPrintToast("✓ تم حفظ سجل الأوردرات كملف Excel/CSV على الجهاز");
+                  setTimeout(() => setPrintToast(null), 3500);
+                }}
+                title="حفظ نسخة أرشيف من الأوردرات بتاريخها على الكمبيوتر"
+                className="flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">حفظ السجل</span>
+              </button>
               {/* + Sample Order with hover description */}
               <div className="relative group">
                 <button
