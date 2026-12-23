@@ -369,9 +369,9 @@ function CustomerMenuPage() {
 
   const estimatedDistanceFee =
     deliveryDistanceKm !== null
-      ? Math.round(
-          (restaurant.deliveryBaseFee ?? 15) +
-            deliveryDistanceKm * (restaurant.deliveryPricePerKm ?? 10)
+      ? Math.max(
+          restaurant.deliveryBaseFee ?? 0,
+          Math.round(deliveryDistanceKm * (restaurant.deliveryPricePerKm ?? 3))
         )
       : null;
 
