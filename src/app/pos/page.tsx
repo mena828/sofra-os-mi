@@ -604,9 +604,9 @@ function CloudPOSInner() {
           </div>
         </header>
 
-        {/* Fixed Bottom-Right Notifications Stack (Never pushes header or POS grid down) */}
+        {/* Responsive Notifications Stack: top under header on mobile, bottom-right on desktop */}
         {(printError || newOrderAlert || printToast || activeWaiterCalls.length > 0) && (
-          <div className="fixed bottom-4 right-4 z-50 w-[min(360px,calc(100vw-2rem))] space-y-2 pointer-events-none no-print">
+          <div className="fixed top-16 inset-x-3 md:top-auto md:inset-x-auto md:bottom-4 md:right-4 z-50 md:w-[360px] space-y-2 pointer-events-none no-print">
             {printError && (
               <div className="pointer-events-auto rounded-2xl border border-rose-500/60 bg-[#1B090C]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-rose-200 shadow-2xl">
                 {printError}
