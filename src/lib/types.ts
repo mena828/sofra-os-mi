@@ -102,6 +102,14 @@ export interface RestaurantConfig {
   ownerPhone?: string;
   ownerPassword?: string;
   isSuspended?: boolean;
+  featureOverrides?: {
+    ai?: boolean;
+    receipt?: boolean;
+    promos?: boolean;
+    delivery?: boolean;
+    kds?: boolean;
+    queue?: boolean;
+  };
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
   autoCloseWhenShiftClosed?: boolean;

@@ -171,6 +171,12 @@ export function AuthSubscriptionModal({
   const [txRef, setTxRef] = useState("");
   const [payError, setPayError] = useState<string | null>(null);
   const [copiedPayNum, setCopiedPayNum] = useState(false);
+  const [platformCfg, setPlatformCfg] = useState({
+    paymentNumber: "01282892924",
+    instapayHandle: "",
+    paymentName: "مينا عماد",
+    allowRegistrations: true,
+  });
 
   React.useEffect(() => {
     if (isOpen) {
@@ -180,6 +186,19 @@ export function AuthSubscriptionModal({
       setStep("form");
       setPayError(null);
       setFormError(null);
+      fetch("/api/platform-config", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.paymentNumber) {
+            setPlatformCfg({
+              paymentNumber: d.paymentNumber || "01282892924",
+              instapayHandle: d.instapayHandle || "",
+              paymentName: d.paymentName || "مينا عماد",
+              allowRegistrations: d.allowRegistrations !== false,
+            });
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen, initialMode, initialPlan, initialBilling]);
 
@@ -271,7 +290,11 @@ export function AuthSubscriptionModal({
       return;
     }
 
-    // Registration validations: strong password + duplicate phone/email check
+    // Registration validations: platform registration toggle + strong password + duplicate phone/email check
+    if (!platformCfg.allowRegistrations) {
+      setFormError("التسجيل للمطاعم الجديدة مغلق مؤقتاً من إدارة المنصة — تواصل مع الإدارة.");
+      return;
+    }
     if (!isStrongPassword) {
       setFormError("كلمة المرور لازم تحتوي على 8 أحرف على الأقل: حرف كبير (A-Z) وحرف صغير (a-z) ورقم (0-9)");
       return;
@@ -795,16 +818,21 @@ export function AuthSubscriptionModal({
                           : "حوّل فودافون كاش على الرقم:"}
                       </p>
                       <p className="text-base font-mono font-black text-amber-400 mt-0.5" dir="ltr">
-                        01282892924
+                        {platformCfg.paymentNumber}
                       </p>
+                      {payMethod === "instapay" && platformCfg.instapayHandle && (
+                        <p className="text-xs font-mono font-bold text-sky-300 mt-0.5" dir="ltr">
+                          InstaPay ID: {platformCfg.instapayHandle}
+                        </p>
+                      )}
                       <p className="text-[11px] text-emerald-300 font-bold mt-0.5">
-                        الاسم الظاهر في التحويل: مينا عماد
+                        الاسم الظاهر في التحويل: {platformCfg.paymentName}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard?.writeText("01282892924");
+                        navigator.clipboard?.writeText(platformCfg.paymentNumber);
                         setCopiedPayNum(true);
                         setTimeout(() => setCopiedPayNum(false), 2000);
                       }}

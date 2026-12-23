@@ -47,6 +47,16 @@ interface AdminRestaurantRow {
   plan: PlanTier;
   subscriptionMonths?: number;
   subscriptionEndsAt?: number | null;
+  ownerEmail?: string;
+  ownerPhone?: string;
+  featureOverrides?: {
+    ai?: boolean;
+    receipt?: boolean;
+    promos?: boolean;
+    delivery?: boolean;
+    kds?: boolean;
+    queue?: boolean;
+  };
   isSuspended?: boolean;
   isOpen: boolean;
   ordersCount: number;
@@ -82,6 +92,10 @@ interface AdminSettings {
   notifyOnLogin?: boolean;
   hasCustomPin?: boolean;
   securityLogs?: SecurityLogEntry[];
+  paymentNumber?: string;
+  instapayHandle?: string;
+  paymentName?: string;
+  allowRegistrations?: boolean;
 }
 
 const PLAN_LABELS: Record<PlanTier, { label: string; color: string }> = {
@@ -143,6 +157,8 @@ export default function SuperAdminPage() {
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [subSearch, setSubSearch] = useState("");
+  const [subPlanFilter, setSubPlanFilter] = useState<"all" | PlanTier | "expiring">("all");
   const [customDaysInput, setCustomDaysInput] = useState<Record<string, string>>({});
 
   // Settings PIN Gate
@@ -175,6 +191,10 @@ export default function SuperAdminPage() {
   const [gpsLat, setGpsLat] = useState<number | undefined>(undefined);
   const [gpsLng, setGpsLng] = useState<number | undefined>(undefined);
   const [gpsRadius, setGpsRadius] = useState(150);
+  const [editPayNumber, setEditPayNumber] = useState("01282892924");
+  const [editInstapay, setEditInstapay] = useState("");
+  const [editPayName, setEditPayName] = useState("مينا عماد");
+  const [allowRegs, setAllowRegs] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -227,6 +247,10 @@ export default function SuperAdminPage() {
           setGpsLat(data.adminSettings.recoveryLat);
           setGpsLng(data.adminSettings.recoveryLng);
           setGpsRadius(data.adminSettings.recoveryRadiusMeters || 150);
+          setEditPayNumber(data.adminSettings.paymentNumber || "01282892924");
+          setEditInstapay(data.adminSettings.instapayHandle || "");
+          setEditPayName(data.adminSettings.paymentName || "مينا عماد");
+          setAllowRegs(data.adminSettings.allowRegistrations !== false);
         }
         setAuthed(true);
       } finally {
@@ -392,6 +416,7 @@ export default function SuperAdminPage() {
       plan?: PlanTier;
       isOpen?: boolean;
       isSuspended?: boolean;
+      featureOverrides?: AdminRestaurantRow["featureOverrides"];
       addMonths?: number;
       setDays?: number;
       adjustDays?: number;
@@ -420,6 +445,9 @@ export default function SuperAdminPage() {
           ...(patch.plan ? { plan: patch.plan } : {}),
           ...(typeof patch.isOpen === "boolean" ? { isOpen: patch.isOpen } : {}),
           ...(typeof patch.isSuspended === "boolean" ? { isSuspended: patch.isSuspended } : {}),
+          ...(patch.featureOverrides
+            ? { featureOverrides: { ...(r.featureOverrides || {}), ...patch.featureOverrides } }
+            : {}),
           subscriptionEndsAt: nextEndsAt,
         };
       })
@@ -521,6 +549,10 @@ export default function SuperAdminPage() {
           recoveryLat: gpsLat,
           recoveryLng: gpsLng,
           recoveryRadiusMeters: gpsRadius,
+          paymentNumber: editPayNumber.trim() || "01282892924",
+          instapayHandle: editInstapay.trim(),
+          paymentName: editPayName.trim() || "مينا عماد",
+          allowRegistrations: allowRegs,
         }),
       });
       if (res.ok) {
@@ -1151,10 +1183,10 @@ export default function SuperAdminPage() {
               </section>
             )}
 
-            {/* TAB 3: SUBSCRIPTIONS & EXACT DAY CONTROLS */}
+            {/* TAB 3: SUBSCRIPTIONS, SEARCH, EXACT DAY CONTROLS & FEATURE OVERRIDES */}
             {activeTab === "subscriptions" && (
               <section className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-6 space-y-5 shadow-[0_18px_45px_rgba(0,0,0,0.4)]">
-                <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
                       <Crown className="h-4 w-4 text-amber-400" />
@@ -1165,18 +1197,75 @@ export default function SuperAdminPage() {
                       </span>
                     </h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      التحكم اللحظي في الباقات وعدد الأيام — باقة Starter مجانية بدون أيام، وPRO / ULTRA باليوم.
+                      ابحث عن أي مطعم بالاسم أو الموبايل أو الإيميل، وخصص الباقة والأيام والميزات الفردية لحظياً.
                     </p>
+                  </div>
+                  <div className="relative w-full sm:w-72">
+                    <Search className="h-4 w-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={subSearch}
+                      onChange={(e) => setSubSearch(e.target.value)}
+                      placeholder="ابحث بالاسم، الرابط، الإيميل، أو الموبايل..."
+                      className="w-full rounded-xl border border-white/10 bg-black/50 pr-9 pl-3 py-2 text-xs text-white outline-none focus:border-amber-400"
+                    />
                   </div>
                 </div>
 
-                {restaurants.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
-                    لا توجد مطاعم مسجلة بعد.
-                  </div>
-                ) : (
+                {/* Quick Filter Pills */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {[
+                    { id: "all", label: `الكل (${restaurants.length})` },
+                    { id: "free", label: "Starter" },
+                    { id: "growth", label: "PRO" },
+                    { id: "business", label: "ULTRA" },
+                    { id: "expiring", label: `قربت تخلص (${expiringSoonCount})` },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSubPlanFilter(f.id as "all" | PlanTier | "expiring")}
+                      className={`rounded-xl px-3 py-1.5 text-[11px] font-black border transition ${
+                        subPlanFilter === f.id
+                          ? "bg-amber-400 border-amber-300 text-zinc-950"
+                          : "bg-white/[0.03] border-white/10 text-zinc-300 hover:border-white/25"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                {(() => {
+                  const subFiltered = restaurants.filter((r) => {
+                    const q = subSearch.trim().toLowerCase();
+                    const matchesSearch =
+                      !q ||
+                      r.nameAr.toLowerCase().includes(q) ||
+                      r.slug.toLowerCase().includes(q) ||
+                      (r.ownerEmail || "").toLowerCase().includes(q) ||
+                      (r.ownerPhone || "").includes(q);
+                    if (!matchesSearch) return false;
+                    if (subPlanFilter === "all") return true;
+                    if (subPlanFilter === "expiring") {
+                      if (r.plan === "free") return false;
+                      const rem = getRemainingDays(r.subscriptionEndsAt);
+                      return rem !== null && rem <= 5;
+                    }
+                    return r.plan === subPlanFilter;
+                  });
+
+                  if (subFiltered.length === 0) {
+                    return (
+                      <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
+                        لا توجد مطاعم مطابقة لبحثك في الاشتراكات.
+                      </div>
+                    );
+                  }
+
+                  return (
                   <div className="space-y-4">
-                    {restaurants.map((r) => {
+                    {subFiltered.map((r) => {
                       const remDays = r.plan === "free" ? null : getRemainingDays(r.subscriptionEndsAt);
                       const planMeta = PLAN_LABELS[r.plan] || PLAN_LABELS.free;
                       const daysDraft = customDaysInput[r.slug] ?? "";
@@ -1196,6 +1285,11 @@ export default function SuperAdminPage() {
                                   {planMeta.label}
                                 </span>
                               </div>
+                              {(r.ownerEmail || r.ownerPhone) && (
+                                <p className="text-[11px] text-zinc-400 font-mono" dir="ltr">
+                                  {r.ownerPhone ? `📱 ${r.ownerPhone}` : ""} {r.ownerEmail ? `• ✉️ ${r.ownerEmail}` : ""}
+                                </p>
+                              )}
                               <div className="flex items-center gap-2 text-xs">
                                 <CalendarClock className="h-4 w-4 text-amber-400" />
                                 {r.plan === "free" ? (
@@ -1230,6 +1324,49 @@ export default function SuperAdminPage() {
                                   </button>
                                 ))}
                               </div>
+                            </div>
+                          </div>
+
+                          {/* Granular Per-Restaurant Feature Overrides */}
+                          <div className="pt-3 border-t border-white/10 space-y-2">
+                            <p className="text-[11px] font-bold text-zinc-400">
+                              تخصيص الميزات يدوياً لهذا المطعم (فتح أو قفل أي ميزة مستقلة عن الباقة):
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(
+                                [
+                                  { key: "receipt", label: "البون الحراري", defaultPlan: "growth" },
+                                  { key: "promos", label: "الكوبونات والـ AI", defaultPlan: "growth" },
+                                  { key: "delivery", label: "مناطق التوصيل", defaultPlan: "growth" },
+                                  { key: "kds", label: "شاشة المطبخ KDS", defaultPlan: "business" },
+                                  { key: "queue", label: "شاشة الانتظار TV", defaultPlan: "business" },
+                                ] as const
+                              ).map((feat) => {
+                                const ov = r.featureOverrides?.[feat.key];
+                                const byPlan =
+                                  feat.defaultPlan === "growth"
+                                    ? r.plan === "growth" || r.plan === "business"
+                                    : r.plan === "business";
+                                const isOn = typeof ov === "boolean" ? ov : byPlan;
+                                return (
+                                  <button
+                                    key={feat.key}
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateRestaurant(r.slug, {
+                                        featureOverrides: { [feat.key]: !isOn },
+                                      })
+                                    }
+                                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                      isOn
+                                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                        : "border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white"
+                                    }`}
+                                  >
+                                    {isOn ? "✓" : "🔒"} {feat.label}
+                                  </button>
+                                );
+                              })}
                             </div>
                           </div>
 
@@ -1295,7 +1432,8 @@ export default function SuperAdminPage() {
                       );
                     })}
                   </div>
-                )}
+                  );
+                })()}
               </section>
             )}
 
@@ -1435,6 +1573,70 @@ export default function SuperAdminPage() {
                             dir="ltr"
                             className="w-full rounded-xl border border-white/10 bg-black/55 px-4 py-2.5 text-sm font-mono text-white outline-none focus:border-amber-400"
                           />
+                        </div>
+                      </div>
+
+                      {/* Global Platform & Payment Controls */}
+                      <div className="rounded-xl border border-amber-400/25 bg-black/45 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <p className="text-xs font-black text-amber-300">
+                              إعدادات الدفع والتسجيلات على مستوى المنصة بالكامل
+                            </p>
+                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                              أي تعديل هنا بيظهر فوراً في شاشة دفع الاشتراكات في الموقع الرئيسي.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setAllowRegs((v) => !v)}
+                            className={`rounded-xl px-3.5 py-1.5 text-[11px] font-black transition ${
+                              allowRegs
+                                ? "bg-emerald-500 text-zinc-950"
+                                : "bg-rose-500/20 border border-rose-500/40 text-rose-300"
+                            }`}
+                          >
+                            {allowRegs ? "تسجيل المطاعم الجديدة مفتوح ✓" : "تسجيل المطاعم مغلق ⛔"}
+                          </button>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div>
+                            <label className="text-[11px] font-bold text-zinc-400 block mb-1">
+                              رقم فودافون كاش / إنستاباي
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editPayNumber}
+                              onChange={(e) => setEditPayNumber(e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300 outline-none focus:border-amber-400"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-bold text-zinc-400 block mb-1">
+                              يوزر الإنستاباي (اختياري)
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editInstapay}
+                              onChange={(e) => setEditInstapay(e.target.value)}
+                              placeholder="mena@instapay"
+                              className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white outline-none focus:border-amber-400"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-bold text-zinc-400 block mb-1">
+                              اسم صاحب الحساب
+                            </label>
+                            <input
+                              type="text"
+                              value={editPayName}
+                              onChange={(e) => setEditPayName(e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-amber-400"
+                            />
+                          </div>
                         </div>
                       </div>
 

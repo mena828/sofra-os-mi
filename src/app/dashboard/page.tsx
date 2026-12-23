@@ -550,7 +550,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             const reqPlan = TAB_REQUIRED_PLAN[tab.id as TabId];
-            const locked = reqPlan ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan] : false;
+            const override = restaurant.featureOverrides?.[tab.id as "receipt" | "promos" | "delivery"];
+            const locked =
+              typeof override === "boolean"
+                ? !override
+                : reqPlan
+                  ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan]
+                  : false;
             return (
               <button
                 key={tab.id}
@@ -585,7 +591,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         {/* Main Content Area */}
         <main className="lg:col-span-9 space-y-6 min-w-0">
           {(restaurant.isSuspended ||
-            (typeof restaurant.subscriptionEndsAt === "number" &&
+            (restaurant.plan !== "free" &&
+              typeof restaurant.subscriptionEndsAt === "number" &&
               restaurant.subscriptionEndsAt <= Date.now())) && (
             <div className="rounded-[24px] border-2 border-rose-500/60 bg-gradient-to-br from-rose-500/20 via-[#150B10] to-black p-5 sm:p-6 shadow-[0_20px_60px_rgba(244,63,94,0.25)] space-y-2">
               <h3 className="text-base sm:text-lg font-black text-rose-300">
@@ -602,8 +609,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           )}
           {(() => {
             const reqPlan = TAB_REQUIRED_PLAN[activeTab];
-            const isLocked = reqPlan ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan] : false;
-            if (!isLocked || !reqPlan) return null;
+            const override = restaurant.featureOverrides?.[activeTab as "receipt" | "promos" | "delivery"];
+            const isLocked =
+              typeof override === "boolean"
+                ? !override
+                : reqPlan
+                  ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan]
+                  : false;
+            if (!isLocked) return null;
+            const displayPlan = reqPlan ? PLAN_DISPLAY[reqPlan] : "PRO";
             return (
               <div className="rounded-[24px] border-2 border-amber-400/50 bg-gradient-to-br from-amber-500/20 via-[#121622] to-rose-500/10 backdrop-blur-2xl p-5 sm:p-6 shadow-[0_20px_60px_rgba(245,158,11,0.2)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
@@ -616,7 +630,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </h3>
                     <p className="text-xs text-zinc-200 leading-relaxed">
                       عشان تفتح القسم ده وتستخدمه بالكامل، لازم تشترك في باقة{" "}
-                      <strong className="text-amber-300">سُفرة {PLAN_DISPLAY[reqPlan]}</strong> يا هندسة! بمجرد الترقية من إدارة المنصة هتتفتحلك لحظياً في نفس الثانية.
+                      <strong className="text-amber-300">سُفرة {displayPlan}</strong> يا هندسة! بمجرد الترقية من إدارة المنصة هتتفتحلك لحظياً في نفس الثانية.
                     </p>
                   </div>
                 </div>
@@ -625,7 +639,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   onClick={() => setActiveTab("plans")}
                   className="shrink-0 self-start sm:self-center rounded-full border border-amber-300/50 bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
                 >
-                  متاح في {PLAN_DISPLAY[reqPlan]} — عرض الباقات ←
+                  متاح في {displayPlan} — عرض الباقات ←
                 </button>
               </div>
             );
@@ -634,10 +648,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           <div
             className={
               restaurant.isSuspended ||
-              (typeof restaurant.subscriptionEndsAt === "number" &&
+              (restaurant.plan !== "free" &&
+                typeof restaurant.subscriptionEndsAt === "number" &&
                 restaurant.subscriptionEndsAt <= Date.now()) ||
-              (TAB_REQUIRED_PLAN[activeTab] &&
-                PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[TAB_REQUIRED_PLAN[activeTab]!])
+              (() => {
+                const ov = restaurant.featureOverrides?.[activeTab as "receipt" | "promos" | "delivery"];
+                if (typeof ov === "boolean") return !ov;
+                const rp = TAB_REQUIRED_PLAN[activeTab];
+                return rp ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[rp] : false;
+              })()
                 ? "pointer-events-none select-none opacity-30 blur-[2px] transition space-y-6"
                 : "space-y-6"
             }

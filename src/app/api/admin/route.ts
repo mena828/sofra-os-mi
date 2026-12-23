@@ -26,6 +26,11 @@ interface AdminConfig {
   notifyOnLogin?: boolean;
   lastFailedAlertAt?: number;
   securityLogs?: SecurityLogEntry[];
+  paymentNumber?: string;
+  instapayHandle?: string;
+  paymentName?: string;
+  allowRegistrations?: boolean;
+  platformAnnouncement?: string;
   gpsLockEnabled: boolean;
   recoveryLat?: number;
   recoveryLng?: number;
@@ -129,6 +134,9 @@ export async function GET(req: Request) {
         plan: r.state.restaurant.plan,
         subscriptionMonths: r.state.restaurant.subscriptionMonths ?? 1,
         subscriptionEndsAt: r.state.restaurant.subscriptionEndsAt ?? null,
+        ownerEmail: r.state.restaurant.ownerEmail || "",
+        ownerPhone: r.state.restaurant.ownerPhone || "",
+        featureOverrides: r.state.restaurant.featureOverrides || {},
         isSuspended: Boolean(r.state.restaurant.isSuspended),
         isOpen: r.state.restaurant.isOpen,
         ordersCount: validOrders.length,
@@ -152,6 +160,11 @@ export async function GET(req: Request) {
       notifyOnLogin: Boolean(cfg.notifyOnLogin),
       hasCustomPin: Boolean(cfg.settingsPin && cfg.settingsPin !== "1024"),
       securityLogs: pruneSecurityLogs(cfg.securityLogs),
+      paymentNumber: cfg.paymentNumber || "01282892924",
+      instapayHandle: cfg.instapayHandle || "",
+      paymentName: cfg.paymentName || "مينا عماد",
+      allowRegistrations: cfg.allowRegistrations !== false,
+      platformAnnouncement: cfg.platformAnnouncement || "",
     },
     health: {
       supabase: isSupabaseConfigured(),
@@ -297,6 +310,17 @@ export async function POST(req: Request) {
             : cfg.settingsPin || "1024",
         alertEmail: typeof body.alertEmail === "string" ? body.alertEmail.trim() : cfg.alertEmail,
         notifyOnLogin: typeof body.notifyOnLogin === "boolean" ? body.notifyOnLogin : cfg.notifyOnLogin,
+        paymentNumber: typeof body.paymentNumber === "string" ? body.paymentNumber.trim() : cfg.paymentNumber,
+        instapayHandle: typeof body.instapayHandle === "string" ? body.instapayHandle.trim() : cfg.instapayHandle,
+        paymentName: typeof body.paymentName === "string" ? body.paymentName.trim() : cfg.paymentName,
+        allowRegistrations:
+          typeof body.allowRegistrations === "boolean"
+            ? body.allowRegistrations
+            : cfg.allowRegistrations,
+        platformAnnouncement:
+          typeof body.platformAnnouncement === "string"
+            ? body.platformAnnouncement.trim()
+            : cfg.platformAnnouncement,
         securityLogs: body.clearLogs ? [] : pruneSecurityLogs(cfg.securityLogs),
         gpsLockEnabled: Boolean(body.gpsLockEnabled),
         recoveryLat: typeof body.recoveryLat === "number" ? body.recoveryLat : cfg.recoveryLat,
@@ -324,6 +348,7 @@ export async function PATCH(req: Request) {
       plan?: PlanTier;
       isOpen?: boolean;
       isSuspended?: boolean;
+      featureOverrides?: RestaurantConfig["featureOverrides"];
       addMonths?: number;
       subscriptionMonths?: number;
       setDays?: number;
@@ -376,6 +401,9 @@ export async function PATCH(req: Request) {
       ...(body.plan ? { plan: body.plan } : {}),
       ...(typeof body.isOpen === "boolean" ? { isOpen: body.isOpen } : {}),
       ...(typeof body.isSuspended === "boolean" ? { isSuspended: body.isSuspended } : {}),
+      ...(body.featureOverrides
+        ? { featureOverrides: { ...(prevRest.featureOverrides || {}), ...body.featureOverrides } }
+        : {}),
     };
     if (effectivePlan === "free") {
       delete nextRestaurant.subscriptionEndsAt;
