@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { sendSofraEmail } from "@/lib/mailer";
+import { trackTenantUsage } from "@/lib/usageTracker";
 
 function getOtpSecret(): string {
   return (
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
       action?: "send" | "verify";
       email?: string;
       restaurantName?: string;
+      tenantSlug?: string;
       code?: string;
       token?: string;
       expiresAt?: number;
@@ -80,6 +82,7 @@ export async function POST(req: Request) {
         html: buildOtpEmailHtml(code, body.restaurantName || "مطعمك"),
       });
       if (sent) {
+        if (body.tenantSlug) trackTenantUsage(body.tenantSlug, "otp", 1).catch(() => {});
         return NextResponse.json({ ok: true, token, expiresAt });
       }
 

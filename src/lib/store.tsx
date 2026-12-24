@@ -13,6 +13,7 @@ import {
   WaiterCall,
 } from "./types";
 import {
+  buildFreshDemoOrders,
   DEFAULT_CATEGORIES,
   DEFAULT_MENU_ITEMS,
   DEFAULT_RESTAURANT,
@@ -44,7 +45,9 @@ interface SofraContextValue extends PersistedState {
     ownerEmail?: string;
     ownerPhone?: string;
     ownerPassword?: string;
-  }) => void;
+    referredByCode?: string;
+  }) => Promise<boolean>;
+  refreshRemoteNow: () => Promise<void>;
   switchRestaurantState: (nextState: PersistedState) => void;
   addStaffAccount: (staff: StaffAccount) => void;
   updateStaffAccount: (id: string, patch: Partial<StaffAccount>) => void;
@@ -161,7 +164,11 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search).get("tenant")?.trim().toLowerCase() || ""
         : "";
-    let activeSlug = tenantParam || DEFAULT_RESTAURANT.slug;
+    const pathSlugMatch =
+      typeof window !== "undefined" ? window.location.pathname.match(/^\/m\/([^/]+)/) : null;
+    const urlMenuSlug = pathSlugMatch ? decodeURIComponent(pathSlugMatch[1]).trim().toLowerCase() : "";
+    const explicitUrlSlug = tenantParam || urlMenuSlug;
+    let activeSlug = explicitUrlSlug || DEFAULT_RESTAURANT.slug;
     let localParsed: PersistedState | null = null;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -193,10 +200,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             menuItems: hydratedItems,
             staffAccounts: parsed.staffAccounts || DEFAULT_STAFF,
           };
-          if (!tenantParam) {
+          if (!explicitUrlSlug) {
             activeSlug = hydratedRestaurant.slug;
             setState(localParsed);
-          } else if (tenantParam === hydratedRestaurant.slug) {
+          } else if (explicitUrlSlug === hydratedRestaurant.slug) {
             setState(localParsed);
           }
         }
@@ -204,7 +211,19 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Fallback to initial state
     }
+
+    if (activeSlug === DEFAULT_RESTAURANT.slug) {
+      setState({
+        ...initialPersistedState,
+        orders: buildFreshDemoOrders(),
+        nextOrderNumber: 108,
+      });
+    }
     setHydrated(true);
+
+    if (activeSlug === DEFAULT_RESTAURANT.slug) {
+      return;
+    }
 
     fetch(`/api/tenant-sync?slug=${encodeURIComponent(activeSlug)}`, { cache: "no-store" })
       .then((r) => r.json())
@@ -213,14 +232,14 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           lastRemoteUpdatedRef.current = remote.updatedAt || "";
           setState(remote.state);
           try {
-            if (remote.state.restaurant.slug !== "nile-grill") {
+            if (remote.state.restaurant.slug !== "nile-grill" && !urlMenuSlug) {
               localStorage.setItem("sofra_active_slug", remote.state.restaurant.slug);
               localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
             }
           } catch {
             // ignore
           }
-        } else if (remote?.configured) {
+        } else if (remote?.configured && !urlMenuSlug) {
           fetch("/api/tenant-sync", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -709,12 +728,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     [commitState]
   );
 
-  const resetDemoData = useCallback(() => {
-    commitState(() => initialPersistedState);
-  }, [commitState]);
-
   const createNewRestaurant = useCallback(
-    (patch: {
+    async (patch: {
       nameAr: string;
       slug: string;
       city: string;
@@ -722,7 +737,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       ownerEmail?: string;
       ownerPhone?: string;
       ownerPassword?: string;
-    }) => {
+      referredByCode?: string;
+    }): Promise<boolean> => {
       const createdState: PersistedState = {
         restaurant: {
           ...DEFAULT_RESTAURANT,
@@ -734,6 +750,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           ownerEmail: patch.ownerEmail,
           ownerPhone: patch.ownerPhone,
           ownerPassword: patch.ownerPassword,
+          referredByCode: patch.referredByCode,
           isOpen: true,
           subscriptionMonths: 1,
           subscriptionEndsAt: Date.now() + 30 * 86400000,
@@ -787,10 +804,50 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
       lastLocalWriteAtRef.current = Date.now();
-      commitState(() => createdState);
+      setState(createdState);
+
+      try {
+        const res = await fetch("/api/tenant-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: patch.slug, state: createdState }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.ok !== false) {
+          return true;
+        }
+      } catch {
+        // queue offline
+      }
+      try {
+        localStorage.setItem(
+          "sofra_offline_sync_queue",
+          JSON.stringify({ slug: patch.slug, state: createdState, queuedAt: Date.now() })
+        );
+      } catch {
+        // ignore
+      }
+      return false;
     },
-    [commitState]
+    []
   );
+
+  const refreshRemoteNow = useCallback(async () => {
+    if (state.restaurant.slug === "nile-grill") return;
+    try {
+      const res = await fetch(
+        `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}`,
+        { cache: "no-store" }
+      );
+      const remote = await res.json();
+      if (remote?.found && remote?.state?.restaurant) {
+        lastRemoteUpdatedRef.current = remote.updatedAt || "";
+        setState(remote.state);
+      }
+    } catch {
+      // ignore
+    }
+  }, [state.restaurant.slug]);
 
   const switchRestaurantState = useCallback((nextState: PersistedState) => {
     try {
@@ -803,12 +860,22 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     setState(nextState);
   }, []);
 
+  const resetDemoData = useCallback(() => {
+    const freshDemo: PersistedState = {
+      ...initialPersistedState,
+      orders: buildFreshDemoOrders(),
+      nextOrderNumber: 108,
+    };
+    commitState(() => freshDemo);
+  }, [commitState]);
+
   return (
     <SofraContext.Provider
       value={{
         ...state,
         updateRestaurant,
         createNewRestaurant,
+        refreshRemoteNow,
         switchRestaurantState,
         addStaffAccount,
         updateStaffAccount,

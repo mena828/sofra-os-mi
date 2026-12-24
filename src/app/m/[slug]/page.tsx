@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
 import { SofraAiWidget } from "@/components/SofraAiWidget";
+import { LivePulseDot } from "@/components/LivePulseDot";
 import { AddonOption, MenuItem, Order, OrderItem, OrderType, PaymentMethod } from "@/lib/types";
 import {
   FirebaseConfirmationResult,
@@ -93,6 +94,7 @@ function CustomerMenuPage() {
     placeOrder,
     triggerWaiterCall,
     rateOrder,
+    refreshRemoteNow,
   } = useSofra();
 
   const [lang, setLang] = useState<"ar" | "en">("ar");
@@ -250,13 +252,27 @@ function CustomerMenuPage() {
     return menuItems.filter((m) => m.isUpsell && m.available && !inCartIds.has(m.id)).slice(0, 3);
   }, [menuItems, cart]);
 
+  // Sync cart items against live menuItems (live price & out-of-stock guard)
+  const liveCart = useMemo(() => {
+    const map = new Map(menuItems.map((m) => [m.id, m]));
+    return cart.map((line) => {
+      const liveItem = map.get(line.item.id);
+      return liveItem ? { ...line, item: liveItem } : line;
+    });
+  }, [cart, menuItems]);
+
+  const hasUnavailableCartItem = useMemo(
+    () => liveCart.some((line) => line.item.available === false),
+    [liveCart]
+  );
+
   // Cart Calculations
   const subtotal = useMemo(() => {
-    return cart.reduce((sum, line) => {
+    return liveCart.reduce((sum, line) => {
       const addonsTotal = line.selectedAddons.reduce((a, b) => a + b.price, 0);
       return sum + (line.item.price + addonsTotal) * line.quantity;
     }, 0);
-  }, [cart]);
+  }, [liveCart]);
 
   const discountAmount = appliedPromo ? Math.round((subtotal * appliedPromo.percent) / 100) : 0;
   const afterDiscount = Math.max(0, subtotal - discountAmount);
@@ -429,6 +445,15 @@ function CustomerMenuPage() {
           : isAr
             ? `⏰ عذراً، المطعم خارج ساعات العمل الرسمية حالياً (من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
             : `Sorry, we are currently closed (Hours: ${restaurant.openTime || "10:00"} - ${restaurant.closeTime || "02:00"}).`
+      );
+      return;
+    }
+
+    if (hasUnavailableCartItem) {
+      setSecurityError(
+        isAr
+          ? "⚠️ يوجد صنف في السلة نفد للتو من المطبخ — يرجى حذفه لإكمال الطلب."
+          : "An item in your cart just sold out — please remove it to continue."
       );
       return;
     }
@@ -671,7 +696,7 @@ function CustomerMenuPage() {
           >
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-ping" />
+                <LivePulseDot size="sm" />
                 <span className="text-sm font-extrabold">
                   {isAr ? `طلبك رقم #${activeOrder.orderNumber}` : `Order #${activeOrder.orderNumber}`}
                 </span>
@@ -1050,6 +1075,7 @@ function CustomerMenuPage() {
 
             <button
               onClick={() => {
+                refreshRemoteNow();
                 if (isRestaurantClosedNow) {
                   setStoreClosedAck(false);
                 } else if (restaurant.deliveryPaused && orderType === "delivery") {

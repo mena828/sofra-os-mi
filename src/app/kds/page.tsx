@@ -1,13 +1,27 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSofra } from "@/lib/store";
+import { useSofra, playNotificationChime } from "@/lib/store";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
-import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
-import { ChefHat, Clock, CheckCircle2, ArrowRight, Flame, AlertCircle, Utensils, Bike } from "lucide-react";
+import {
+  ChefHat,
+  Clock,
+  CheckCircle2,
+  ArrowRight,
+  Flame,
+  AlertCircle,
+  Utensils,
+  Bike,
+  ShoppingBag,
+  Volume2,
+  VolumeX,
+  RotateCcw,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
 
 export default function KDSPage() {
   return (
@@ -20,7 +34,13 @@ export default function KDSPage() {
 function KDSInner() {
   const { restaurant, orders, updateOrderStatus } = useSofra();
   const [now, setNow] = useState<number>(0);
-  const [kdsFilter, setKdsFilter] = useState<"all" | "late" | "dine-in" | "delivery">("all");
+  const [kdsFilter, setKdsFilter] = useState<
+    "all" | "dine-in" | "delivery" | "takeaway" | "late"
+  >("all");
+  const [soundOn, setSoundOn] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [lastBumpedId, setLastBumpedId] = useState<string | null>(null);
 
   useEffect(() => {
     setNow(Date.now());
@@ -36,12 +56,21 @@ function KDSInner() {
     [orders]
   );
 
-  const delayLimitMins = restaurant.orderDelayAlertMinutes ?? 15;
+  const prevCountRef = useRef(kitchenOrders.length);
+  useEffect(() => {
+    if (kitchenOrders.length > prevCountRef.current && soundOn) {
+      playNotificationChime("order");
+    }
+    prevCountRef.current = kitchenOrders.length;
+  }, [kitchenOrders.length, soundOn]);
+
+  const delayLimitMins = restaurant.orderDelayAlertMinutes ?? 20;
 
   const filteredKitchenOrders = useMemo(() => {
     return kitchenOrders.filter((o) => {
       if (kdsFilter === "dine-in") return o.type === "dine-in";
-      if (kdsFilter === "delivery") return o.type !== "dine-in";
+      if (kdsFilter === "delivery") return o.type === "delivery";
+      if (kdsFilter === "takeaway") return o.type === "takeaway";
       if (kdsFilter === "late") {
         const mins = now > 0 ? Math.floor((now - o.createdAt) / 60000) : 0;
         return mins >= delayLimitMins;
@@ -50,7 +79,7 @@ function KDSInner() {
     });
   }, [kitchenOrders, kdsFilter, now, delayLimitMins]);
 
-  // All-Day Item Summary (so chefs can fire multiple portions at once)
+  // All-Day Item Summary across active tickets
   const allDaySummary = useMemo(() => {
     const map = new Map<string, number>();
     kitchenOrders.forEach((o) => {
@@ -58,22 +87,51 @@ function KDSInner() {
         map.set(it.nameAr, (map.get(it.nameAr) || 0) + it.quantity);
       });
     });
-    return Array.from(map.entries());
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [kitchenOrders]);
 
   const lateCount = kitchenOrders.filter(
     (o) => now > 0 && Math.floor((now - o.createdAt) / 60000) >= delayLimitMins
   ).length;
 
+  const completedToday = orders.filter(
+    (o) => o.status === "ready" || o.status === "completed"
+  ).length;
+
+  const toggleItemCheck = (orderId: string, idx: number) => {
+    const key = `${orderId}_${idx}`;
+    setCheckedItems((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleBump = (orderId: string) => {
+    setLastBumpedId(orderId);
+    updateOrderStatus(orderId, "ready");
+  };
+
+  const handleRecall = () => {
+    if (!lastBumpedId) return;
+    updateOrderStatus(lastBumpedId, "preparing");
+    setLastBumpedId(null);
+  };
+
+  const toggleFullscreen = () => {
+    if (typeof document === "undefined") return;
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  };
+
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#090B10] text-white flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0B0F14] text-white flex flex-col">
       {/* Commercial KDS Telemetry Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0E1119]/95 backdrop-blur-2xl px-3 sm:px-5 py-3">
-        <div className="mx-auto max-w-[1480px] flex flex-wrap items-center justify-between gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#131922]/95 backdrop-blur-xl px-3 sm:px-5 py-3">
+        <div className="mx-auto max-w-[1560px] flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <Link
               href="/pos"
-              className="rounded-xl border border-white/15 bg-white/5 p-2 text-zinc-300 hover:text-white shrink-0 transition"
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white shrink-0 transition"
             >
               <ArrowRight className="h-4 w-4" />
             </Link>
@@ -85,19 +143,20 @@ function KDSInner() {
               </h1>
               <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
                 <LivePulseDot size="sm" />
-                <span>مباشر — الأوردر ثابت حتى الضغط على «تجهيز كامل»</span>
+                <span>مباشر — اضغط على أي صنف للشطب أو «تجهيز كامل» للإرسال</span>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            {/* Quick KDS Channel Filters */}
-            <div className="hidden md:flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1 text-[11px] font-bold">
+            {/* Channel Filters with live counts */}
+            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0B0F14] p-1 text-[11px] font-bold">
               {(
                 [
                   { id: "all", label: `الكل (${kitchenOrders.length})` },
                   { id: "dine-in", label: "صالة" },
                   { id: "delivery", label: "دليفري" },
+                  { id: "takeaway", label: "تيك أواي" },
                   { id: "late", label: `متأخر (${lateCount})` },
                 ] as const
               ).map((tab) => (
@@ -105,7 +164,7 @@ function KDSInner() {
                   key={tab.id}
                   type="button"
                   onClick={() => setKdsFilter(tab.id)}
-                  className={`rounded-lg px-2.5 py-1 transition ${
+                  className={`rounded-lg px-2.5 py-1.5 transition ${
                     kdsFilter === tab.id
                       ? tab.id === "late" && lateCount > 0
                         ? "bg-rose-500 text-white font-black"
@@ -118,24 +177,54 @@ function KDSInner() {
               ))}
             </div>
 
-            <PwaInstallButton />
+            {lastBumpedId && (
+              <button
+                type="button"
+                onClick={handleRecall}
+                className="inline-flex items-center gap-1 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                title="تراجع وإرجاع آخر أوردر تم تجهيزه"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>تراجع</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSoundOn((v) => !v)}
+              title={soundOn ? "كتم صوت الأوردرات" : "تفعيل صوت الأوردرات"}
+              className={`rounded-xl border p-2 transition ${
+                soundOn
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-white/10 bg-white/5 text-zinc-500"
+              }`}
+            >
+              {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title="ملء الشاشة"
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white transition"
+            >
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+
             {lateCount > 0 && (
-              <div className="flex items-center gap-1 rounded-xl bg-rose-500/20 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-black text-rose-300">
+              <div className="flex items-center gap-1 rounded-xl bg-rose-500/20 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-black text-rose-300 tabular-nums">
                 <AlertCircle className="h-3.5 w-3.5" />
                 <span>متأخر: {lateCount}</span>
               </div>
             )}
-            <div className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-[11px] sm:text-xs font-black text-zinc-950 shadow-lg tabular-nums">
-              نشطة: {kitchenOrders.length}
-            </div>
           </div>
         </div>
       </header>
 
       {/* All-Day Production Summary Strip */}
       {allDaySummary.length > 0 && (
-        <div className="border-b border-white/10 bg-[#121620] px-4 py-2.5">
-          <div className="mx-auto max-w-[1480px] flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+        <div className="border-b border-white/[0.08] bg-[#10151E] px-4 py-2.5">
+          <div className="mx-auto max-w-[1560px] flex items-center gap-2.5 overflow-x-auto no-scrollbar">
             <span className="shrink-0 flex items-center gap-1.5 text-xs font-black text-amber-400">
               <Flame className="h-4 w-4" />
               إجمالي المطلوب تحضيره:
@@ -143,9 +232,9 @@ function KDSInner() {
             {allDaySummary.map(([name, qty]) => (
               <span
                 key={name}
-                className="shrink-0 rounded-xl bg-white/[0.06] border border-white/10 px-3 py-1 text-xs font-bold text-zinc-100"
+                className="shrink-0 rounded-xl bg-[#1B2330] border border-white/10 px-3 py-1 text-xs font-bold text-zinc-100"
               >
-                <strong className="text-amber-400 font-black ml-1">{qty}×</strong>
+                <strong className="text-amber-400 font-black tabular-nums ml-1">{qty}×</strong>
                 {name}
               </span>
             ))}
@@ -153,99 +242,135 @@ function KDSInner() {
         </div>
       )}
 
-      {/* Fixed Horizontal Ticket Grid */}
-      <main className="flex-1 p-4 sm:p-6 mx-auto w-full max-w-[1480px]">
+      {/* Ticket Grid (Zero Prices on Kitchen Screen) */}
+      <main className="flex-1 p-4 sm:p-5 mx-auto w-full max-w-[1560px]">
         {filteredKitchenOrders.length === 0 ? (
-          <div className="rounded-3xl border border-white/10 bg-[#111520] p-16 text-center space-y-2">
-            <ChefHat className="h-10 w-10 text-zinc-600 mx-auto" />
-            <p className="text-xl font-black text-white">المطبخ فارغ حالياً</p>
-            <p className="text-sm text-zinc-400">جميع الأوردرات تم تجهيزها وتسليمها</p>
+          <div className="rounded-3xl border border-white/[0.08] bg-[#131922] p-12 sm:p-16 text-center space-y-4 max-w-xl mx-auto my-8 shadow-2xl">
+            <SofraBrandLogo className="h-16 w-16 mx-auto" />
+            <div className="space-y-1">
+              <p className="text-2xl font-black text-white">المطبخ جاهز — لا توجد تذاكر حالياً</p>
+              <p className="text-sm text-zinc-400">
+                سيظهر هنا كل طلب يقبله الكاشير فورياً مع مؤقت التحضير وإجمالي الأصناف
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-4 rounded-2xl border border-white/10 bg-[#0B0F14] px-5 py-2.5 text-xs font-bold text-zinc-300 tabular-nums">
+              <span>تم تجهيز {completedToday} أوردر اليوم</span>
+              <span>•</span>
+              <span className="text-emerald-400">متوسط SLA: {delayLimitMins} د</span>
+            </div>
           </div>
         ) : (
           <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredKitchenOrders.map((order) => {
               const mins = now > 0 ? Math.max(0, Math.floor((now - order.createdAt) / 60000)) : 0;
               const isLate = mins >= delayLimitMins;
-              const warnAt = Math.max(5, Math.floor(delayLimitMins * 0.65));
-              const isWarn = mins >= warnAt && mins < delayLimitMins;
+              const isWarn = mins >= 10 && mins < delayLimitMins;
 
               const headerBg = isLate
                 ? "bg-rose-600 text-white"
                 : isWarn
-                ? "bg-amber-400 text-zinc-950"
-                : "bg-emerald-500 text-zinc-950";
+                  ? "bg-amber-400 text-zinc-950"
+                  : "bg-emerald-500 text-zinc-950";
 
               return (
                 <div
                   key={order.id}
-                  className={`rounded-3xl border overflow-hidden flex flex-col justify-between shadow-[0_16px_40px_rgba(0,0,0,0.55)] bg-[#121621] ${
-                    isLate ? "border-rose-500/60" : "border-white/12"
+                  className={`rounded-3xl border overflow-hidden flex flex-col justify-between shadow-2xl bg-[#131922] ${
+                    isLate ? "border-rose-500/70" : isWarn ? "border-amber-400/50" : "border-white/10"
                   }`}
                 >
                   <div>
-                    {/* High-Contrast Ticket Header */}
+                    {/* High-Contrast SLA Header */}
                     <div className={`px-4 py-3 flex items-center justify-between ${headerBg}`}>
                       <div>
-                        <span className="text-2xl font-black tabular-nums">#{order.orderNumber}</span>
-                        <p className="text-xs font-extrabold opacity-95 flex items-center gap-1 mt-0.5">
+                        <span className="text-3xl font-black tabular-nums leading-none">
+                          #{order.orderNumber}
+                        </span>
+                        <p className="text-xs font-black opacity-95 flex items-center gap-1 mt-1">
                           {order.type === "dine-in" ? (
                             <>
                               <Utensils className="h-3.5 w-3.5" />
                               صالة — ترابيزة {order.tableNumber}
                             </>
+                          ) : order.type === "takeaway" ? (
+                            <>
+                              <ShoppingBag className="h-3.5 w-3.5" />
+                              تيك أواي
+                            </>
                           ) : (
                             <>
                               <Bike className="h-3.5 w-3.5" />
-                              {order.type === "takeaway" ? "تيك أواي" : "دليفري"}
+                              دليفري
                             </>
                           )}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1 rounded-xl bg-black/25 px-2.5 py-1 text-sm font-black tabular-nums">
+                      <div className="flex items-center gap-1 rounded-xl bg-black/25 px-3 py-1.5 text-base font-black tabular-nums">
                         <Clock className="h-4 w-4" />
                         <span>{mins} د</span>
                       </div>
                     </div>
 
-                    {/* Ticket Items */}
+                    {/* Ticket Items (Tap-to-Check, No Prices) */}
                     <div className="p-4 space-y-3">
-                      {order.items.map((item, idx) => (
-                        <div key={idx} className="border-b border-white/10 pb-2.5 last:border-0 last:pb-0">
-                          <div className="flex items-start gap-2.5">
-                            <span className="rounded-lg bg-amber-400/20 border border-amber-400/40 px-2.5 py-0.5 text-base font-black text-amber-300 tabular-nums shrink-0">
-                              {item.quantity}×
-                            </span>
-                            <p className="text-base sm:text-lg font-extrabold text-white leading-snug">
-                              {item.nameAr}
-                            </p>
-                          </div>
-                          {item.selectedAddons.length > 0 && (
-                            <p className="text-xs font-bold text-amber-300 mt-1 pr-10">
-                              + {item.selectedAddons.map((a) => a.nameAr).join("، ")}
-                            </p>
-                          )}
-                          {item.notes && (
-                            <p className="mt-1.5 rounded-xl bg-rose-600/90 px-3 py-1.5 text-xs font-black text-white">
-                              ملاحظة: {item.notes}
-                            </p>
-                          )}
-                        </div>
-                      ))}
+                      {order.items.map((item, idx) => {
+                        const checked = Boolean(checkedItems[`${order.id}_${idx}`]);
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => toggleItemCheck(order.id, idx)}
+                            className={`w-full text-right border-b border-white/10 pb-2.5 last:border-0 last:pb-0 transition ${
+                              checked ? "opacity-45 line-through" : ""
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <span className="rounded-lg bg-amber-400/20 border border-amber-400/40 px-2.5 py-0.5 text-lg font-black text-amber-300 tabular-nums shrink-0">
+                                {item.quantity}×
+                              </span>
+                              <p className="text-base sm:text-lg font-extrabold text-white leading-snug">
+                                {item.nameAr}
+                              </p>
+                            </div>
+                            {item.selectedAddons.length > 0 && (
+                              <p className="text-xs font-bold text-amber-300 mt-1 pr-11">
+                                + {item.selectedAddons.map((a) => a.nameAr).join("، ")}
+                              </p>
+                            )}
+                            {item.notes && (
+                              <p className="mt-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs sm:text-sm font-black text-white">
+                                ملاحظة: {item.notes}
+                              </p>
+                            )}
+                          </button>
+                        );
+                      })}
                       {order.generalNotes && (
-                        <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200">
+                        <div className="rounded-xl border border-amber-400/45 bg-amber-500/20 px-3 py-2 text-xs font-black text-amber-200">
                           ملاحظة عامة: {order.generalNotes}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="p-3 border-t border-white/10 bg-black/25">
+                  {/* Action Footer */}
+                  <div className="p-3 border-t border-white/10 bg-[#0B0F14]/60 flex gap-2">
+                    {order.status === "accepted" && (
+                      <button
+                        type="button"
+                        onClick={() => updateOrderStatus(order.id, "preparing")}
+                        className="rounded-2xl border border-amber-400/40 bg-amber-500/15 px-4 py-3.5 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                      >
+                        ابدأ التحضير
+                      </button>
+                    )}
                     <button
-                      onClick={() => updateOrderStatus(order.id, "ready")}
-                      className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 py-3.5 text-sm font-black text-zinc-950 hover:brightness-105 active:scale-[0.99] transition shadow-lg"
+                      type="button"
+                      onClick={() => handleBump(order.id)}
+                      className="flex-1 flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 py-3.5 text-sm font-black text-zinc-950 hover:brightness-105 active:scale-[0.99] transition shadow-lg"
                     >
-                      <CheckCircle2 className="h-4 w-4" />
-                      تجهيز كامل (جاهز للاستلام)
+                      <CheckCircle2 className="h-5 w-5" />
+                      <span>تجهيز كامل (Bump)</span>
                     </button>
                   </div>
                 </div>

@@ -191,9 +191,9 @@ input[type="number"] {
 }
 
 .sofra-live-ring {
-  animation: sofraLiveRing 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: sofraLiveRing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 .sofra-live-core {
-  animation: sofraLiveCore 1.6s ease-in-out infinite;
+  animation: sofraLiveCore 2s ease-in-out infinite;
 }

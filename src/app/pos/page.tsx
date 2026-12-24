@@ -42,6 +42,8 @@ import {
   Download,
   Users,
   Zap,
+  Mail,
+  ShoppingBag,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -71,8 +73,9 @@ function CloudPOSInner() {
 
   const [quickOrderOpen, setQuickOrderOpen] = useState(false);
 
-  const [filter, setFilter] = useState<"all" | "pending" | "active" | "ready">("all");
-  const [channelFilter, setChannelFilter] = useState<"all" | "dine-in" | "delivery">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "active" | "ready" | "completed" | "rejected">("all");
+  const [channelFilter, setChannelFilter] = useState<"all" | "dine-in" | "delivery" | "takeaway">("all");
+  const [cashTendered, setCashTendered] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(orders[0]?.id || null);
   const [inspectorTab, setInspectorTab] = useState<"details" | "receipt">("details");
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
@@ -407,19 +410,20 @@ function CloudPOSInner() {
     (o) => o.status !== "completed" && o.status !== "rejected"
   );
   const dineInActiveCount = activeOrdersList.filter((o) => o.type === "dine-in").length;
-  const deliveryActiveCount = activeOrdersList.filter((o) => o.type !== "dine-in").length;
+  const deliveryActiveCount = activeOrdersList.filter((o) => o.type === "delivery").length;
+  const takeawayActiveCount = activeOrdersList.filter((o) => o.type === "takeaway").length;
 
   const filteredOrders = orders.filter((o) => {
     const matchChannel =
       channelFilter === "all"
         ? true
-        : channelFilter === "dine-in"
-        ? o.type === "dine-in"
-        : o.type !== "dine-in";
+        : o.type === channelFilter;
     if (!matchChannel) return false;
     if (filter === "pending") return o.status === "pending";
     if (filter === "active") return o.status === "accepted" || o.status === "preparing";
     if (filter === "ready") return o.status === "ready";
+    if (filter === "completed") return o.status === "completed";
+    if (filter === "rejected") return o.status === "rejected";
     return o.status !== "completed" && o.status !== "rejected";
   });
 
@@ -813,23 +817,26 @@ function CloudPOSInner() {
         <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0 min-w-0">
           {/* RIGHT PANE: Orders Queue (7 Columns) */}
           <div className="lg:col-span-7 min-w-0 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 space-y-4">
-            {/* Channel Tabs (All / Dine-In / Delivery) + Status Filter Tabs */}
+            {/* Channel Tabs (All / Dine-In / Delivery / Takeaway) + Status Filter Tabs */}
             <div className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {[
                   { id: "all", label: `الكل (${activeOrdersList.length})`, color: "amber" },
-                  { id: "dine-in", label: `🍽️ الصالة (${dineInActiveCount})`, color: "amber" },
-                  { id: "delivery", label: `🛵 الدليفري (${deliveryActiveCount})`, color: "sky" },
+                  { id: "dine-in", label: `صالة (${dineInActiveCount})`, color: "amber" },
+                  { id: "delivery", label: `دليفري (${deliveryActiveCount})`, color: "sky" },
+                  { id: "takeaway", label: `تيك أواي (${takeawayActiveCount})`, color: "emerald" },
                 ].map((ch) => (
                   <button
                     key={ch.id}
                     onClick={() => setChannelFilter(ch.id as typeof channelFilter)}
-                    className={`rounded-xl py-2 px-1.5 sm:py-2.5 sm:px-3 text-[11px] sm:text-xs font-black border transition truncate ${
+                    className={`rounded-xl py-2 px-1.5 sm:py-2.5 sm:px-3 text-[11px] sm:text-xs font-black border transition truncate min-h-[40px] ${
                       channelFilter === ch.id
                         ? ch.color === "sky"
-                          ? "border-sky-500 bg-sky-500/20 text-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.18)]"
-                          : "border-amber-500 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.18)]"
-                        : "border-white/10 bg-[#111318] text-zinc-400 hover:text-white"
+                          ? "border-sky-500 bg-sky-500/20 text-sky-300"
+                          : ch.color === "emerald"
+                          ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+                          : "border-amber-500 bg-amber-500/20 text-amber-300"
+                        : "border-white/10 bg-[#131922] text-zinc-400 hover:text-white"
                     }`}
                   >
                     {ch.label}
@@ -838,12 +845,14 @@ function CloudPOSInner() {
               </div>
 
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="no-scrollbar flex items-center gap-1 rounded-xl bg-[#111318] p-1 border border-white/10 overflow-x-auto max-w-full">
+                <div className="no-scrollbar flex items-center gap-1 rounded-xl bg-[#131922] p-1 border border-white/10 overflow-x-auto max-w-full">
                   {[
                     { id: "all", label: `النشطة (${activeOrdersList.length})` },
                     { id: "pending", label: `انتظار (${pendingCount})` },
                     { id: "active", label: "بالمطبخ" },
                     { id: "ready", label: "جاهز" },
+                    { id: "completed", label: "مكتملة" },
+                    { id: "rejected", label: "ملغاة" },
                   ].map((t) => (
                     <button
                       key={t.id}
@@ -1055,7 +1064,7 @@ function CloudPOSInner() {
                           : "text-zinc-400"
                       }`}
                     >
-                      معاينة 80mm
+                      معاينة {restaurant.receiptConfig?.paperWidth || "80mm"}
                     </button>
                   </div>
                 </div>
@@ -1177,12 +1186,32 @@ function CloudPOSInner() {
                           <span>{selectedOrder.deliveryFee.toFixed(0)} ج.م</span>
                         </div>
                       )}
-                      <div className="flex justify-between text-base font-black text-white pt-2 border-t border-white/10">
+                      <div className="flex justify-between text-base font-black text-white pt-2 border-t border-white/10 tabular-nums">
                         <span>الإجمالي</span>
                         <span className="text-amber-400">
-                          {selectedOrder.total.toFixed(0)} ج.م
+                          {selectedOrder.total.toLocaleString("en-US")} ج.م
                         </span>
                       </div>
+                      {selectedOrder.paymentMethod === "cash" && (
+                        <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-zinc-400 font-bold">حاسبة الباقي (كاش):</span>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              dir="ltr"
+                              value={cashTendered}
+                              onChange={(e) => setCashTendered(e.target.value)}
+                              placeholder="المدفوع"
+                              className="w-20 rounded-lg border border-white/15 bg-zinc-950 px-2 py-1 text-center font-mono text-white"
+                            />
+                            {Number(cashTendered) > 0 && (
+                              <span className="font-black text-emerald-400 tabular-nums">
+                                الباقي: {Math.max(0, Number(cashTendered) - Math.round(selectedOrder.total))} ج.م
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -1230,17 +1259,32 @@ function CloudPOSInner() {
                 <div className="space-y-2.5 pt-2">
                   {selectedOrder.status === "pending" ? (
                     <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        onClick={async () => {
-                          const printed = await triggerPrint(selectedOrder);
-                          if (!printed) return;
-                          updateOrderStatus(selectedOrder.id, "preparing");
-                        }}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
-                      >
-                        <Check className="h-4 w-4" />
-                        قبول وطباعة {restaurant.receiptConfig?.paperWidth || "80mm"}
-                      </button>
+                      {((printerConnType === "silent-usb" && Boolean(serialPort)) ||
+                        printerConnType === "kiosk-browser") ? (
+                        <button
+                          onClick={async () => {
+                            const printed = await triggerPrint(selectedOrder);
+                            if (!printed) return;
+                            updateOrderStatus(selectedOrder.id, "preparing");
+                          }}
+                          className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
+                        >
+                          <Check className="h-4 w-4" />
+                          قبول وطباعة {restaurant.receiptConfig?.paperWidth || "80mm"}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            updateOrderStatus(selectedOrder.id, "preparing");
+                            setPrintToast(`✓ تم قبول أوردر #${selectedOrder.orderNumber} وإرساله للمطبخ`);
+                            setTimeout(() => setPrintToast(null), 3000);
+                          }}
+                          className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
+                        >
+                          <Check className="h-4 w-4" />
+                          قبول الطلب (بدون طابعة)
+                        </button>
+                      )}
                       <button
                         onClick={() => updateOrderStatus(selectedOrder.id, "rejected")}
                         className="flex items-center justify-center gap-2 rounded-xl bg-rose-600/20 border border-rose-500/40 py-3.5 text-sm font-extrabold text-rose-300 hover:bg-rose-600/30 transition"
@@ -1679,13 +1723,15 @@ function CloudPOSInner() {
               المدير: {restaurant.ownerName || "إدارة المطعم"}
             </span>
             {restaurant.ownerPhone && (
-              <span className="font-mono text-zinc-300" dir="ltr">
-                📱 {restaurant.ownerPhone}
+              <span className="inline-flex items-center gap-1 font-mono text-zinc-300" dir="ltr">
+                <Phone className="h-3 w-3 text-emerald-400" />
+                {restaurant.ownerPhone.replace(/(\d{3})\d{5}(\d{3})/, "$1*****$2")}
               </span>
             )}
             {restaurant.ownerEmail && (
-              <span className="font-mono text-zinc-400 hidden sm:inline" dir="ltr">
-                • ✉️ {restaurant.ownerEmail}
+              <span className="hidden sm:inline-flex items-center gap-1 font-mono text-zinc-400" dir="ltr">
+                <Mail className="h-3 w-3 text-amber-400" />
+                {restaurant.ownerEmail.replace(/(^[^@]{2})[^@]*(@.*$)/, "$1****$2")}
               </span>
             )}
           </div>

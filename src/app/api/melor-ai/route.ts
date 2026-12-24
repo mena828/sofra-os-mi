@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAiWithFailover } from "@/lib/aiRouter";
 import { fetchTenantState } from "@/lib/supabaseRest";
+import { trackTenantUsage } from "@/lib/usageTracker";
 import { MenuItem, Order, RestaurantConfig } from "@/lib/types";
 
 interface MelorBody {
@@ -187,6 +188,10 @@ export async function POST(req: NextRequest) {
       .replace(/^```\s*/i, "")
       .replace(/\s*```$/i, "")
       .trim();
+
+    if (tenantSlug) {
+      trackTenantUsage(tenantSlug, "aiChat", 1).catch(() => {});
+    }
 
     let parsed: { reply?: string; learnedTag?: string; recommendedPlan?: string } = {};
     try {

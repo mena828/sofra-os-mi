@@ -197,6 +197,8 @@ export function AuthSubscriptionModal({
   // Payment Step State
   const [payMethod, setPayMethod] = useState<"instapay" | "wallet">("instapay");
   const [txRef, setTxRef] = useState("");
+  const [payScreenshot, setPayScreenshot] = useState<string>("");
+  const [paySubmitting, setPaySubmitting] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [copiedPayNum, setCopiedPayNum] = useState(false);
   const [platformCfg, setPlatformCfg] = useState({
@@ -621,7 +623,7 @@ export function AuthSubscriptionModal({
       const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
       setVerifiedSlug(finalSlug);
       if (plan === "free") {
-        createNewRestaurant({
+        const synced = await createNewRestaurant({
           nameAr: nameAr.trim() || "مطعم سُفرة",
           slug: finalSlug,
           city,
@@ -630,6 +632,10 @@ export function AuthSubscriptionModal({
           ownerPhone: cleanPhone || phone.trim(),
           ownerPassword: password,
         });
+        if (!synced) {
+          setFormError("تعذر حفظ المطعم على السيرفر — تأكد من الإنترنت وحاول مرة أخرى.");
+          return;
+        }
         try {
           sessionStorage.setItem("sofra_welcome_intro", "1");
         } catch {
@@ -729,7 +735,7 @@ export function AuthSubscriptionModal({
       const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
       const targetSlug = verifiedSlug || cleanSlug;
       if (plan === "free") {
-        createNewRestaurant({
+        const synced = await createNewRestaurant({
           nameAr: nameAr.trim() || "مطعم سُفرة",
           slug: targetSlug,
           city,
@@ -738,6 +744,10 @@ export function AuthSubscriptionModal({
           ownerPhone: cleanPhone || phone.trim(),
           ownerPassword: password,
         });
+        if (!synced) {
+          setOtpError("تعذر حفظ المطعم على السيرفر — تأكد من الإنترنت وحاول مرة أخرى.");
+          return;
+        }
         try {
           sessionStorage.setItem("sofra_welcome_intro", "1");
         } catch {
@@ -860,35 +870,72 @@ export function AuthSubscriptionModal({
     }
   };
 
-  const handleConfirmPayment = (e: React.FormEvent) => {
+  const handleConfirmPayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (paySubmitting) return;
     if (txRef.trim().length < 4) {
       setPayError("يرجى إدخال رقم العملية / الرقم المحول منه لتسجيل الطلب");
       return;
     }
-    const restName = nameAr.trim() || "مطعم سُفرة";
-    const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
-    createNewRestaurant({
-      nameAr: restName,
-      slug: cleanSlug,
-      city,
-      plan: "free",
-      ownerEmail: email.trim().toLowerCase(),
-      ownerPhone: cleanPhone || phone.trim(),
-      ownerPassword: password,
-    });
-    const methodLabel = payMethod === "instapay" ? "إنستاباي (InstaPay)" : "فودافون كاش";
-    const waText = `أهلاً أ/ مينا عماد، قمت بتحويل اشتراك باقة (${currentPlanInfo.label} - ${
-      billing === "yearly" ? "سنوي" : "شهري"
-    }) بمبلغ ${amountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${cleanSlug}\nرقم الموبايل: ${phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nمرفق سكرين التحويل لتفعيل الباقة.`;
-    window.open(`https://wa.me/201282892924?text=${encodeURIComponent(waText)}`, "_blank");
+    setPayError(null);
+    setPaySubmitting(true);
     try {
-      sessionStorage.setItem("sofra_welcome_intro", "1");
-    } catch {
-      // ignore
+      const restName = nameAr.trim() || "مطعم سُفرة";
+      const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
+      const targetSlug = verifiedSlug || cleanSlug;
+
+      const synced = await createNewRestaurant({
+        nameAr: restName,
+        slug: targetSlug,
+        city,
+        plan: "free",
+        ownerEmail: email.trim().toLowerCase(),
+        ownerPhone: cleanPhone || phone.trim(),
+        ownerPassword: password,
+      });
+      if (!synced) {
+        setPayError("تعذر حفظ حساب المطعم على السيرفر — تأكد من الإنترنت وحاول مرة أخرى.");
+        return;
+      }
+
+      const billRes = await fetch("/api/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenantSlug: targetSlug,
+          restaurantName: restName,
+          ownerEmail: email.trim().toLowerCase(),
+          ownerPhone: cleanPhone || phone.trim(),
+          targetPlan: plan,
+          billingCycle: billing,
+          months: billing === "yearly" ? 12 : 1,
+          amountEgp: amountDue,
+          paymentMethod: payMethod,
+          txRef: txRef.trim(),
+          screenshotDataUrl: payScreenshot || undefined,
+        }),
+      });
+      const billData = await billRes.json().catch(() => ({}));
+      if (!billRes.ok || !billData.ok) {
+        setPayError(billData.error || "تعذر تسجيل طلب التحويل على السيرفر — حاول مرة أخرى.");
+        return;
+      }
+
+      const methodLabel = payMethod === "instapay" ? "إنستاباي (InstaPay)" : "فودافون كاش";
+      const waText = `أهلاً إدارة سُفرة، قمت بتحويل اشتراك باقة (${currentPlanInfo.label} - ${
+        billing === "yearly" ? "سنوي" : "شهري"
+      }) بمبلغ ${amountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${targetSlug}\nرقم الموبايل: ${cleanPhone || phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nتم رفع الطلب بالموقع ومرفق السكرين لتفعيل الباقة.`;
+      window.open(`https://wa.me/201064434517?text=${encodeURIComponent(waText)}`, "_blank");
+      try {
+        sessionStorage.setItem("sofra_welcome_intro", "1");
+      } catch {
+        // ignore
+      }
+      onClose();
+      router.push("/dashboard");
+    } finally {
+      setPaySubmitting(false);
     }
-    onClose();
-    router.push("/dashboard");
   };
 
   return (
@@ -983,19 +1030,19 @@ export function AuthSubscriptionModal({
                   </button>
                 </div>
 
-                <form onSubmit={handleFormSubmit} className="space-y-3.5">
+                <form onSubmit={handleFormSubmit} className="space-y-2.5">
                   {mode === "register" && (
                     <>
-                      {/* Sleek Plan & Billing Selector Cards */}
-                      <div className="space-y-2">
+                      {/* Compact 3-Square Plan Selector (Always 1 Horizontal Row even on Mobile) */}
+                      <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-bold text-zinc-300">اختر الباقة</label>
                           <div className="flex rounded-lg bg-white/5 p-0.5 border border-white/10 text-[10px] font-bold">
                             <button
                               type="button"
                               onClick={() => setBilling("monthly")}
-                              className={`rounded-md px-2.5 py-1 transition ${
-                                billing === "monthly" ? "bg-amber-500 text-zinc-950" : "text-zinc-400"
+                              className={`rounded-md px-2.5 py-0.5 transition ${
+                                billing === "monthly" ? "bg-amber-500 text-zinc-950 font-black" : "text-zinc-400"
                               }`}
                             >
                               شهري
@@ -1003,8 +1050,8 @@ export function AuthSubscriptionModal({
                             <button
                               type="button"
                               onClick={() => setBilling("yearly")}
-                              className={`rounded-md px-2.5 py-1 transition ${
-                                billing === "yearly" ? "bg-amber-500 text-zinc-950" : "text-zinc-400"
+                              className={`rounded-md px-2.5 py-0.5 transition ${
+                                billing === "yearly" ? "bg-amber-500 text-zinc-950 font-black" : "text-zinc-400"
                               }`}
                             >
                               سنوي (-20%)
@@ -1012,7 +1059,7 @@ export function AuthSubscriptionModal({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-3 gap-2">
                           {(["free", "growth", "business"] as PlanTier[]).map((tier) => {
                             const info = planPrices[tier];
                             const selected = plan === tier;
@@ -1021,62 +1068,51 @@ export function AuthSubscriptionModal({
                                 key={tier}
                                 type="button"
                                 onClick={() => setPlan(tier)}
-                                className={`relative rounded-2xl border p-3 text-right transition cursor-pointer select-none flex flex-col justify-between min-h-[108px] ${
+                                className={`relative rounded-xl border p-2.5 text-right transition cursor-pointer select-none flex flex-col justify-between ${
                                   selected
                                     ? tier === "business"
-                                      ? "border-emerald-400 bg-gradient-to-b from-emerald-500/20 to-emerald-500/5 shadow-[0_0_22px_rgba(16,185,129,0.18)]"
-                                      : "border-amber-400 bg-gradient-to-b from-amber-500/20 to-amber-500/5 shadow-[0_0_22px_rgba(245,158,11,0.18)]"
-                                    : "border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.07]"
+                                      ? "border-emerald-400 bg-emerald-500/15 shadow-[0_0_18px_rgba(16,185,129,0.2)]"
+                                      : "border-amber-400 bg-amber-500/15 shadow-[0_0_18px_rgba(245,158,11,0.2)]"
+                                    : "border-white/10 bg-white/[0.04] hover:border-white/25"
                                 }`}
                               >
-                                <div>
-                                  <div className="flex items-center justify-between gap-1 mb-1.5">
-                                    <span
-                                      className={`inline-block rounded-md px-2 py-0.5 text-[9px] font-mono font-black ${
-                                        tier === "business"
-                                          ? "bg-emerald-500/20 text-emerald-300"
-                                          : tier === "growth"
-                                          ? "bg-amber-500/20 text-amber-300"
-                                          : "bg-white/10 text-zinc-400"
-                                      }`}
-                                    >
-                                      {info.badge}
-                                    </span>
-                                    {tier !== "free" && billing === "yearly" && (
-                                      <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2 py-0.5 text-[9px] font-black text-emerald-300">
-                                        خصم 20%
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs font-extrabold text-white">{info.label}</p>
+                                <div className="flex items-center justify-between gap-1 mb-1">
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[9px] font-mono font-black ${
+                                      tier === "business"
+                                        ? "bg-emerald-500/25 text-emerald-300"
+                                        : tier === "growth"
+                                        ? "bg-amber-500/25 text-amber-300"
+                                        : "bg-white/10 text-zinc-400"
+                                    }`}
+                                  >
+                                    {info.badge}
+                                  </span>
+                                  {selected ? (
+                                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                                  ) : tier === "growth" ? (
+                                    <span className="text-[8.5px] font-black text-amber-300">الأكثر طلباً</span>
+                                  ) : null}
                                 </div>
-
-                                <div className="pt-2 mt-2 border-t border-white/10">
+                                <p className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+                                  {info.label}
+                                </p>
+                                <div className="mt-1 tabular-nums">
                                   {tier === "free" ? (
-                                    <div className="flex items-baseline justify-between">
-                                      <span className="text-base font-black text-white tabular-nums">0 ج.م</span>
-                                      <span className="text-[10px] font-bold text-zinc-400">مجاناً</span>
-                                    </div>
+                                    <p className="text-xs sm:text-sm font-black text-white">0 / مجاناً</p>
                                   ) : billing === "monthly" ? (
-                                    <div className="flex items-baseline gap-1">
-                                      <span className="text-base font-black text-amber-400 tabular-nums">
-                                        {info.monthly.toLocaleString()}
-                                      </span>
-                                      <span className="text-[10px] font-bold text-zinc-400">ج.م / شهر</span>
-                                    </div>
+                                    <p className="text-xs sm:text-sm font-black text-amber-400">
+                                      {info.monthly.toLocaleString("en-US")}{" "}
+                                      <span className="text-[9px] text-zinc-400 font-bold">ج.م</span>
+                                    </p>
                                   ) : (
-                                    <div className="space-y-0.5">
-                                      <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                                        <span className="text-[11px] line-through text-zinc-500">
-                                          {info.monthly.toLocaleString()}
-                                        </span>
-                                        <span className="text-base font-black text-amber-400">
-                                          {info.yearlyPerMonth.toLocaleString()}
-                                        </span>
-                                        <span className="text-[10px] font-bold text-zinc-400">ج.م/شهر</span>
-                                      </div>
-                                      <p className="text-[10px] font-bold text-emerald-400 tabular-nums">
-                                        {info.yearlyTotal.toLocaleString()} ج.م سنوياً
+                                    <div>
+                                      <p className="text-xs sm:text-sm font-black text-amber-400 leading-tight">
+                                        {info.yearlyPerMonth.toLocaleString("en-US")}{" "}
+                                        <span className="text-[9px] text-zinc-400 font-bold">ج.م/ش</span>
+                                      </p>
+                                      <p className="text-[9px] text-emerald-400 font-bold">
+                                        وفر 20%
                                       </p>
                                     </div>
                                   )}
@@ -1099,17 +1135,18 @@ export function AuthSubscriptionModal({
                             onChange={(e) => setNameAr(e.target.value)}
                             required
                             placeholder="مثلاً: مشويات النيل — أسوان"
-                            className="w-full rounded-xl border border-white/15 bg-zinc-900/90 pr-10 pl-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                            className="w-full h-10 rounded-xl border border-white/15 bg-zinc-900/90 pr-10 pl-3 text-sm text-white focus:border-amber-500 focus:outline-none"
                           />
                         </div>
                         {nameAr.trim().length >= 2 && (
-                          <p className="mt-1.5 text-[11px] text-emerald-400 font-mono truncate" dir="ltr">
-                            ✓ رابط المنيو التلقائي: /m/{cleanSlug}
+                          <p className="mt-1 text-[10.5px] text-emerald-400 font-mono truncate" dir="ltr">
+                            ✓ /m/{cleanSlug}
                           </p>
                         )}
                       </div>
 
-                      <div>
+                      {/* Governorate + Phone Side-by-Side */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {/* Custom Dark Governorate Dropdown */}
                         <div className="relative">
                           <label className="block text-xs font-bold text-zinc-300 mb-1">
@@ -1118,7 +1155,7 @@ export function AuthSubscriptionModal({
                           <button
                             type="button"
                             onClick={() => setCityOpen(!cityOpen)}
-                            className="w-full flex items-center justify-between rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white hover:border-amber-500/60 transition"
+                            className="w-full h-10 flex items-center justify-between rounded-xl border border-white/15 bg-zinc-900/90 px-3 text-sm text-white hover:border-amber-500/60 transition"
                           >
                             <span className="flex items-center gap-1.5 truncate">
                               <MapPin className="h-3.5 w-3.5 text-amber-400 shrink-0" />
@@ -1128,7 +1165,7 @@ export function AuthSubscriptionModal({
                           </button>
 
                           {cityOpen && (
-                            <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-white/15 bg-[#141720] shadow-2xl overflow-hidden">
+                            <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-2xl border border-white/15 bg-[#141720] shadow-2xl overflow-hidden">
                               <div className="p-2 border-b border-white/10">
                                 <input
                                   type="text"
@@ -1161,39 +1198,39 @@ export function AuthSubscriptionModal({
                             </div>
                           )}
                         </div>
-                      </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-zinc-300 mb-1">
-                          رقم موبايل المدير (11 رقم — واتساب)
-                        </label>
-                        <div className="flex items-center gap-2" dir="ltr">
-                          <span className="shrink-0 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-mono font-black text-amber-300">
-                            +20
-                          </span>
-                          <input
-                            type="tel"
-                            inputMode="numeric"
-                            maxLength={11}
-                            value={phone}
-                            onChange={(e) => {
-                              setDupField(null);
-                              setPhone(e.target.value.replace(/\D/g, "").slice(0, 11));
-                            }}
-                            placeholder="01234567890"
-                            required
-                            className={`flex-1 rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm font-mono text-white focus:outline-none ${
-                              dupField === "phone" || dupField === "both"
-                                ? "border-rose-500 focus:border-rose-400"
-                                : "border-white/15 focus:border-amber-500"
-                            }`}
-                          />
+                        <div>
+                          <label className="block text-xs font-bold text-zinc-300 mb-1">
+                            رقم موبايل المدير (واتساب)
+                          </label>
+                          <div className="flex items-center gap-1.5" dir="ltr">
+                            <span className="shrink-0 h-10 flex items-center rounded-xl border border-amber-400/35 bg-amber-500/10 px-2.5 text-xs font-mono font-black text-amber-300">
+                              +20
+                            </span>
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={11}
+                              value={phone}
+                              onChange={(e) => {
+                                setDupField(null);
+                                setPhone(e.target.value.replace(/\D/g, "").slice(0, 11));
+                              }}
+                              placeholder="01012345678"
+                              required
+                              className={`flex-1 h-10 min-w-0 rounded-xl border bg-zinc-900/90 px-3 text-sm font-mono text-white focus:outline-none ${
+                                dupField === "phone" || dupField === "both"
+                                  ? "border-rose-500 focus:border-rose-400"
+                                  : "border-white/15 focus:border-amber-500"
+                              }`}
+                            />
+                          </div>
+                          {phone.length > 0 && !/^01[0125]\d{8}$/.test(phone) && (
+                            <p className="mt-1 text-[10px] font-bold text-rose-400">
+                              أدخل 11 رقماً تبدأ بـ 010 / 011 / 012 / 015 ({phone.length}/11)
+                            </p>
+                          )}
                         </div>
-                        {phone.length > 0 && !/^01[0125]\d{8}$/.test(phone) && (
-                          <p className="mt-1 text-[10px] font-bold text-rose-400">
-                            رقم الموبايل غير صحيح، يرجى المحاولة مرة أخرى ({phone.length}/11)
-                          </p>
-                        )}
                       </div>
                     </>
                   )}
@@ -1390,18 +1427,15 @@ export function AuthSubscriptionModal({
                     ) : plan === "free" ? (
                       <>
                         <CheckCircle2 className="h-4 w-4" />
-                        <span>تفعيل باقة ستارتر المجانية والبدء</span>
-                      </>
-                    ) : googleSession?.email &&
-                      email.trim().toLowerCase() === googleSession.email.toLowerCase() ? (
-                      <>
-                        <CreditCard className="h-4 w-4" />
-                        <span>المتابعة للدفع وتفعيل الباقة ({amountDue.toLocaleString()} ج.م)</span>
+                        <span>ابدأ مجاناً الآن</span>
                       </>
                     ) : (
                       <>
                         <CreditCard className="h-4 w-4" />
-                        <span>المتابعة لتأكيد البريد ({amountDue.toLocaleString()} ج.م)</span>
+                        <span>
+                          متابعة الاشتراك في {plan === "business" ? "ULTRA" : "PRO"} (
+                          {amountDue.toLocaleString("en-US")} ج.م)
+                        </span>
                       </>
                     )}
                   </button>
@@ -1725,12 +1759,26 @@ export function AuthSubscriptionModal({
                           type="text"
                           value={txRef}
                           onChange={(e) => setTxRef(e.target.value)}
-                          placeholder="اكتب الرقم المحول منه أو رقم العملية (مثال: 010...)"
+                          placeholder="اكتب رقم العملية (tx_ref) أو الرقم المحول منه"
                           className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
                         />
-                        <p className="text-[11px] text-zinc-400 leading-relaxed">
-                          📸 بعد التحويل صوّر السكرين واضغط الزرار لإرساله على واتساب وتفعيل الباقة فوراً.
-                        </p>
+                        <label className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-white/20 bg-zinc-950/70 px-3 py-2 text-[11px] text-zinc-300 cursor-pointer hover:border-amber-400/50 transition">
+                          <span>{payScreenshot ? "✓ تم إرفاق سكرين التحويل (سيُرسل لإيميل الإدارة)" : "📎 إرفاق صورة/سكرين التحويل (اختياري)"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(ev) => {
+                              const file = ev.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === "string") setPayScreenshot(reader.result);
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
                       </div>
                     </div>
                   );
@@ -1753,9 +1801,10 @@ export function AuthSubscriptionModal({
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3 text-xs sm:text-sm font-black text-zinc-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition"
+                    disabled={paySubmitting}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3 text-xs sm:text-sm font-black text-zinc-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition disabled:opacity-50"
                   >
-                    تم الدفع وإرسال السكرين واتساب ✓
+                    {paySubmitting ? "جاري تسجيل الطلب..." : "تأكيد التحويل وإرسال الطلب ✓"}
                   </button>
                 </div>
               </form>

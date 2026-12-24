@@ -793,6 +793,7 @@ export function AdminSupportGrowthTab({
 interface ArchiveAuditTabProps {
   archivedTenants: TenantArchiveEntry[];
   auditLogs: AuditLogEntry[];
+  abuseLogs?: Array<{ id: string; timestamp: number; tenantSlug: string; type: string; details: string }>;
   onRestoreTenant: (slug: string) => Promise<void>;
   onHardDeleteTenant: (slug: string, confirmName: string) => Promise<void>;
 }
@@ -800,6 +801,7 @@ interface ArchiveAuditTabProps {
 export function AdminArchiveAuditTab({
   archivedTenants,
   auditLogs,
+  abuseLogs = [],
   onRestoreTenant,
   onHardDeleteTenant,
 }: ArchiveAuditTabProps) {
@@ -861,6 +863,34 @@ export function AdminArchiveAuditTab({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* GPS / Rate-Limit Abuse Logs */}
+      <div className="rounded-3xl border border-white/10 bg-[#10131C] p-5 space-y-3">
+        <h3 className="text-sm font-black text-white flex items-center gap-2">
+          <ShieldAlert className="h-4 w-4 text-rose-400" />
+          سجل مكافحة الإساءة (رفض GPS / Rate-Limit)
+        </h3>
+        {abuseLogs.length === 0 ? (
+          <p className="text-xs text-zinc-500 py-4 text-center">لا توجد محاولات مرفوضة مسجلة حالياً.</p>
+        ) : (
+          <div className="space-y-1.5 max-h-56 overflow-y-auto">
+            {abuseLogs.map((ab) => (
+              <div
+                key={ab.id}
+                className="rounded-xl border border-rose-500/20 bg-rose-500/[0.04] px-3 py-2 flex items-center justify-between gap-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <span dir="ltr" className="font-mono text-amber-300 text-[10px] ml-2">/{ab.tenantSlug}</span>
+                  <span className="text-zinc-200">{ab.details}</span>
+                </div>
+                <span className="text-[10px] text-zinc-500 shrink-0 tabular-nums">
+                  {new Date(ab.timestamp).toLocaleString("ar-EG")}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

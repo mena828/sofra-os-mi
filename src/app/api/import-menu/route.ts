@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { trackTenantUsage } from "@/lib/usageTracker";
 
 interface ParsedDish {
   nameAr: string;
@@ -218,6 +219,9 @@ export async function POST(req: NextRequest) {
       };
     });
 
+    if (body?.tenantSlug) {
+      trackTenantUsage(String(body.tenantSlug), "aiImages", 1).catch(() => {});
+    }
     return NextResponse.json({ items, source: "gemini" });
   } catch {
     return NextResponse.json({ items: [], source: "error" }, { status: 400 });

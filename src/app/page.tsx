@@ -528,9 +528,15 @@ export default function LandingPage() {
               href="/m/nile-grill?table=4"
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-amber-400">01 • منيو العميل 3D</span>
-                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                    <LivePulseDot size="sm" />
+                    مباشر
+                  </span>
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+                </div>
               </div>
               {/* Mini UI Preview */}
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 space-y-2">
@@ -544,7 +550,9 @@ export default function LandingPage() {
                   <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400 mr-auto">سُفرة AI</span>
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">ترابيزة 4 + سلة ذكية + نداء الويتر + سُفرة AI</p>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                المنيو الرقمي الذي يتصفحه العميل ويطلب منه مباشرة من موبايله
+              </p>
             </Link>
 
             {/* 2. Cloud POS Card (2 cols) */}
@@ -552,22 +560,30 @@ export default function LandingPage() {
               href="/pos"
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-emerald-400">02 • شاشة الكاشير POS</span>
-                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-emerald-400 transition" />
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                    <LivePulseDot size="sm" />
+                    مباشر
+                  </span>
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-emerald-400 transition" />
+                </div>
               </div>
               {/* Mini Split-Pane Preview */}
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-[10px]">
                 <div className="rounded-lg bg-white/5 p-2 space-y-1">
-                  <p className="font-black text-white">#104 • صالة 4</p>
-                  <p className="text-emerald-400 font-bold">495 ج.م</p>
+                  <p className="font-black text-white">#107 • صالة 4</p>
+                  <p className="text-emerald-400 font-bold">422 ج.م</p>
                 </div>
                 <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 p-2 flex flex-col justify-between">
                   <p className="font-bold text-emerald-300">بون 80mm</p>
                   <p className="text-zinc-300">عميل + مطبخ</p>
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">تنبيه صوتي + معاينة وطباعة بون 80mm تلقائياً</p>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                استقبال الطلبات، تنبيه صوتي، وطباعة بون حراري تلقائياً
+              </p>
             </Link>
 
             {/* 3. Owner Dashboard Card (2 cols) */}
@@ -575,9 +591,15 @@ export default function LandingPage() {
               href="/dashboard"
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-sky-400">03 • لوحة تحكم المدير</span>
-                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-sky-400 transition" />
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                    <LivePulseDot size="sm" />
+                    مباشر
+                  </span>
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-sky-400 transition" />
+                </div>
               </div>
               {/* Mini Chart + QR Preview */}
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 flex items-end justify-between gap-2 h-[66px]">
@@ -592,7 +614,9 @@ export default function LandingPage() {
                   <p className="text-xs font-black text-white">Z-Report</p>
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">تخصيص 3D مباشر + AI Import + مركز الـ QR</p>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                متابعة المبيعات والأرباح، تعديل المنيو، وتوليد الـ QR لايف
+              </p>
             </Link>
 
             {/* 4. KDS Card (3 cols) */}
@@ -600,27 +624,35 @@ export default function LandingPage() {
               href="/kds"
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-rose-400">04 • شاشة المطبخ KDS (اختيارية)</span>
-                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-rose-400 transition" />
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                    <LivePulseDot size="sm" />
+                    مباشر
+                  </span>
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-rose-400 transition" />
+                </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-[10px]">
                 <div className="rounded-lg overflow-hidden border border-white/10">
                   <div className="bg-emerald-500 text-zinc-950 px-2 py-1 font-black flex justify-between">
-                    <span>#104</span>
-                    <span>4 د</span>
+                    <span>#105</span>
+                    <span>3 د</span>
                   </div>
                   <div className="p-2 text-zinc-300 font-bold">1× ميكس جريل</div>
                 </div>
                 <div className="rounded-lg overflow-hidden border border-white/10">
                   <div className="bg-amber-500 text-zinc-950 px-2 py-1 font-black flex justify-between">
-                    <span>#101</span>
+                    <span>#104</span>
                     <span>12 د</span>
                   </div>
-                  <div className="p-2 text-zinc-300 font-bold">2× كفتة حاتي</div>
+                  <div className="p-2 text-zinc-300 font-bold">2× شيش طاووق</div>
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">شبكة كروت أفقية ثابتة + إجمالي المطلوب تحضيره + مؤقت تأخير</p>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                تنظيم تحضير الأوردرات للشيف بمؤقت تأخير وإجمالي المطلوب
+              </p>
             </Link>
 
             {/* 5. Queue Display Card (3 cols) */}
@@ -628,19 +660,27 @@ export default function LandingPage() {
               href="/queue"
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-amber-300">05 • شاشة انتظار العملاء (TV)</span>
-                <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-amber-300">05 • شاشة النداء الصوتي للعملاء (TV)</span>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                    <LivePulseDot size="sm" />
+                    مباشر
+                  </span>
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+                </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-center text-[11px] font-black">
                 <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 py-2 text-amber-300">
-                  جاري التجهيز: #104
+                  جاري التجهيز: #105
                 </div>
                 <div className="rounded-lg bg-emerald-500 py-2 text-zinc-950">
-                  جاهز للاستلام: #101
+                  جاهز للاستلام: #102
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">تُعرض على شاشة التلفزيون لمتابعة أرقام الطلبات لحظياً</p>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                شاشة تلفزيون في صالة المطعم لنداء أرقام الطلبات الجاهزة بالصوت والضوء
+              </p>
             </Link>
           </div>
         </div>

@@ -58,6 +58,9 @@ import {
   Lock,
   Crown,
   X,
+  Phone,
+  Mail,
+  UserCheck,
 } from "lucide-react";
 
 type TabId =
@@ -175,6 +178,19 @@ export default function OwnerDashboardPage() {
   const [branchSwitching, setBranchSwitching] = useState(false);
   const [previewReceipt, setPreviewReceipt] = useState<RestaurantConfig["receiptConfig"] | null>(null);
   const [previewReceiptLogo, setPreviewReceiptLogo] = useState<string | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<{
+    plan: PlanTier;
+    name: string;
+    monthly: number;
+    yearly: number;
+  } | null>(null);
+  const [upCycle, setUpCycle] = useState<"monthly" | "yearly">("monthly");
+  const [upMethod, setUpMethod] = useState<"wallet" | "instapay">("instapay");
+  const [upTxRef, setUpTxRef] = useState("");
+  const [upScreenshot, setUpScreenshot] = useState("");
+  const [upSubmitting, setUpSubmitting] = useState(false);
+  const [upError, setUpError] = useState<string | null>(null);
+  const [upCopied, setUpCopied] = useState<string | null>(null);
   const isStarterPlan = (restaurant.plan || "free") === "free";
 
   const linkedBranches =
@@ -699,8 +715,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </h1>
               <div className="flex items-center gap-2 flex-wrap mt-0.5">
                 <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 whitespace-nowrap">
-                  <LivePulseDot />
-                  تحديثات لحظية • مباشر
+                  <LivePulseDot size="sm" />
+                  تحديثات لحظية مباشرة
                 </p>
                 <button
                   type="button"
@@ -709,10 +725,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 >
                   <Crown className="h-3 w-3" />
                   باقة {PLAN_DISPLAY[restaurant.plan] || "Starter"}
-                  {restaurant.subscriptionEndsAt
-                    ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
-                    : ""}
+                  {restaurant.plan === "free"
+                    ? " • مجانية"
+                    : restaurant.subscriptionEndsAt
+                      ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
+                      : ""}
                 </button>
+                {restaurant.slug === "nile-grill" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetDemoData();
+                      setFloatingToast("✓ تم إعادة ضبط بيانات الديمو بنجاح");
+                      setTimeout(() => setFloatingToast(null), 3000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white transition whitespace-nowrap"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>إعادة ضبط الديمو</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -908,9 +940,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           })}
 
           {/* Developer / Support Quick Contact Card (Desktop Sidebar) */}
-          <div className="hidden lg:block mt-2 rounded-2xl border border-sky-400/25 bg-gradient-to-br from-sky-500/10 via-[#0E1117] to-emerald-500/10 p-4 space-y-2.5">
+          <div className="hidden lg:block mt-2 rounded-2xl border border-emerald-500/25 bg-[#131922] p-4 space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-black text-white">
-              <MessageCircle className="h-4 w-4 text-sky-300 shrink-0" />
+              <MessageCircle className="h-4 w-4 text-emerald-400 shrink-0" />
               <span>محتاج مساعدة أو تطوير؟</span>
             </div>
             <p className="text-[11px] text-zinc-300 leading-relaxed">
@@ -919,16 +951,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
-              className="w-full rounded-xl bg-gradient-to-r from-sky-400 to-emerald-400 py-2 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+              className="w-full rounded-xl bg-emerald-500 py-2 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
             >
               تواصل مع المطور واتساب
             </button>
           </div>
 
           {/* Manager / Owner Quick Info Card (Desktop Sidebar Bottom) */}
-          <div className="hidden lg:block rounded-2xl border border-white/10 bg-[#0E1117] p-3.5 space-y-1.5 text-[11px]">
+          <div className="hidden lg:block rounded-2xl border border-white/10 bg-[#131922] p-3.5 space-y-1.5 text-[11px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-black text-white">👤 بيانات المدير</span>
+              <span className="inline-flex items-center gap-1.5 font-black text-white">
+                <UserCheck className="h-3.5 w-3.5 text-amber-400" />
+                بيانات المدير
+              </span>
               <button
                 type="button"
                 onClick={() => setActiveTab("branding")}
@@ -941,13 +976,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               {restaurant.ownerName || "أضف اسم المدير من الهوية"}
             </p>
             {restaurant.ownerPhone && (
-              <p className="text-zinc-400 font-mono" dir="ltr">
-                📱 {restaurant.ownerPhone}
+              <p className="inline-flex items-center gap-1.5 text-zinc-400 font-mono" dir="ltr">
+                <Phone className="h-3 w-3 text-emerald-400 shrink-0" />
+                {restaurant.ownerPhone}
               </p>
             )}
             {restaurant.ownerEmail && (
-              <p className="text-zinc-500 font-mono truncate" dir="ltr">
-                ✉️ {restaurant.ownerEmail}
+              <p className="flex items-center gap-1.5 text-zinc-500 font-mono truncate" dir="ltr">
+                <Mail className="h-3 w-3 text-amber-400 shrink-0" />
+                <span className="truncate">{restaurant.ownerEmail}</span>
               </p>
             )}
           </div>
@@ -1397,7 +1434,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         dir="ltr"
                         value={restaurant.ownerPhone || ""}
                         onChange={(e) => updateRestaurant({ ownerPhone: e.target.value })}
-                        placeholder="01000000000"
+                        placeholder="01012345678"
                         className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-white"
                       />
                     </div>
@@ -4524,16 +4561,23 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           أنت مشترك في هذه الباقة ✓
                         </div>
                       ) : isHigher ? (
-                        <a
-                          href={`https://wa.me/201000000000?text=${encodeURIComponent(
-                            `أهلاً إدارة سُفرة، عايز أرقّي باقة مطعم "${restaurant.nameAr}" (/${restaurant.slug}) إلى باقة ${tier.name}`
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-center text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUpError(null);
+                            setUpTxRef("");
+                            setUpScreenshot("");
+                            setUpgradeTarget({
+                              plan: tier.id,
+                              name: tier.name,
+                              monthly: tier.id === "business" ? 1199 : 499,
+                              yearly: tier.id === "business" ? 11508 : 4788,
+                            });
+                          }}
+                          className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-center text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
                         >
                           طلب الترقية إلى {tier.name}
-                        </a>
+                        </button>
                       ) : (
                         <div className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-center text-[11px] font-bold text-zinc-400">
                           باقة أقل من اشتراكك الحالي
@@ -4548,6 +4592,198 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
         </main>
       </div>
+
+      {/* Upgrade Billing Modal (Vodafone Cash 01064434517 & InstaPay 01282892924) */}
+      {upgradeTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => !upSubmitting && setUpgradeTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-amber-400/35 bg-[#11151E] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-white">
+                  ترقية إلى {upgradeTarget.name}
+                </h3>
+                <p className="text-xs text-zinc-400">حول المبلغ وارفع السكرين لتفعيل الباقة فوراً</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !upSubmitting && setUpgradeTarget(null)}
+                className="rounded-full bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setUpCycle("monthly")}
+                className={`rounded-xl border py-2 ${
+                  upCycle === "monthly"
+                    ? "border-amber-400 bg-amber-500/15 text-amber-300"
+                    : "border-white/10 bg-white/5 text-zinc-400"
+                }`}
+              >
+                شهري ({upgradeTarget.monthly.toLocaleString("en-US")} ج.م)
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpCycle("yearly")}
+                className={`rounded-xl border py-2 ${
+                  upCycle === "yearly"
+                    ? "border-emerald-400 bg-emerald-500/15 text-emerald-300"
+                    : "border-white/10 bg-white/5 text-zinc-400"
+                }`}
+              >
+                سنوي -20% ({upgradeTarget.yearly.toLocaleString("en-US")} ج.م)
+              </button>
+            </div>
+
+            {/* Two Clear Copyable Payment Cards */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div
+                onClick={() => setUpMethod("wallet")}
+                className={`rounded-2xl border p-3 cursor-pointer space-y-1.5 ${
+                  upMethod === "wallet"
+                    ? "border-amber-400 bg-amber-500/10"
+                    : "border-white/10 bg-black/40"
+                }`}
+              >
+                <p className="text-[11px] font-bold text-zinc-300">فودافون كاش</p>
+                <p dir="ltr" className="font-mono font-black text-white text-sm">01064434517</p>
+                <button
+                  type="button"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    navigator.clipboard?.writeText("01064434517");
+                    setUpCopied("wallet");
+                    setTimeout(() => setUpCopied(null), 1500);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-amber-300"
+                >
+                  <Copy className="h-3 w-3" />
+                  {upCopied === "wallet" ? "تم النسخ ✓" : "نسخ الرقم"}
+                </button>
+              </div>
+
+              <div
+                onClick={() => setUpMethod("instapay")}
+                className={`rounded-2xl border p-3 cursor-pointer space-y-1.5 ${
+                  upMethod === "instapay"
+                    ? "border-amber-400 bg-amber-500/10"
+                    : "border-white/10 bg-black/40"
+                }`}
+              >
+                <p className="text-[11px] font-bold text-zinc-300">إنستاباي (InstaPay)</p>
+                <p dir="ltr" className="font-mono font-black text-white text-sm">01282892924</p>
+                <button
+                  type="button"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    navigator.clipboard?.writeText("01282892924");
+                    setUpCopied("instapay");
+                    setTimeout(() => setUpCopied(null), 1500);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-amber-300"
+                >
+                  <Copy className="h-3 w-3" />
+                  {upCopied === "instapay" ? "تم النسخ ✓" : "نسخ الرقم"}
+                </button>
+              </div>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (upSubmitting) return;
+                if (upTxRef.trim().length < 4) {
+                  setUpError("يرجى إدخال رقم العملية (tx_ref)");
+                  return;
+                }
+                setUpSubmitting(true);
+                setUpError(null);
+                const amount = upCycle === "yearly" ? upgradeTarget.yearly : upgradeTarget.monthly;
+                try {
+                  const res = await fetch("/api/billing", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      tenantSlug: restaurant.slug,
+                      restaurantName: restaurant.nameAr,
+                      ownerEmail: restaurant.ownerEmail || "",
+                      ownerPhone: restaurant.ownerPhone || "",
+                      targetPlan: upgradeTarget.plan,
+                      billingCycle: upCycle,
+                      months: upCycle === "yearly" ? 12 : 1,
+                      amountEgp: amount,
+                      paymentMethod: upMethod,
+                      txRef: upTxRef.trim(),
+                      screenshotDataUrl: upScreenshot || undefined,
+                    }),
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  if (!res.ok || !d.ok) {
+                    setUpError(d.error || "تعذر إرسال طلب الترقية");
+                    return;
+                  }
+                  const methodName = upMethod === "instapay" ? "إنستاباي" : "فودافون كاش";
+                  const msg = `أهلاً إدارة سُفرة، طلب ترقية اشتراك:\nالمطعم: ${restaurant.nameAr} (/${restaurant.slug})\nالباقة الحالية: ${restaurant.plan}\nالباقة المطلوبة: ${upgradeTarget.name} (${upCycle === "yearly" ? "سنوي" : "شهري"})\nطريقة الدفع: ${methodName}\nالمبلغ: ${amount.toLocaleString("en-US")} ج.م\nرقم العملية: ${upTxRef.trim()}`;
+                  window.open(`https://wa.me/201064434517?text=${encodeURIComponent(msg)}`, "_blank");
+                  setUpgradeTarget(null);
+                  setFloatingToast("✓ تم إرسال طلب الترقية لمراجعة الإدارة وإيميل المالك بنجاح");
+                  setTimeout(() => setFloatingToast(null), 4000);
+                } finally {
+                  setUpSubmitting(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="text"
+                value={upTxRef}
+                onChange={(e) => setUpTxRef(e.target.value)}
+                placeholder="رقم العملية (tx_ref) أو الرقم المحول منه"
+                className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+                required
+              />
+              <label className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-white/20 bg-zinc-950/70 px-3 py-2 text-[11px] text-zinc-300 cursor-pointer">
+                <span>{upScreenshot ? "✓ تم إرفاق سكرين التحويل" : "إرفاق سكرين شوت التحويل"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(ev) => {
+                    const file = ev.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") setUpScreenshot(reader.result);
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              {upError && (
+                <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl p-2">
+                  {upError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={upSubmitting}
+                className="w-full rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
+              >
+                {upSubmitting ? "جاري الإرسال..." : "تأكيد إرسال التحويل وفتح واتساب ✓"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* AI Menu Import Modal */}
       {importOpen && (

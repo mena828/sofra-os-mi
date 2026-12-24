@@ -317,9 +317,13 @@ CREATE OR REPLACE FUNCTION public.purge_stale_gps_pairs()
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public
 AS $$
 BEGIN
   DELETE FROM public.sofra_gps_pairs
   WHERE created_at < now() - interval '1 hour';
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.purge_stale_gps_pairs() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_stale_gps_pairs() TO service_role;

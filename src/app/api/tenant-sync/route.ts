@@ -52,7 +52,37 @@ export async function POST(req: Request) {
     if (!isSupabaseConfigured()) {
       return NextResponse.json({ configured: false, ok: false });
     }
-    const ok = await upsertTenantState(slug, state);
+
+    // Server-side guard: if incoming state has a brand-new pending order, validate against live restaurant flags
+    const incoming = state as {
+      restaurant?: { isOpen?: boolean; deliveryPaused?: boolean };
+      orders?: Array<{ id?: string; status?: string; type?: string; items?: Array<{ menuItemId?: string }> }>;
+      menuItems?: Array<{ id?: string; available?: boolean }>;
+    };
+    const existing = await fetchTenantState<typeof incoming>(slug);
+    if (existing?.state?.restaurant && Array.isArray(incoming.orders) && incoming.orders.length > 0) {
+      const existingIds = new Set((existing.state.orders || []).map((o) => o.id));
+      const newPendingOrders = incoming.orders.filter(
+        (o) => o.id && !existingIds.has(o.id) && o.status === "pending"
+      );
+      if (newPendingOrders.length > 0) {
+        if (existing.state.restaurant.isOpen === false) {
+          return NextResponse.json(
+            { ok: false, error: "المطعم مغلق مؤقتاً الآن — لا يمكن إرسال طلبات جديدة." },
+            { status: 409 }
+          );
+        }
+        const hasDelivery = newPendingOrders.some((o) => o.type === "delivery");
+        if (hasDelivery && existing.state.restaurant.deliveryPaused) {
+          return NextResponse.json(
+            { ok: false, error: "تم إيقاف الدليفري مؤقتاً وقت الذروة — يمكنك إكمال الطلب صالة أو تيك أواي." },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
+    const ok = await upsertTenantState(slug, state, existing?.updatedAt);
     if (ok && typeof state === "object" && state !== null && Array.isArray((state as { orders?: unknown[] }).orders)) {
       const orders = (state as { orders: Parameters<typeof upsertOrdersBatch>[1] }).orders;
       upsertOrdersBatch(slug, orders).catch(() => {});

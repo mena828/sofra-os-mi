@@ -244,6 +244,7 @@ export default function SuperAdminPage() {
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
   const [affiliates, setAffiliates] = useState<AffiliateRep[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [abuseLogs, setAbuseLogs] = useState<Array<{ id: string; timestamp: number; tenantSlug: string; type: string; details: string }>>([]);
   const [archivedTenants, setArchivedTenants] = useState<TenantArchiveEntry[]>([]);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [killSwitches, setKillSwitches] = useState<KillSwitches>(DEFAULT_KILL_SWITCHES);
@@ -340,6 +341,7 @@ export default function SuperAdminPage() {
         if (data.supportTickets) setSupportTickets(data.supportTickets);
         if (data.affiliates) setAffiliates(data.affiliates);
         if (data.auditLogs) setAuditLogs(data.auditLogs);
+        if (data.abuseLogs) setAbuseLogs(data.abuseLogs);
         if (data.archivedTenants) setArchivedTenants(data.archivedTenants);
         if (data.platformPlans) setPlatformPlans(data.platformPlans);
         if (data.killSwitches) setKillSwitches(data.killSwitches);
@@ -461,7 +463,9 @@ export default function SuperAdminPage() {
   useEffect(() => {
     if (!authed || !username || !password) return;
     const timer = setInterval(() => {
-      fetchDashboard(username, password, true);
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchDashboard(username, password, true);
+      }
     }, 12000);
     return () => clearInterval(timer);
   }, [authed, username, password, fetchDashboard]);
@@ -1253,8 +1257,8 @@ export default function SuperAdminPage() {
 
               <div className="hidden sm:block h-8 w-px bg-white/15 shrink-0" />
 
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex items-center gap-2 flex-wrap">
+              <div className="min-w-fit flex flex-col gap-1.5 border-r border-amber-500/15 pr-4">
+                <div className="flex items-center gap-2.5 flex-wrap">
                   <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap leading-none">
                     لوحة تحكم المطور
                   </h1>
@@ -1263,9 +1267,9 @@ export default function SuperAdminPage() {
                     مباشر
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 flex-nowrap pt-0.5">
-                  <span className="font-agoka text-xs sm:text-sm leading-none text-amber-300 whitespace-nowrap">
-                    Mena Emad
+                <div className="flex items-center gap-2.5 flex-nowrap pt-0.5">
+                  <span className="font-agoka text-xs sm:text-sm leading-none bg-gradient-to-l from-amber-200 via-amber-300 to-yellow-500 bg-clip-text text-transparent drop-shadow-[0_1px_6px_rgba(245,158,11,0.22)] font-bold tracking-wide whitespace-nowrap">
+                    Mina Emad
                   </span>
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
                     • مدير المنصة
@@ -1465,8 +1469,8 @@ export default function SuperAdminPage() {
                         ok: health?.emailAlertsConfigured && Boolean(settings?.alertEmail),
                         desc:
                           health?.emailAlertsConfigured && settings?.alertEmail
-                            ? `مفعلة على ${settings.alertEmail}`
-                            : "أضف إيميلك في الأمان + RESEND_API_KEY في Vercel",
+                            ? `مفعلة على ${settings.alertEmail.replace(/(^[^@]{2})[^@]*(@.*$)/, "$1****$2")}`
+                            : "أضف إيميلك في الأمان + GMAIL_APP_PASSWORD في Vercel",
                       },
                     ].map((item) => (
                       <div
@@ -1592,7 +1596,7 @@ export default function SuperAdminPage() {
                     ))}
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2 pl-0 sm:pl-16">
                     <input
                       type="text"
                       value={broadcastInput}
@@ -1724,7 +1728,11 @@ export default function SuperAdminPage() {
                                 </span>
                                 {r.atStarterLimit && (
                                   <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-amber-300">
-                                    ⚡ سقف المجانية (مرشح لـ PRO)
+                                    ⚡ سقف المجانية (
+                                    {r.itemsCount >= (platformPlans.free?.maxItems || 15)
+                                      ? `الأصناف ${r.itemsCount}/${platformPlans.free?.maxItems || 15}`
+                                      : `الترابيزات ${r.tableCount || 0}/${platformPlans.free?.maxTables || 3}`}
+                                    )
                                   </span>
                                 )}
                                 {r.lifecycle?.inGracePeriod && (
@@ -2270,6 +2278,7 @@ export default function SuperAdminPage() {
               <AdminArchiveAuditTab
                 archivedTenants={archivedTenants}
                 auditLogs={auditLogs}
+                abuseLogs={abuseLogs}
                 onRestoreTenant={async (slug) => {
                   await adminPostAction({ action: "restore-tenant", slug }, "تم استرجاع المطعم من الأرشيف ✓");
                 }}
@@ -2521,7 +2530,7 @@ export default function SuperAdminPage() {
                             {notifyOnLogin ? "إشعار مع كل دخول ✓" : "تنبيه الفشل فقط"}
                           </button>
                         </div>
-                        <div className="flex flex-col sm:flex-row gap-2">
+                        <div className="flex flex-col sm:flex-row gap-2 pl-0 sm:pl-16">
                           <input
                             type="email"
                             autoComplete="off"

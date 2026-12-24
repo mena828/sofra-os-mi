@@ -42,6 +42,17 @@ export async function POST(req: Request) {
     const adminState: AdminRow = remote?.state || {};
     const existingReqs = Array.isArray(adminState.billingRequests) ? adminState.billingRequests : [];
 
+    const cleanTxRef = body.txRef.trim();
+    const dupTx = existingReqs.find(
+      (r) => r.txRef.trim().toLowerCase() === cleanTxRef.toLowerCase() && r.status !== "rejected"
+    );
+    if (dupTx) {
+      return NextResponse.json(
+        { ok: false, error: "رقم العملية هذا مسجّل بالفعل في طلب سابق قيد المراجعة أو معتمد." },
+        { status: 409 }
+      );
+    }
+
     const reqId = `bill-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`;
     const newReq: BillingRequest = {
       id: reqId,
@@ -54,7 +65,7 @@ export async function POST(req: Request) {
       months: body.months || (body.billingCycle === "yearly" ? 12 : 1),
       amountEgp: Number(body.amountEgp) || 0,
       paymentMethod: body.paymentMethod || "instapay",
-      txRef: body.txRef.trim(),
+      txRef: cleanTxRef,
       couponCode: body.couponCode?.trim().toUpperCase() || undefined,
       // Stored temporarily ONLY until reviewed; auto-deleted upon approve/reject
       screenshotTempDataUrl: body.screenshotDataUrl || undefined,
@@ -63,10 +74,16 @@ export async function POST(req: Request) {
     };
 
     const nextReqs = [newReq, ...existingReqs].slice(0, 100);
-    await upsertTenantState(ADMIN_ROW_SLUG, {
+    const saved = await upsertTenantState(ADMIN_ROW_SLUG, {
       ...adminState,
       billingRequests: nextReqs,
     });
+    if (!saved) {
+      return NextResponse.json(
+        { ok: false, error: "تعذر حفظ طلب التحويل على قاعدة البيانات — تأكد من الاتصال وحاول مجدداً." },
+        { status: 500 }
+      );
+    }
 
     // Immediately email owner's Gmail with transfer details + attached screenshot
     const ownerGmail =
