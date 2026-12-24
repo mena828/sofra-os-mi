@@ -124,8 +124,16 @@ export async function findTenantByEmailOrSlug<T>(
   try {
     const clean = identifier.trim().toLowerCase();
     const enc = encodeURIComponent(clean);
+    const digits = normalizeEgyptPhone(identifier);
+    const filters = [
+      `slug.eq.${enc}`,
+      `state->restaurant->>ownerEmail.ilike.${enc}`,
+    ];
+    if (digits.length >= 10) {
+      filters.push(`state->restaurant->>ownerPhone.eq.${encodeURIComponent(digits)}`);
+    }
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/sofra_tenants?or=(slug.eq.${enc},state->restaurant->>ownerEmail.ilike.${enc})&select=slug,state,updated_at&limit=1`,
+      `${SUPABASE_URL}/rest/v1/sofra_tenants?or=(${filters.join(",")})&select=slug,state,updated_at&limit=1`,
       { headers: getHeaders(), cache: "no-store" }
     );
     if (!res.ok) return null;

@@ -254,6 +254,31 @@ export function AuthSubscriptionModal({
           router.push("/dashboard");
           return;
         }
+        if (res.status === 401) {
+          // Token expired (>1h): clear stale token and seamlessly start fresh Google OAuth
+          try {
+            localStorage.removeItem("sofra_google_access_token");
+          } catch {
+            // ignore
+          }
+          setGoogleSession((prev) => (prev ? { email: prev.email, name: prev.name } : null));
+          const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+          if (supaUrl && !tokenOverride) {
+            try {
+              sessionStorage.setItem(
+                "sofra_auth_draft",
+                JSON.stringify({ mode: "login", plan, billing, autoGoogleLogin: true })
+              );
+            } catch {
+              // ignore
+            }
+            const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+            window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+              redirectTo
+            )}`;
+            return;
+          }
+        }
         if (res.status === 404 && data.notRegistered) {
           if (data.email) setEmail(data.email);
           setMode("register");
@@ -271,6 +296,9 @@ export function AuthSubscriptionModal({
     },
     [billing, googleSession?.token, onClose, plan, router, switchRestaurantState]
   );
+
+  const handleGoogleLoginRef = React.useRef(handleGoogleOwnerLogin);
+  handleGoogleLoginRef.current = handleGoogleOwnerLogin;
 
   const startGoogleRegisterOAuth = () => {
     const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -353,7 +381,7 @@ export function AuthSubscriptionModal({
           setEmail(gEmail.toLowerCase());
         }
         if (autoLoginAfterRestore && gToken) {
-          handleGoogleOwnerLogin(gToken);
+          handleGoogleLoginRef.current(gToken);
         }
       };
 
@@ -412,7 +440,7 @@ export function AuthSubscriptionModal({
         })
         .catch(() => {});
     }
-  }, [isOpen, initialMode, initialPlan, initialBilling, handleGoogleOwnerLogin]);
+  }, [isOpen, initialMode, initialPlan, initialBilling]);
 
   const planPrices = {
     free: { monthly: 0, yearlyPerMonth: 0, yearlyTotal: 0, label: "ستارتر", badge: "FREE" },
@@ -870,7 +898,9 @@ export function AuthSubscriptionModal({
             exit={{ scale: 0.94, y: 16, opacity: 0 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="no-scrollbar relative w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 p-4 sm:p-6 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]"
+            className={`no-scrollbar relative w-full ${
+              mode === "register" ? "max-w-xl" : "max-w-lg"
+            } max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 p-4 sm:p-6 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]`}
           >
             {/* Close Button */}
             <button
@@ -973,7 +1003,7 @@ export function AuthSubscriptionModal({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
                           {(["free", "growth", "business"] as PlanTier[]).map((tier) => {
                             const info = planPrices[tier];
                             const selected = plan === tier;
@@ -982,36 +1012,49 @@ export function AuthSubscriptionModal({
                                 key={tier}
                                 type="button"
                                 onClick={() => setPlan(tier)}
-                                className={`relative rounded-2xl border p-2.5 text-right transition ${
+                                className={`relative rounded-2xl border p-3 text-right transition cursor-pointer select-none ${
                                   selected
-                                    ? "border-amber-400 bg-gradient-to-b from-amber-500/20 to-amber-500/5 shadow-[0_0_20px_rgba(245,158,11,0.15)]"
-                                    : "border-white/10 bg-white/[0.04] hover:border-white/25"
+                                    ? tier === "business"
+                                      ? "border-emerald-400 bg-gradient-to-b from-emerald-500/20 to-emerald-500/5 shadow-[0_0_22px_rgba(16,185,129,0.18)]"
+                                      : "border-amber-400 bg-gradient-to-b from-amber-500/20 to-amber-500/5 shadow-[0_0_22px_rgba(245,158,11,0.18)]"
+                                    : "border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.07]"
                                 }`}
                               >
-                                <span
-                                  className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-mono font-black mb-1 ${
-                                    tier === "business"
-                                      ? "bg-emerald-500/20 text-emerald-300"
-                                      : tier === "growth"
-                                      ? "bg-amber-500/20 text-amber-300"
-                                      : "bg-white/10 text-zinc-400"
-                                  }`}
-                                >
-                                  {info.badge}
-                                </span>
+                                <div className="flex items-center justify-between gap-1 mb-1">
+                                  <span
+                                    className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-mono font-black ${
+                                      tier === "business"
+                                        ? "bg-emerald-500/20 text-emerald-300"
+                                        : tier === "growth"
+                                        ? "bg-amber-500/20 text-amber-300"
+                                        : "bg-white/10 text-zinc-400"
+                                    }`}
+                                  >
+                                    {info.badge}
+                                  </span>
+                                  {tier !== "free" && billing === "yearly" && (
+                                    <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-1.5 py-0.5 text-[9px] font-black text-emerald-300">
+                                      خصم 20%
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-xs font-extrabold text-white">{info.label}</p>
                                 {tier === "free" ? (
-                                  <p className="text-xs font-black text-zinc-300 mt-1 tabular-nums">0 ج.م</p>
+                                  <p className="text-xs font-black text-zinc-300 mt-1 tabular-nums">
+                                    0 ج.م / مجانية
+                                  </p>
                                 ) : billing === "monthly" ? (
                                   <p className="text-xs font-black text-amber-400 mt-1 tabular-nums">
-                                    {info.monthly.toLocaleString()} ج.م
+                                    {info.monthly.toLocaleString()} ج.م / شهر
                                   </p>
                                 ) : (
                                   <div className="mt-1 space-y-0.5">
-                                    <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                                      <span className="line-through text-zinc-500">{info.monthly}</span>
+                                    <div className="flex items-center gap-1.5 text-[11px] tabular-nums flex-wrap">
+                                      <span className="line-through text-zinc-500">
+                                        {info.monthly.toLocaleString()}
+                                      </span>
                                       <span className="font-black text-amber-400">
-                                        {info.yearlyPerMonth} ج.م
+                                        {info.yearlyPerMonth.toLocaleString()} ج.م/شهر
                                       </span>
                                     </div>
                                     <p className="text-[10px] font-bold text-emerald-400 tabular-nums">
@@ -1177,11 +1220,11 @@ export function AuthSubscriptionModal({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                       <div>
                         <label className="block text-xs font-bold text-zinc-300 mb-1.5">
-                          البريد الإلكتروني
+                          {mode === "login" ? "البريد الإلكتروني أو رقم الموبايل" : "البريد الإلكتروني"}
                         </label>
                         <div className="relative">
                           <input
-                            type="email"
+                            type={mode === "login" ? "text" : "email"}
                             dir="ltr"
                             value={email}
                             readOnly={mode === "register" && Boolean(googleSession?.email)}
@@ -1190,7 +1233,7 @@ export function AuthSubscriptionModal({
                               setDupField(null);
                               setEmail(e.target.value);
                             }}
-                            placeholder="owner@gmail.com"
+                            placeholder={mode === "login" ? "owner@gmail.com أو 010..." : "owner@gmail.com"}
                             required
                             className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
                               mode === "register" && googleSession?.email
