@@ -21,6 +21,33 @@ function defaultImageForCategory(catId: string): string {
   return CATEGORY_DEFAULT_IMAGES[catId] || DEFAULT_FOOD_IMG;
 }
 
+function smartDishImage(nameAr: string, catId: string): string {
+  const n = nameAr.toLowerCase();
+  if (/برجر|burger|سماش/.test(n))
+    return "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80";
+  if (/بيتزا|pizza|مارجريتا|بيبروني/.test(n))
+    return "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80";
+  if (/شاورما|shawarma|كريب|سندوتش|فاهيتا/.test(n))
+    return "https://images.unsplash.com/photo-1529006557810-274b9b2fc783?auto=format&fit=crop&w=800&q=80";
+  if (/كفتة|كباب|مشوي|ميكس|ريش|ستيك|لحم|طاجن/.test(n))
+    return "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80";
+  if (/فراخ|دجاج|شيش|تندوري|بروست|chicken/.test(n))
+    return "https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=800&q=80";
+  if (/سمك|جمبري|سي فود|فيليه|سلمون|fish|shrimp/.test(n))
+    return "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=800&q=80";
+  if (/بطاطس|فرايز|fries/.test(n))
+    return "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=800&q=80";
+  if (/سلطة|حمص|طحينة|بابا غنوج|مقبلات|شوربة/.test(n))
+    return "https://images.unsplash.com/photo-1541529086526-db283c563270?auto=format&fit=crop&w=800&q=80";
+  if (/قهوة|اسبريسو|لاتيه|كابتشينو|نسكافيه|coffee/.test(n))
+    return "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80";
+  if (/شاي|كركديه|نعناع|ليمون|عصير|مانجو|فراولة|موهيتو|بيبسي|كولا/.test(n))
+    return "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=800&q=80";
+  if (/كنافة|أم علي|بسبوسة|كيك|وافل|كريب حلو|تشيز|أيس|حلو/.test(n))
+    return "https://images.unsplash.com/photo-1551024506-0bccd828d307?auto=format&fit=crop&w=800&q=80";
+  return defaultImageForCategory(catId);
+}
+
 function guessCategory(text: string): string {
   const t = text.toLowerCase();
   if (t.includes("مشوي") || t.includes("كفتة") || t.includes("كباب") || t.includes("فراخ") || t.includes("grill")) {
@@ -81,7 +108,10 @@ function localParseMenuText(rawText: string): ParsedDish[] {
       const catOrDesc = parts[2] || "";
       const descAr = parts[3] || catOrDesc || "محضر طازجاً يومياً";
       const catId = guessCategory(`${nameAr} ${catOrDesc}`);
-      const image = parts[4]?.startsWith("http") || parts[4]?.startsWith("/") ? parts[4] : defaultImageForCategory(catId);
+      const image =
+        parts[4]?.startsWith("http") || parts[4]?.startsWith("/")
+          ? parts[4]
+          : smartDishImage(nameAr, catId);
       return {
         nameAr,
         descAr,
@@ -105,7 +135,7 @@ function localParseMenuText(rawText: string): ParsedDish[] {
       descAr: "تم استيراده تلقائياً — جاهز للتعديل",
       price,
       categoryId: catId,
-      image: defaultImageForCategory(catId),
+      image: smartDishImage(nameAr, catId),
     };
   });
 }
@@ -174,16 +204,17 @@ export async function POST(req: NextRequest) {
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = JSON.parse(text);
     const items: ParsedDish[] = (Array.isArray(parsed) ? parsed : []).map((d) => {
-      const catId = d.categoryId || guessCategory(String(d.nameAr || ""));
+      const nameAr = String(d.nameAr || "صنف جديد");
+      const catId = d.categoryId || guessCategory(nameAr);
       return {
-        nameAr: String(d.nameAr || "صنف جديد"),
+        nameAr,
         descAr: String(d.descAr || "محضر طازجاً"),
         price: Number(d.price) || 100,
         categoryId: catId,
         image:
           d.image && String(d.image).startsWith("http")
             ? String(d.image)
-            : defaultImageForCategory(catId),
+            : smartDishImage(nameAr, catId),
       };
     });
 
