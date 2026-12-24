@@ -9,7 +9,7 @@ import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
-import { FontFamilyKey, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
+import { FontFamilyKey, MenuItem, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
 import {
   LayoutDashboard,
   Palette,
@@ -157,6 +157,12 @@ export default function OwnerDashboardPage() {
   const [newPrice, setNewPrice] = useState("150");
   const [newCat, setNewCat] = useState(categories[0]?.id || "grills");
   const [newDesc, setNewDesc] = useState("");
+  const [newImage, setNewImage] = useState("");
+
+  // Full Item Editor Modal State
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [newAddonName, setNewAddonName] = useState("");
+  const [newAddonPrice, setNewAddonPrice] = useState("15");
 
   // New Category State
   const [newCatName, setNewCatName] = useState("");
@@ -377,12 +383,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       descEn: newDesc.trim(),
       price: Number(newPrice) || 100,
       image:
-        "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        newImage.trim() ||
+        "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
       available: true,
       addons: [],
     });
     setNewName("");
     setNewDesc("");
+    setNewImage("");
   };
 
   const handleImportAnalyze = async (file?: File) => {
@@ -1618,6 +1626,25 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     required
                     className="w-full sm:flex-1 min-w-0 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
                   />
+                  <label className="cursor-pointer shrink-0 flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition">
+                    <ImageIcon className="h-4 w-4 text-amber-400" />
+                    <span>{newImage ? "تم اختيار الصورة ✓" : "رفع صورة الصنف"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        try {
+                          const dataUrl = await compressImageFile(f, 700, 0.78);
+                          setNewImage(dataUrl);
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                    />
+                  </label>
                   <button
                     type="submit"
                     className="w-full sm:w-auto shrink-0 rounded-xl bg-amber-500 px-5 py-3 sm:py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
@@ -1625,13 +1652,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     إضافة للمنيو
                   </button>
                 </div>
+                {newImage && (
+                  <div className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
+                    <img src={newImage} alt="معاينة" className="h-12 w-12 rounded-lg object-cover" />
+                    <span className="text-emerald-300 font-bold flex-1">صورة الصنف جاهزة للإضافة</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewImage("")}
+                      className="text-rose-300 font-bold hover:underline"
+                    >
+                      إزالة
+                    </button>
+                  </div>
+                )}
               </form>
 
               <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
                 <div>
                   <h3 className="font-bold text-white">الأصناف الحالية ({menuItems.length})</h3>
                   <p className="text-[11px] text-zinc-400 mt-0.5">
-                    تحكم في إتاحة أي صنف فوراً (نفذت الكمية) أو احذفه من المنيو
+                    عدّل اسم وسعر وصورة ووصف وإضافات أي صنف بالكامل، أو اتحكم في إتاحته فوراً
                   </p>
                 </div>
                 <div className="space-y-2.5">
@@ -1641,19 +1681,61 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={item.image}
-                          alt={item.nameAr}
-                          className="h-12 w-12 rounded-lg object-cover shrink-0"
-                        />
+                        <label
+                          className="relative group cursor-pointer shrink-0"
+                          title="اضغط لتغيير صورة الصنف فوراً"
+                        >
+                          <img
+                            src={item.image}
+                            alt={item.nameAr}
+                            className="h-12 w-12 rounded-lg object-cover"
+                          />
+                          <span className="absolute inset-0 rounded-lg bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <ImageIcon className="h-4 w-4 text-amber-300" />
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const dataUrl = await compressImageFile(f, 700, 0.78);
+                                updateMenuItem(item.id, { image: dataUrl });
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                          />
+                        </label>
                         <div className="min-w-0">
-                          <p className="font-bold text-sm text-white truncate">{item.nameAr}</p>
-                          <p className="text-xs text-amber-400 font-bold">{item.price} ج.م</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-sm text-white truncate">{item.nameAr}</p>
+                            {item.isPopular && (
+                              <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
+                                ⭐ مميز
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-amber-400 font-bold">
+                            {item.price} ج.م
+                            {item.addons?.length ? ` • ${item.addons.length} إضافات` : ""}
+                          </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2">
                         <button
+                          type="button"
+                          onClick={() => setEditingItem({ ...item, addons: item.addons || [] })}
+                          className="flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>تعديل</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => updateMenuItem(item.id, { available: !item.available })}
                           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                             item.available
@@ -1665,6 +1747,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           {item.available ? "متاح" : "نفذت الكمية"}
                         </button>
                         <button
+                          type="button"
                           onClick={() => deleteMenuItem(item.id)}
                           className="rounded-lg bg-white/5 p-2 text-zinc-400 hover:text-rose-400"
                         >
@@ -3712,17 +3795,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <button
                 type="button"
                 onClick={() => {
-                  const aiPrompt = `استخرج كل الأصناف من المنيو المرفق بصيغة JSON array فقط بدون أي كلام زيادة، بحيث كل عنصر يحتوي على:
-[{"nameAr": "اسم الصنف", "descAr": "وصف مختصر", "price": 150, "categoryId": "grills", "image": ""}]`;
+                  const aiPrompt = `استخرج كل الأصناف من صور المنيو المرفقة بصيغة JSON array فقط بدون أي كلام زيادة، بحيث كل عنصر يحتوي على:
+[{"nameAr": "اسم الصنف", "descAr": "وصف مختصر للمكونات", "price": 150, "categoryId": "grills", "image": ""}]
+ملاحظة: اختر categoryId المناسب من (grills, sandwiches, appetizers, drinks, desserts).`;
                   navigator.clipboard?.writeText(aiPrompt);
                   setCopiedPrompt(true);
-                  setTimeout(() => setCopiedPrompt(false), 2000);
+                  setTimeout(() => setCopiedPrompt(false), 2500);
                 }}
                 className="flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2.5 text-xs font-bold text-sky-300 hover:bg-sky-500/25 transition"
               >
                 <Copy className="h-3.5 w-3.5" />
-                <span>{copiedPrompt ? "تم نسخ البرومبت ✓" : "انسخ برومبت لـ ChatGPT / Gemini"}</span>
+                <span>{copiedPrompt ? "تم نسخ البرومبت ✓" : "انسخ برومبت لـ Gemini / ChatGPT"}</span>
               </button>
+            </div>
+
+            {/* Clear Step-by-Step Gemini Image-to-Menu Guide */}
+            <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-[11px] text-sky-100 leading-relaxed space-y-1">
+              <p className="font-black text-sky-300">طريقة الاستيراد من صور المنيو عبر Gemini:</p>
+              <p>1. اضغط <strong>«انسخ برومبت لـ Gemini»</strong> وابعته لـ Gemini مع صور المنيو الورقي بتاعك.</p>
+              <p>2. هات النتيجة اللي هيديهالك Gemini والصقها في المربع تحت واضغط <strong>«تحليل بالـ AI»</strong>.</p>
+              <p className="text-amber-300">3. الصور بتنزل افتراضية حسب القسم، وتقدر ترفع صورة كل صنف هنا مباشرة أو تعدّلها لاحقاً من قائمة الأصناف!</p>
             </div>
 
             {importNotice && (
@@ -3770,22 +3862,337 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </button>
                 </div>
 
-                <div className="space-y-2 max-h-48 overflow-y-auto">
+                <div className="space-y-2 max-h-60 overflow-y-auto">
                   {importedPreview.map((d, i) => (
                     <div
                       key={i}
-                      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
                     >
-                      <div>
-                        <p className="font-bold text-white">{d.nameAr}</p>
-                        <p className="text-[11px] text-zinc-400">{d.descAr}</p>
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <label className="relative cursor-pointer shrink-0 group" title="رفع صورة لهذا الصنف">
+                          <img src={d.image} alt={d.nameAr} className="h-10 w-10 rounded-lg object-cover" />
+                          <span className="absolute inset-0 rounded-lg bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <ImageIcon className="h-3.5 w-3.5 text-amber-300" />
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const url = await compressImageFile(f, 700, 0.78);
+                                setImportedPreview((prev) =>
+                                  prev.map((row, idx) => (idx === i ? { ...row, image: url } : row))
+                                );
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                          />
+                        </label>
+                        <div className="min-w-0 flex-1">
+                          <input
+                            type="text"
+                            value={d.nameAr}
+                            onChange={(e) =>
+                              setImportedPreview((prev) =>
+                                prev.map((row, idx) => (idx === i ? { ...row, nameAr: e.target.value } : row))
+                              )
+                            }
+                            className="w-full bg-transparent font-bold text-white outline-none border-b border-transparent focus:border-amber-400"
+                          />
+                          <p className="text-[11px] text-zinc-400 truncate">{d.descAr}</p>
+                        </div>
                       </div>
-                      <span className="font-black text-amber-400">{d.price} ج.م</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="number"
+                          value={d.price}
+                          onChange={(e) =>
+                            setImportedPreview((prev) =>
+                              prev.map((row, idx) => (idx === i ? { ...row, price: Number(e.target.value) || 0 } : row))
+                            )
+                          }
+                          className="w-16 rounded-lg border border-white/10 bg-zinc-950 px-2 py-1 text-center font-black text-amber-400"
+                        />
+                        <span className="text-zinc-400">ج.م</span>
+                        <button
+                          type="button"
+                          onClick={() => setImportedPreview((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="p-1 text-zinc-400 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Full Menu Item Editor Modal */}
+      {editingItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 no-print"
+          onClick={() => setEditingItem(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-white/15 border-t-white/25 bg-[#0C0F18]/95 backdrop-blur-2xl p-5 sm:p-6 shadow-2xl space-y-5"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Edit3 className="h-4 w-4 text-amber-400" />
+                <span>تعديل الصنف بالكامل — {editingItem.nameAr}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="rounded-lg bg-white/10 px-3 py-1 text-xs font-bold text-zinc-300 hover:text-white"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            {/* Image Preview + Upload + URL */}
+            <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+              <img
+                src={editingItem.image}
+                alt={editingItem.nameAr}
+                className="h-24 w-24 rounded-2xl object-cover border border-amber-400/30 shrink-0"
+              />
+              <div className="flex-1 w-full space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition">
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>رفع صورة من الجهاز</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        try {
+                          const url = await compressImageFile(f, 700, 0.78);
+                          setEditingItem((prev) => (prev ? { ...prev, image: url } : null));
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={editingItem.image}
+                  onChange={(e) => setEditingItem({ ...editingItem, image: e.target.value })}
+                  placeholder="أو الصق رابط الصورة المباشر..."
+                  dir="ltr"
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Names, Price & Category */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-400 mb-1">اسم الصنف (عربي)</label>
+                <input
+                  type="text"
+                  value={editingItem.nameAr}
+                  onChange={(e) => setEditingItem({ ...editingItem, nameAr: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-400 mb-1">اسم الصنف (إنجليزي)</label>
+                <input
+                  type="text"
+                  value={editingItem.nameEn}
+                  onChange={(e) => setEditingItem({ ...editingItem, nameEn: e.target.value })}
+                  dir="ltr"
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-400 mb-1">السعر (ج.م)</label>
+                <input
+                  type="number"
+                  value={editingItem.price}
+                  onChange={(e) => setEditingItem({ ...editingItem, price: Number(e.target.value) || 0 })}
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm font-black text-amber-400 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-400 mb-1">القسم</label>
+                <select
+                  value={editingItem.categoryId}
+                  onChange={(e) => setEditingItem({ ...editingItem, categoryId: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.nameAr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Descriptions */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-400 mb-1">الوصف (عربي)</label>
+                <textarea
+                  rows={2}
+                  value={editingItem.descAr}
+                  onChange={(e) => setEditingItem({ ...editingItem, descAr: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-400 mb-1">الوصف (إنجليزي)</label>
+                <textarea
+                  rows={2}
+                  value={editingItem.descEn}
+                  onChange={(e) => setEditingItem({ ...editingItem, descEn: e.target.value })}
+                  dir="ltr"
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Toggles & Metadata */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingItem({ ...editingItem, isPopular: !editingItem.isPopular })}
+                className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  editingItem.isPopular
+                    ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                    : "border-white/10 bg-white/5 text-zinc-400"
+                }`}
+              >
+                ⭐ الأكثر طلباً / مميز
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingItem({ ...editingItem, isUpsell: !editingItem.isUpsell })}
+                className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  editingItem.isUpsell
+                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                    : "border-white/10 bg-white/5 text-zinc-400"
+                }`}
+              >
+                🛒 اقتراح في السلة (Upsell)
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingItem({ ...editingItem, available: !editingItem.available })}
+                className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  editingItem.available
+                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                    : "border-rose-400 bg-rose-500/20 text-rose-300"
+                }`}
+              >
+                {editingItem.available ? "✓ متاح للطلب" : "✗ نفذت الكمية"}
+              </button>
+            </div>
+
+            {/* Addons Manager */}
+            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+              <p className="text-xs font-black text-white">إضافات الصنف الاختيارية (مثل: جبنة إضافية +15 ج.م)</p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={newAddonName}
+                  onChange={(e) => setNewAddonName(e.target.value)}
+                  placeholder="اسم الإضافة (مثلاً: صوص شيدر)"
+                  className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  value={newAddonPrice}
+                  onChange={(e) => setNewAddonPrice(e.target.value)}
+                  placeholder="السعر"
+                  className="w-24 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-bold text-amber-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newAddonName.trim()) return;
+                    setEditingItem({
+                      ...editingItem,
+                      addons: [
+                        ...(editingItem.addons || []),
+                        {
+                          id: `ad-${Date.now()}`,
+                          nameAr: newAddonName.trim(),
+                          nameEn: newAddonName.trim(),
+                          price: Number(newAddonPrice) || 0,
+                        },
+                      ],
+                    });
+                    setNewAddonName("");
+                  }}
+                  className="rounded-xl bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-bold text-amber-300"
+                >
+                  + إضافة
+                </button>
+              </div>
+              {editingItem.addons?.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {editingItem.addons.map((ad) => (
+                    <span
+                      key={ad.id}
+                      className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
+                    >
+                      <span>{ad.nameAr} (+{ad.price} ج.م)</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingItem({
+                            ...editingItem,
+                            addons: editingItem.addons.filter((x) => x.id !== ad.id),
+                          })
+                        }
+                        className="text-rose-400 hover:text-rose-300"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  updateMenuItem(editingItem.id, editingItem);
+                  setEditingItem(null);
+                  setSaveToast(true);
+                  setTimeout(() => setSaveToast(false), 2500);
+                }}
+                className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition"
+              >
+                حفظ تعديلات الصنف ✓
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-xs font-bold text-zinc-300"
+              >
+                إلغاء
+              </button>
+            </div>
           </div>
         </div>
       )}

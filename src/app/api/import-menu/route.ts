@@ -8,8 +8,18 @@ interface ParsedDish {
   image: string;
 }
 
-const DEFAULT_FOOD_IMG =
-  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80";
+const CATEGORY_DEFAULT_IMAGES: Record<string, string> = {
+  grills: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+  sandwiches: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80",
+  appetizers: "https://images.unsplash.com/photo-1541529086526-db283c563270?auto=format&fit=crop&w=800&q=80",
+  drinks: "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=800&q=80",
+  desserts: "https://images.unsplash.com/photo-1551024506-0bccd828d307?auto=format&fit=crop&w=800&q=80",
+};
+const DEFAULT_FOOD_IMG = CATEGORY_DEFAULT_IMAGES.grills;
+
+function defaultImageForCategory(catId: string): string {
+  return CATEGORY_DEFAULT_IMAGES[catId] || DEFAULT_FOOD_IMG;
+}
 
 function guessCategory(text: string): string {
   const t = text.toLowerCase();
@@ -70,12 +80,13 @@ function localParseMenuText(rawText: string): ParsedDish[] {
       const price = priceMatch ? Number(priceMatch[0]) : 100;
       const catOrDesc = parts[2] || "";
       const descAr = parts[3] || catOrDesc || "محضر طازجاً يومياً";
-      const image = parts[4]?.startsWith("http") || parts[4]?.startsWith("/") ? parts[4] : DEFAULT_FOOD_IMG;
+      const catId = guessCategory(`${nameAr} ${catOrDesc}`);
+      const image = parts[4]?.startsWith("http") || parts[4]?.startsWith("/") ? parts[4] : defaultImageForCategory(catId);
       return {
         nameAr,
         descAr,
         price,
-        categoryId: guessCategory(`${nameAr} ${catOrDesc}`),
+        categoryId: catId,
         image,
       };
     }
@@ -88,12 +99,13 @@ function localParseMenuText(rawText: string): ParsedDish[] {
       .replace(/ج\.?م|egp|جنيه|-|:/gi, "")
       .trim();
 
+    const catId = guessCategory(nameAr);
     return {
       nameAr: nameAr || "صنف مستورد",
       descAr: "تم استيراده تلقائياً — جاهز للتعديل",
       price,
-      categoryId: guessCategory(nameAr),
-      image: DEFAULT_FOOD_IMG,
+      categoryId: catId,
+      image: defaultImageForCategory(catId),
     };
   });
 }
