@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Cairo, Tajawal, IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
 import "./globals.css";
 import { SofraProvider } from "@/lib/store";
+import { SofraRouteTransition } from "@/components/SofraRouteTransition";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
@@ -59,7 +60,10 @@ export default function RootLayout({
         <Script id="pwa-prompt-capture" strategy="beforeInteractive">
           {`window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); });`}
         </Script>
-        <SofraProvider>{children}</SofraProvider>
+        <SofraProvider>
+          <SofraRouteTransition />
+          {children}
+        </SofraProvider>
       </body>
     </html>
   );

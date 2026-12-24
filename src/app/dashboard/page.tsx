@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
-import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
+import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
@@ -162,28 +162,6 @@ export default function OwnerDashboardPage() {
   const [previewFont, setPreviewFont] = useState<FontFamilyKey | null>(null);
   const [brandingError, setBrandingError] = useState<string | null>(null);
   const [floatingToast, setFloatingToast] = useState<string | null>(null);
-  const [showIntroSplash, setShowIntroSplash] = useState(false);
-  const [introExpanding, setIntroExpanding] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem("sofra_welcome_intro") === "1") {
-        sessionStorage.removeItem("sofra_welcome_intro");
-        setShowIntroSplash(true);
-        const t1 = window.setTimeout(() => setIntroExpanding(true), 1250);
-        const t2 = window.setTimeout(() => {
-          setShowIntroSplash(false);
-          setIntroExpanding(false);
-        }, 1900);
-        return () => {
-          window.clearTimeout(t1);
-          window.clearTimeout(t2);
-        };
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
   const [previewReceipt, setPreviewReceipt] = useState<RestaurantConfig["receiptConfig"] | null>(null);
   const [previewReceiptLogo, setPreviewReceiptLogo] = useState<string | null>(null);
   const isStarterPlan = (restaurant.plan || "free") === "free";
@@ -4909,47 +4887,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           );
         })}
       </nav>
-      <AnimatePresence>
-        {showIntroSplash && (
-          <motion.div
-            initial={{ opacity: 1 }}
-            animate={{ opacity: introExpanding ? 0 : 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.6, ease: "easeInOut" }}
-            className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#06070B] px-6 text-center pointer-events-auto"
-          >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(245,158,11,0.18)_0%,rgba(16,185,129,0.06)_35%,transparent_65%)]" />
-            <motion.div
-              initial={{ scale: 0.85, opacity: 0 }}
-              animate={
-                introExpanding
-                  ? { scale: 2.1, opacity: 0 }
-                  : { scale: [0.9, 1.09, 0.96, 1.08, 1], opacity: 1 }
-              }
-              transition={
-                introExpanding
-                  ? { duration: 0.6, ease: "easeIn" }
-                  : { duration: 1.2, times: [0, 0.28, 0.52, 0.78, 1], ease: "easeInOut" }
-              }
-              className="relative flex flex-col items-center gap-4"
-            >
-              <div className="relative rounded-3xl border border-amber-400/35 bg-white/[0.04] p-5 shadow-[0_0_50px_rgba(245,158,11,0.28)]">
-                <SofraBrandLogo className="h-24 w-24" />
-              </div>
-              <SofraWordmark className="text-3xl sm:text-4xl" />
-              <motion.p
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: introExpanding ? 0 : 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.45 }}
-                className="text-xs sm:text-sm font-bold text-zinc-300"
-              >
-                جاري تجهيز لوحة تحكم <span className="text-amber-400 font-black">{restaurant.nameAr}</span>...
-              </motion.p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <AnimatePresence>
         {floatingToast && (
           <motion.div
