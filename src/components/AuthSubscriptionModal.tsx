@@ -245,6 +245,11 @@ export function AuthSubscriptionModal({
         const data = await res.json();
         if (res.ok && data.ok && data.state) {
           switchRestaurantState(data.state);
+          try {
+            sessionStorage.setItem("sofra_welcome_intro", "1");
+          } catch {
+            // ignore
+          }
           onClose();
           router.push("/dashboard");
           return;
@@ -461,6 +466,11 @@ export function AuthSubscriptionModal({
           return;
         }
         switchRestaurantState(data.state);
+        try {
+          sessionStorage.setItem("sofra_welcome_intro", "1");
+        } catch {
+          // ignore
+        }
         onClose();
         router.replace("/dashboard");
         setTimeout(() => {
@@ -496,6 +506,11 @@ export function AuthSubscriptionModal({
       if (found.role === "kitchen") {
         router.push("/kds");
       } else if (found.role === "manager") {
+        try {
+          sessionStorage.setItem("sofra_welcome_intro", "1");
+        } catch {
+          // ignore
+        }
         router.push("/dashboard");
       } else {
         router.push("/pos");
@@ -578,6 +593,11 @@ export function AuthSubscriptionModal({
           ownerPhone: cleanPhone || phone.trim(),
           ownerPassword: password,
         });
+        try {
+          sessionStorage.setItem("sofra_welcome_intro", "1");
+        } catch {
+          // ignore
+        }
         onClose();
         router.replace("/dashboard");
         setTimeout(() => {
@@ -681,6 +701,11 @@ export function AuthSubscriptionModal({
           ownerPhone: cleanPhone || phone.trim(),
           ownerPassword: password,
         });
+        try {
+          sessionStorage.setItem("sofra_welcome_intro", "1");
+        } catch {
+          // ignore
+        }
         onClose();
         router.replace("/dashboard");
         setTimeout(() => {
@@ -782,6 +807,11 @@ export function AuthSubscriptionModal({
       billing === "yearly" ? "سنوي" : "شهري"
     }) بمبلغ ${amountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${cleanSlug}\nرقم الموبايل: ${phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nمرفق سكرين التحويل لتفعيل الباقة.`;
     window.open(`https://wa.me/201282892924?text=${encodeURIComponent(waText)}`, "_blank");
+    try {
+      sessionStorage.setItem("sofra_welcome_intro", "1");
+    } catch {
+      // ignore
+    }
     onClose();
     router.push("/dashboard");
   };
