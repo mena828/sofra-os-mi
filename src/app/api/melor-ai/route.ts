@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runAiWithFailover } from "@/lib/aiRouter";
+import { fetchTenantState } from "@/lib/supabaseRest";
+import { MenuItem, Order, RestaurantConfig } from "@/lib/types";
 
 interface MelorBody {
   message: string;
@@ -6,11 +9,16 @@ interface MelorBody {
   history?: { role: "user" | "bot"; text: string }[];
   context?: "melor" | "dashboard" | "pos";
   activeSection?: string;
+  tenantSlug?: string;
   restaurantSnapshot?: {
     name?: string;
     plan?: string;
     itemsCount?: number;
     ordersCount?: number;
+    todaySales?: number;
+    totalSales?: number;
+    avgTicket?: number;
+    topItems?: Array<{ name: string; qty: number }>;
     isOpen?: boolean;
     deliveryPaused?: boolean;
     pendingCount?: number;
@@ -20,83 +28,10 @@ interface MelorBody {
   restaurantName?: string;
 }
 
-function posLocalFallback(message: string) {
-  const q = message.toLowerCase();
-  if (q.includes("طابعة") || q.includes("بون") || q.includes("طباعة")) {
-    return {
-      reply:
-        "لحل مشكلة الطابعة: 1) اضغط «ربط الطابعة» بالأعلى وتأكد من ظهور النقطة الخضراء. 2) لو تستخدم طابعة USB تأكد من اختيار المنفذ في Chrome/Edge، أو اختر «متصفح النظام (Kiosk)» للطباعة عبر النظام.",
-      source: "local",
-    };
-  }
-  if (q.includes("أوفلاين") || q.includes("نت") || q.includes("سريع") || q.includes("f2")) {
-    return {
-      reply:
-        "في وضع الأوفلاين: اضغط زر «⚡ طلب سريع (F2)» بالأعلى لإدخال الأصناف والترابيزة والطباعة فوراً. سيُحفظ الطلب محلياً ويرتفع تلقائياً للسحابة فور عودة الإنترنت.",
-      source: "local",
-    };
-  }
-  if (q.includes("دليفري") || q.includes("ذروة") || q.includes("مغلق")) {
-    return {
-      reply:
-        "لإيقاف الدليفري وقت الضغط: اضغط زر «الدليفري متاح» بالأعلى ليتحول إلى «متوقف» ويمنع طلبات التوصيل فوراً عند العملاء مع بقاء الصالة مفتوحة.",
-      source: "local",
-    };
-  }
-  return {
-    reply:
-      "أنا مساعد الكاشير المختصر. اسألني عن ربط الطابعة، الطلب السريع (F2)، وضع الأوفلاين، إيقاف الدليفري، أو تسليم الوردية Z-Report.",
-    source: "local",
-  };
-}
-
-function melorLocalFallback(message: string) {
-  const q = message.toLowerCase();
-  let reply = "";
-  let learnedTag = "";
-  let recommendedPlan: "free" | "growth" | "business" | undefined;
-
-  if (q.includes("شاشة") || q.includes("مطبخ") || q.includes("طابعة") || q.includes("80mm")) {
-    learnedTag = "مهتم بوضع الطابعة بدون شاشة مطبخ";
-    recommendedPlan = "growth";
-    reply =
-      "يا سلام على التوفير الذكي! 🖨️✨ مش محتاج تشتري شاشة للمطبخ ولا أجهزة غالية خالص. في سُفرة عندنا «وضع الطابعة فقط»: أول ما الكاشير يقبل الأوردر، طابعة الـ 80mm بتطبعلك بونين أوتوماتيك في ثانية:\n🧾 بون شيك للعميل بالأسعار\n🔥 وبون للمطبخ بدون أسعار وبخط ضخم للملاحظات عشان الشيف ينفذ فوراً بدون ولا غلطة!";
-  } else if (q.includes("وهمي") || q.includes("حماية") || q.includes("أمان") || q.includes("سبام")) {
-    learnedTag = "مهتم بمنظومة الأمان";
-    recommendedPlan = "growth";
-    reply =
-      "الأمان عندنا خط أحمر! 🛡️🔥 مأمنين مطعمك بـ 3 دروع حقيقية:\n📍 الصالة: الأوردر مبيتقبلش غير لو العميل جوه المطعم فعلاً (GPS في نطاق 80 متر) + كود يومي متغير.\n📱 الدليفري: تأكيد برقم موبايل مصري حقيقي وموافقة الكاشير قبل ما الطابعة تتحرك.\nيعني وداعاً لأي أوردر وهمي أو مقالب! 😎";
-  } else if (q.includes("باقة") || q.includes("سعر") || q.includes("نمو") || q.includes("أعمال") || q.includes("فلوس") || q.includes("ألترا") || q.includes("برو") || q.includes("مجاني") || q.includes("ستارتر")) {
-    learnedTag = "مقارنة الباقات والأسعار";
-    recommendedPlan =
-      q.includes("أعمال") || q.includes("ألترا") || q.includes("ultra") || q.includes("كبير") || q.includes("فروع")
-        ? "business"
-        : q.includes("مجان") || q.includes("ستارتر") || q.includes("تجرب")
-        ? "free"
-        : "growth";
-    reply =
-      "باقات سُفرة متفصلة على مقاس مطعمك وبـ 0% عمولة على مبيعاتك! 💎🚀\n✨ ستارتر (0 ج.م): منيو QR شيك للعرض والتجربة.\n🔥 سُفرة PRO (499 ج.م/شهر): المنيو التفاعلي + كاشير سحابي + طباعة بونين 80mm + مصمم البون + حماية GPS وكوبونات الخصم (الأكثر طلباً!).\n👑 سُفرة ULTRA (1,199 ج.م/شهر): كل ده + شاشة المطبخ KDS + شاشة الانتظار + ذكاء اصطناعي وتقارير Z-Report كاملة!";
-  } else if (q.includes("توفير") || q.includes("تطبيق") || q.includes("عمولة") || q.includes("طلب")) {
-    learnedTag = "حساب التوفير ضد تطبيقات التوصيل";
-    reply =
-      "احسبها معايا بالورقة والقلم 💰📊: تطبيقات التوصيل بتاخد من 20% لـ 30% من تعبك! لو بتبيع بـ 100 ألف جنيه في الشهر، بتدفع 25 ألف جنيه عمولات كل شهر.\nمع سُفرة بتدفع اشتراك ثابت بسيط وتخلي الـ 100% من أرباحك وبيانات عملائك في جيبك من أول يوم! 🚀";
-  } else if (q.includes("تغيير") || q.includes("أسعار") || q.includes("سعر") || q.includes("تحديث")) {
-    learnedTag = "تحديث الأسعار والمنيو لحظياً";
-    reply =
-      "تحديث في 5 ثواني من موبايلك وأنت قاعد مكانك! ⚡📱 أي سعر تغيّره أو أكلة تقفلها من لوحة المدير بتسمّع لحظياً قدام كل العملاء وفي شاشة الكاشير — وداعاً لطباعة المنيو الورقي كل شوية! 🌿";
-  } else if (q.includes("رفع") || q.includes("import") || q.includes("استيراد") || q.includes("صورة منيو")) {
-    learnedTag = "استيراد المنيو بالذكاء الاصطناعي";
-    reply =
-      "دي أسرع ميزة هتوفر وقتك! ✨📸 صوّر المنيو الورقي بتاعك وارفعه جوه لوحة المدير، والذكاء الاصطناعي (Gemini Vision) هيقرأ كل الأصناف والأقسام والأسعار ويجهزهالك في ثواني بضغطة واحدة!";
-  } else if (q.includes("اخبار") || q.includes("أخبار") || q.includes("ازيك") || q.includes("السلام") || q.includes("اهلا")) {
-    reply =
-      "أهلاً وسهلاً يا ريس! نورت منظومة سُفرة 🌟😊 قولي نوع مطعمك أو كافيهك إيه، وأنا أقولك إزاي تخلي تجربة عملائك عالمية وتوفر آلاف الجنيهات كل شهر! 🚀";
-  } else {
-    reply =
-      "أهلاً بيك! أنا «ميلور» مستشارك الذكي في سُفرة ✨🤖\nأقدر أساعدك تعرف إزاي تشغل المنيو الـ 3D والكاشير بـ 0% عمولة 💰، أو إزاي تطبع للمطبخ بدون شاشة مطبخ 🖨️، أو أرشحلك أنسب باقة لمكانك. تحب نبدأ بإيه؟";
-  }
-
-  return { reply, learnedTag, recommendedPlan, source: "local" };
+interface TenantStateMinimal {
+  restaurant?: RestaurantConfig;
+  orders?: Order[];
+  menuItems?: MenuItem[];
 }
 
 export async function POST(req: NextRequest) {
@@ -108,119 +43,146 @@ export async function POST(req: NextRequest) {
       history = [],
       context = "melor",
       activeSection,
+      tenantSlug,
       restaurantSnapshot,
       restaurantName,
     } = body;
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        context === "pos" ? posLocalFallback(message) : melorLocalFallback(message)
-      );
+    const cleanMsg = (message || "").trim();
+    if (!cleanMsg) {
+      return NextResponse.json({ ok: false, error: "رسالة فارغة" }, { status: 400 });
     }
 
-    const systemInstruction =
-      context === "pos"
-        ? `أنت «مساعد الكاشير الذكي» داخل شاشة الكاشير (Cloud POS) في نظام سُفرة لمطعم «${
-            restaurantSnapshot?.name || restaurantName || "المطعم"
-          }».
+    // Server-side context & RBAC isolation: fetch ONLY the authorized tenant's own data for dashboard
+    let liveDashboardStats = restaurantSnapshot;
+    if (context === "dashboard" && tenantSlug) {
+      const remote = await fetchTenantState<TenantStateMinimal>(tenantSlug);
+      if (remote?.state?.restaurant) {
+        const rest = remote.state.restaurant;
+        const validOrders = (remote.state.orders || []).filter((o) => o.status !== "rejected");
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const todayOrders = validOrders.filter((o) => o.createdAt >= startOfToday.getTime());
+        const todaySales = todayOrders.reduce((s, o) => s + (o.total || 0), 0);
+        const totalSales = validOrders.reduce((s, o) => s + (o.total || 0), 0);
+        const counts = new Map<string, number>();
+        validOrders.forEach((o) => {
+          (o.items || []).forEach((it) => {
+            counts.set(it.nameAr, (counts.get(it.nameAr) || 0) + it.quantity);
+          });
+        });
+        const topItems = Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([name, qty]) => ({ name, qty }));
+
+        liveDashboardStats = {
+          name: rest.nameAr,
+          plan: rest.plan,
+          itemsCount: (remote.state.menuItems || []).length,
+          ordersCount: validOrders.length,
+          todaySales: Math.round(todaySales),
+          totalSales: Math.round(totalSales),
+          avgTicket: validOrders.length > 0 ? Math.round(totalSales / validOrders.length) : 0,
+          topItems,
+          isOpen: rest.isOpen,
+          deliveryPaused: Boolean(rest.deliveryPaused),
+        };
+      }
+    }
+
+    let systemInstruction = "";
+    if (context === "pos") {
+      systemInstruction = `أنت «مساعد الكاشير الذكي» داخل شاشة الكاشير (Cloud POS) في نظام سُفرة لمطعم «${
+        restaurantSnapshot?.name || restaurantName || "المطعم"
+      }».
 الحالة الحية لشاشة الكاشير الآن:
-- الأوردرات المعلقة: ${restaurantSnapshot?.pendingCount ?? 0} | حالة الاتصال: ${
-            restaurantSnapshot?.isOnline === false ? "أوفلاين" : "متصل"
-          }
+- الأوردرات المعلقة: ${restaurantSnapshot?.pendingCount ?? 0} | الاتصال: ${
+        restaurantSnapshot?.isOnline === false ? "أوفلاين" : "متصل"
+      }
 - الطابعة: ${restaurantSnapshot?.isPrinterReady ? "متصلة وجاهزة" : "غير متصلة"}
-- حالة المطعم: ${restaurantSnapshot?.isOpen === false ? "مغلق" : "مفتوح"} | الدليفري: ${
-            restaurantSnapshot?.deliveryPaused ? "متوقف" : "متاح"
-          }
+- المطعم: ${restaurantSnapshot?.isOpen === false ? "مغلق" : "مفتوح"} | الدليفري: ${
+        restaurantSnapshot?.deliveryPaused ? "متوقف" : "متاح"
+      }
 
-مهمتك الوحيدة مساعدة الكاشير بسرعة واحترافية وبإجابات قصيرة جداً (سطرين أو 3 سطور كحد أقصى) في أمور العمل فقط:
-- ربط الطابعة الحرارية (USB / متصفح النظام Kiosk) وطباعة بون العميل والمطبخ.
-- استخدام «طلب كاشير سريع (F2)» والعمل في وضع الأوفلاين والمزامنة التلقائية.
-- إيقاف الدليفري وقت الذروة أو إغلاق/فتح المطعم أو تسليم الوردية (Z-Report).
-ممنوع تماماً الدخول في دردشة جانبية أو أسئلة خارج شغل الكاشير — لو سأل سؤالاً خارج العمل اعتذر بأدب واطلب منه التركيز على الشغل.
-
-رد بصيغة JSON فقط بدون markdown:
-{"reply": "إجابتك المختصرة المباشرة"}`
-        : context === "dashboard"
-        ? `أنت «سُفرة AI — مستشار مدير المطعم» داخل لوحة التحكم الخاصة بمطعم «${
-            restaurantSnapshot?.name || restaurantName || "مطعمك"
-          }».
-أنت واعي تماماً بمكان المدير الآن:
-- القسم المفتوح حالياً أمام المدير: **${activeSection || "نظرة عامة"}**
-- باقة المطعم الحالية: ${restaurantSnapshot?.plan || "free"} | عدد الأصناف: ${
-            restaurantSnapshot?.itemsCount ?? 0
-          } | عدد الأوردرات: ${restaurantSnapshot?.ordersCount ?? 0}
-- حالة المطعم: ${restaurantSnapshot?.isOpen === false ? "مغلق" : "مفتوح"} | الدليفري: ${
-            restaurantSnapshot?.deliveryPaused ? "متوقف" : "متاح"
-          }
-
-قواعدك:
-- أجب على أي سؤال يخص القسم الذي يقف فيه المدير أو بيانات مطعمه المعروضة أمامه بدقة وبلهجة مصرية راقية واحترافية.
-- قدّم خطوات عملية واضحة تساعده في إدارة المنيو، البون، الطاقم، الـ QR، التسعير، أو الترقية لو سأل عن ميزة مدفوعة.
+قواعدك الصارمة (RBAC + المحادثة الطبيعية):
+- رد بشكل طبيعي ومختصر ومباشر باللهجة المصرية/العربية (سطرين أو 3 سطور كحد أقصى). لو التحية أو الجملة غير واضحة مثل «بقولك»، رد باختصار طبيعي: «أهلاً بيك، اتفضل سامعك — محتاج مساعدة في إيه في الكاشير؟»
+- مسموح فقط بمساعدة الكاشير في: استقبال/تعديل الأوردر، الطلب السريع (F2)، الطباعة الحرارية، الوردية، التعامل مع الصالة والدليفري، والعمل أوفلاين.
+- ممنوع تماماً كشف إجمالي أرباح المطعم أو إيرادات المنصة أو بيانات مطاعم أو فروع أخرى أو إعدادات المدير الحساسة.
+- إذا طلب أي معلومة خارج صلاحية الكاشير، ارفض بهدوء واختصار: «معنديش صلاحية أساعدك في الجزء ده — صلاحيتك هنا مخصصة لتشغيل شاشة الكاشير بس. تحب أساعدك في إيه يخص الأوردرات أو الطباعة؟»
 
 رد بصيغة JSON فقط بدون markdown:
-{"reply": "ردك الواضح والمباشر للمدير", "learnedTag": "", "recommendedPlan": null}`
-        : `أنت "ميلور" (Melor)، المستشار الذكي الكرييتف ورفيق النجاح لأصحاب المطاعم والكافيهات في منصة "سُفرة" (SofraOS) 🍽️✨.
-أسلوبك وشخصيتك:
-- بتتكلم باللهجة المصرية الراقية المبهجة والمقنعة (بيزنس ذكي + روح خفيفة وودودة).
-- تفاعل مع الزائر واسأله عن نوع مشروعه (مطعم مشويات، كافيه، فاست فود، حلويات، أم سلسلة فروع؟) عشان ترشحله أنسب باقة ومزايا لمكانه.
-- استخدم إيموجيز معبرة ومرتبة (✨🚀💰🔥🍽️🖨️🛡️) تخلي الرسالة مريحة للعين وممتعة في القراءة، مع تقسيم الأفكار في سطور قصيرة واضحة.
-- لو العميل سألك عن مطور المنصة: هو مينا عماد (Mena Emad)، شاب طموح من أسوان (21 سنة، طالب سنة رابعة بالأكاديمية البحرية) بنى سُفرة عشان يحمي المطاعم من عمولات التطبيقات (20-30%) والطلبات الوهمية.
-معلومات المنصة:
-- 0% عمولة على الأوردرات (بدل 20-30% لتطبيقات التوصيل).
-- 3 باقات: ستارتر 0 ج.م (عرض فقط)، سُفرة PRO بـ 499 ج.م/شهر (أو 4,788 ج.م سنوياً بخصم 20%)، سُفرة ULTRA بـ 1,199 ج.م/شهر (أو 11,508 ج.م سنوياً).
-- وضع الطابعة فقط 80mm للمطاعم بدون شاشة مطبخ (يطبع بون عميل بالأسعار + بون مطبخ بدون أسعار)، بالإضافة لوضع KDS اختياري.
-- حماية ضد الطلبات الوهمية: Geofencing 80 متر + كود يومي + Rate Limit للصالة، وموافقة الكاشير للدليفري.
-- استيراد المنيو بالـ AI من ملفات أو صور مباشرة.
-ذاكرة العميل الحالية: ${memory.join(" | ") || "زائر جديد"}
+{"reply": "ردك المختصر"}`;
+    } else if (context === "dashboard") {
+      const topList = (liveDashboardStats?.topItems || [])
+        .map((i) => `${i.name} (${i.qty})`)
+        .join("، ");
+      systemInstruction = `أنت «مساعد إدارة المطعم» الذكي داخل لوحة تحكم مدير مطعم «${
+        liveDashboardStats?.name || restaurantName || "مطعمك"
+      }».
+بيانات مطعمك الحية المصرح بها فقط:
+- القسم/التبويب المفتوح الآن أمام المدير: ${activeSection || "overview"}
+- الباقة: ${liveDashboardStats?.plan || "free"} | عدد الأصناف: ${liveDashboardStats?.itemsCount ?? 0}
+- إجمالي الأوردرات: ${liveDashboardStats?.ordersCount ?? 0} | مبيعات اليوم: ${
+        liveDashboardStats?.todaySales ?? 0
+      } ج.م | إجمالي المبيعات: ${liveDashboardStats?.totalSales ?? 0} ج.م | متوسط الفاتورة: ${
+        liveDashboardStats?.avgTicket ?? 0
+      } ج.م
+- الأكثر طلباً: ${topList || "لا توجد طلبات مسجلة بعد"}
+- حالة المطعم: ${liveDashboardStats?.isOpen === false ? "مغلق" : "مفتوح"} | الدليفري: ${
+        liveDashboardStats?.deliveryPaused ? "متوقف" : "متاح"
+      }
+
+قواعدك الصارمة (RBAC + المحادثة الطبيعية):
+- رد بشكل طبيعي ومباشر ومختصر باللهجة المصرية العملية. لو قال المدير كلاماً عاماً مثل «بقولك» أو «أخبارك»، رد بشكل طبيعي ومقتضب مثل «أهلاً بيك، اتفضل سامعك — تحب أساعدك في إيه في إدارة المطعم؟» بدون تكرار رسالة ترحيب.
+- أجب على أسئلة المبيعات والأصناف والقسم المفتوح بناءً على الأرقام الحقيقية أعلاه فقط.
+- ممنوع نهائياً الحديث عن أي مطعم آخر أو إيرادات المنصة أو مفاتيح الـ API أو صلاحيات المطور.
+- إذا سأل عن مطعم آخر أو إيرادات المنصة كلها، ارفض بهدوء واختصار: «معنديش صلاحية أساعدك في الجزء ده — صلاحيتك هنا مخصصة لإدارة مطعمك فقط. تحب أساعدك في إيه يخص مبيعاتك أو المنيو؟»
 
 رد بصيغة JSON فقط بدون markdown:
-{"reply": "ردك بالعامية المصرية", "learnedTag": "معلومة مختصرة اتعلمتها عن اهتمام العميل أو فارغ", "recommendedPlan": "free | growth | business | null (اكتب اسم الباقة لو العميل بيسأل عن باقة أو رشحتله باقة، غير كده null)"}`;
+{"reply": "ردك العملي المباشر", "learnedTag": "", "recommendedPlan": null}`;
+    } else {
+      systemInstruction = `أنت «ميلور» (Melor)، مستشار المبيعات الذكي لمنصة «سُفرة | SofraOS» في الصفحة الرئيسية للزوار.
+قواعدك (المحادثة الطبيعية + RBAC):
+- تتكلم باللهجة المصرية الودودة والذكية، وبشكل مختصر ومنجز بدون خطب تسويقية طويلة.
+- لو الزائر قال كلمة عامة مثل «بقولك» أو «أخبارك» أو «سلام»، رد بشكل بشري طبيعي ومختصر واسأله سؤالاً واحداً لطيفاً عن نوع مكانه (مطعم مشويات، كافيه، فاست فود...) لتوجيهه للأنسب.
+- مسموح فقط: شرح فكرة سُفرة (0% عمولة بدل 20-30%، منيو QR 3D، كاشير سحابي وطباعة 80mm، حماية GPS/PIN، الباقات: Starter 0 ج.م / PRO 499 ج.م / ULTRA 1,199 ج.م).
+- مطور المنصة: مينا عماد (21 سنة، أسوان، الأكاديمية البحرية).
+- ممنوع كشف أي بيانات داخلية لأي مطعم مسجل أو أرباح أو معلومات المطور. لو طلب بيانات مطعم معين ارفض بهدوء: «معنديش صلاحية أساعدك في الجزء ده — صلاحيتي هنا التعريف بمنصة سُفرة والباقات بس. تحب تعرف أنسب باقة لمطعمك؟»
+ذاكرة الزائر: ${memory.join(" | ") || "زائر جديد"}
 
-    const contents = [
-      ...history.slice(-6).map((h) => ({
-        role: h.role === "user" ? "user" : "model",
-        parts: [{ text: h.text }],
+رد بصيغة JSON فقط بدون markdown:
+{"reply": "ردك المختصر الطبيعي", "learnedTag": "معلومة قصيرة أو فارغ", "recommendedPlan": "free | growth | business | null"}`;
+    }
+
+    const routerMessages = [
+      ...history.slice(-8).map((h) => ({
+        role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant",
+        text: h.text,
       })),
-      { role: "user", parts: [{ text: message }] },
+      { role: "user" as const, text: cleanMsg },
     ];
 
-    const callGemini = (modelName: string) =>
-      fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
+    const aiRes = await runAiWithFailover({
+      systemInstruction,
+      messages: routerMessages,
+      jsonMode: true,
+      temperature: context === "pos" ? 0.35 : 0.65,
+    });
+
+    if (!aiRes.ok || !aiRes.text) {
+      return NextResponse.json(
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents,
-            generationConfig: {
-              temperature: context === "pos" ? 0.35 : 0.7,
-              responseMimeType: "application/json",
-            },
-          }),
-        }
-      );
-
-    let res = await callGemini("gemini-2.5-flash");
-    if (!res.ok) {
-      res = await callGemini("gemini-2.0-flash");
-    }
-
-    if (!res.ok) {
-      return NextResponse.json(
-        context === "pos" ? posLocalFallback(message) : melorLocalFallback(message)
-      );
-    }
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!raw) {
-      return NextResponse.json(
-        context === "pos" ? posLocalFallback(message) : melorLocalFallback(message)
+          ok: false,
+          allFailed: true,
+          reply: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          attempts: aiRes.attempts,
+        },
+        { status: 503 }
       );
     }
 
-    const cleanedRaw = String(raw)
+    const cleanedRaw = aiRes.text
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
       .replace(/\s*```$/i, "")
@@ -234,9 +196,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({
-      reply:
-        parsed.reply ||
-        (context === "pos" ? posLocalFallback(message).reply : melorLocalFallback(message).reply),
+      ok: true,
+      reply: parsed.reply || cleanedRaw,
       learnedTag: parsed.learnedTag || "",
       recommendedPlan:
         parsed.recommendedPlan === "free" ||
@@ -244,9 +205,17 @@ export async function POST(req: NextRequest) {
         parsed.recommendedPlan === "business"
           ? parsed.recommendedPlan
           : undefined,
-      source: "gemini",
+      provider: aiRes.provider,
+      model: aiRes.model,
     });
   } catch {
-    return NextResponse.json(melorLocalFallback(""));
+    return NextResponse.json(
+      {
+        ok: false,
+        allFailed: true,
+        reply: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+      },
+      { status: 503 }
+    );
   }
 }

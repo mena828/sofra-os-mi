@@ -160,3 +160,40 @@ input[type="number"] {
 .print-only-80mm {
   display: none;
 }
+
+
+@keyframes sofraLiveRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes sofraLiveCore {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.95), 0 0 14px rgba(16, 185, 129, 0.55);
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.72;
+    box-shadow: 0 0 4px rgba(52, 211, 153, 0.6);
+  }
+}
+
+.sofra-live-ring {
+  animation: sofraLiveRing 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.sofra-live-core {
+  animation: sofraLiveCore 1.6s ease-in-out infinite;
+}

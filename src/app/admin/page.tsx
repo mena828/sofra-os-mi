@@ -130,6 +130,14 @@ interface AdminHealth {
   firebaseOtp: boolean;
   customRecoveryKeySet: boolean;
   emailAlertsConfigured?: boolean;
+  aiProviders?: Array<{
+    provider: string;
+    model: string;
+    status: "connected" | "failed" | "rate_limited" | "unconfigured";
+    httpStatus?: number;
+    error?: string;
+    latencyMs?: number;
+  }>;
 }
 
 interface SecurityLogEntry {
@@ -480,6 +488,30 @@ export default function SuperAdminPage() {
       await fetchDashboard(username.trim(), password);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const [testingAi, setTestingAi] = useState(false);
+
+  const handleTestAiProviders = async () => {
+    setTestingAi(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-user": username,
+          "x-admin-pass": password,
+        },
+        body: JSON.stringify({ action: "test-ai-providers" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.aiProviders) {
+        setHealth((prev) => (prev ? { ...prev, aiProviders: data.aiProviders } : prev));
+        showToast("تم اختبار جميع محركات الذكاء الاصطناعي ✓");
+      }
+    } finally {
+      setTestingAi(false);
     }
   };
 
@@ -1373,11 +1405,8 @@ export default function SuperAdminPage() {
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-[11px] sm:text-xs font-bold text-zinc-400">{kpi.title}</p>
                           <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-2 py-0.5 text-[9px] font-black text-emerald-300">
-                              <span className="relative flex h-1.5 w-1.5">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
-                              </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-0.5 text-[9px] font-black text-emerald-300">
+                              <LivePulseDot size="sm" />
                               مباشر
                             </span>
                             <Icon className={`h-4 w-4 ${kpi.accent}`} />
@@ -1459,6 +1488,71 @@ export default function SuperAdminPage() {
                         </div>
                       </div>
                     ))}
+                  </div>
+
+                  {/* Multi-Provider AI Engine Live Status & Test Button */}
+                  <div className="mt-4 pt-4 border-t border-white/10 space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <p className="text-xs font-black text-white">
+                          حالة محركات الذكاء الاصطناعي (Multi-Provider Failover)
+                        </p>
+                        <p className="text-[11px] text-zinc-400">
+                          يتحول النظام تلقائياً للمحرك الاحتياطي إذا تعطل الأساسي أو انتهت حصته
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={testingAi}
+                        onClick={handleTestAiProviders}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-black text-amber-300 hover:bg-amber-500/25 transition disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${testingAi ? "animate-spin" : ""}`} />
+                        <span>{testingAi ? "جاري الاختبار..." : "اختبار كل المحركات الآن"}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {(health?.aiProviders || []).map((p) => (
+                        <div
+                          key={p.provider}
+                          className={`rounded-xl border p-3 text-xs space-y-1 ${
+                            p.status === "connected"
+                              ? "border-emerald-500/35 bg-emerald-500/10"
+                              : p.status === "unconfigured"
+                              ? "border-white/10 bg-white/[0.03]"
+                              : "border-rose-500/40 bg-rose-500/10"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono font-black uppercase text-white">{p.provider}</span>
+                            <span
+                              className={`text-[10px] font-black ${
+                                p.status === "connected"
+                                  ? "text-emerald-300"
+                                  : p.status === "unconfigured"
+                                  ? "text-zinc-400"
+                                  : "text-rose-300"
+                              }`}
+                            >
+                              {p.status === "connected"
+                                ? `Connected ✓${p.latencyMs ? ` (${p.latencyMs}ms)` : ""}`
+                                : p.status === "rate_limited"
+                                ? "Rate Limited (429)"
+                                : p.status === "unconfigured"
+                                ? "غير مضاف"
+                                : `Failed (${p.httpStatus || "ERR"})`}
+                            </span>
+                          </div>
+                          <p className="text-[10px] font-mono text-zinc-400 truncate">{p.model}</p>
+                          {p.error && (
+                            <p className="text-[10px] text-rose-300 truncate" title={p.error}>
+                              {p.error}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </section>
 

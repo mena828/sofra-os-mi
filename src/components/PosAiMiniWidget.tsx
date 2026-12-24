@@ -28,7 +28,9 @@ export function PosAiMiniWidget({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [timestamps, setTimestamps] = useState<number[]>([]);
-  const [messages, setMessages] = useState<Array<{ id: string; role: "user" | "bot"; text: string }>>([
+  const [messages, setMessages] = useState<
+    Array<{ id: string; role: "user" | "bot"; text: string; isError?: boolean; retryPrompt?: string }>
+  >([
     {
       id: "pos-welcome",
       role: "bot",
@@ -106,6 +108,19 @@ export function PosAiMiniWidget({
         }),
       });
       const data = await res.json();
+      if (!res.ok || data.allFailed) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `b-${Date.now()}`,
+            role: "bot",
+            text: data.reply || "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+            isError: true,
+            retryPrompt: q,
+          },
+        ]);
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -120,7 +135,9 @@ export function PosAiMiniWidget({
         {
           id: `b-${Date.now()}`,
           role: "bot",
-          text: "تعذر الاتصال بالسيرفر — في وضع الأوفلاين استخدم «⚡ طلب سريع (F2)».",
+          text: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          isError: true,
+          retryPrompt: q,
         },
       ]);
     } finally {
@@ -192,7 +209,16 @@ export function PosAiMiniWidget({
                     : "bg-white/[0.05] border border-white/10 text-zinc-200 ml-4"
                 }`}
               >
-                {m.text}
+                <p>{m.text}</p>
+                {m.isError && m.retryPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => sendMessage(m.retryPrompt)}
+                    className="mt-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-200 hover:bg-rose-500/25"
+                  >
+                    إعادة المحاولة ↻
+                  </button>
+                )}
               </div>
             ))}
             {loading && (

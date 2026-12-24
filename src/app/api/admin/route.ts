@@ -26,6 +26,7 @@ import {
 } from "@/lib/superAdminTypes";
 import { evaluateSubscriptionLifecycle, getQuotaStatus } from "@/lib/planLifecycle";
 import { notifyOwnerError } from "@/lib/errorAlert";
+import { getAiRouterHealth, testAllAiProviders } from "@/lib/aiRouter";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 
@@ -323,6 +324,7 @@ export async function GET(req: Request) {
           process.env.BREVO_API_KEY ||
           process.env.RESEND_API_KEY
       ),
+      aiProviders: getAiRouterHealth(),
     },
   });
 }
@@ -1095,6 +1097,14 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
       });
       return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "test-ai-providers") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const aiProviders = await testAllAiProviders();
+      return NextResponse.json({ ok: true, aiProviders });
     }
 
     if (body.action === "cleanup-db") {

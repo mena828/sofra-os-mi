@@ -11,6 +11,8 @@ interface ChatMsg {
   role: "user" | "bot";
   text: string;
   recommendedPlan?: "free" | "growth" | "business";
+  isError?: boolean;
+  retryPrompt?: string;
 }
 
 interface GoogleUser {
@@ -29,17 +31,23 @@ export function MelorAiWidget({
   windowBottomClass = "bottom-28",
   context = "melor",
   activeSection,
+  tenantSlug,
   restaurantSnapshot,
 }: {
   orbBottomClass?: string;
   windowBottomClass?: string;
   context?: "melor" | "dashboard";
   activeSection?: string;
+  tenantSlug?: string;
   restaurantSnapshot?: {
     name?: string;
     plan?: string;
     itemsCount?: number;
     ordersCount?: number;
+    todaySales?: number;
+    totalSales?: number;
+    avgTicket?: number;
+    topItems?: Array<{ name: string; qty: number }>;
     isOpen?: boolean;
     deliveryPaused?: boolean;
   };
@@ -50,11 +58,14 @@ export function MelorAiWidget({
   const [memory, setMemory] = useState<string[]>([]);
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMsg[]>([
+  const isDashboard = context === "dashboard";
+  const [messages, setMessages] = useState<ChatMsg[]>(() => [
     {
       id: "welcome",
       role: "bot",
-      text: "أهلاً بيك يا فندم! أنا «ميلور» مستشارك الذكي في سُفرة ✨🍽️\nاسألني إزاي توفّر 25% عمولات تطبيقات التوصيل 💰، أو إزاي تشغل المطبخ بدون شاشة 🖨️، أو قولي نوع مكانك وأرشحلك أنسب باقة! 🚀",
+      text: isDashboard
+        ? `أهلاً بيك في لوحة تحكم «${restaurantSnapshot?.name || "مطعمك"}» 📊\nأنا مساعدك الإداري — اسألني عن مبيعاتك اليومية، أكتر صنف مطلوب، أو أي قسم مفتوح قدامك.`
+        : "أهلاً بيك! أنا «ميلور» مستشارك الذكي في سُفرة ✨\nقولي نوع مكانك إيه (مطعم، كافيه، مشويات، فاست فود) وأنا أرشحلك الأنسب ليك.",
     },
   ]);
 
@@ -172,10 +183,25 @@ export function MelorAiWidget({
           history: messages,
           context,
           activeSection,
+          tenantSlug,
           restaurantSnapshot,
         }),
       });
       const data = await res.json();
+
+      if (!res.ok || data.allFailed) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: "bot",
+            text: data.reply || "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+            isError: true,
+            retryPrompt: query,
+          },
+        ]);
+        return;
+      }
 
       if (data.learnedTag && !memory.includes(data.learnedTag)) {
         const nextMem = [...memory, data.learnedTag].slice(-5);
@@ -204,7 +230,13 @@ export function MelorAiWidget({
     } catch {
       setMessages((prev) => [
         ...prev,
-        { id: `err-${Date.now()}`, role: "bot", text: "حصلت مشكلة بسيطة، جرب تسألني تاني!" },
+        {
+          id: `err-${Date.now()}`,
+          role: "bot",
+          text: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          isError: true,
+          retryPrompt: query,
+        },
       ]);
     } finally {
       setLoading(false);
@@ -314,17 +346,25 @@ export function MelorAiWidget({
             ) : (
               <>
 
-            {/* Quick Owner Questions (Swipeable, Zero Scrollbar) */}
+            {/* Context-Aware Quick Questions (Swipeable, Zero Scrollbar) */}
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-white/10 bg-black/30">
-              {[
-                "بدون شاشة مطبخ؟",
-                "إزاي بتمنعوا الطلبات الوهمية؟",
-                "الفرق بين الباقات؟",
-                "التوفير ضد التطبيقات؟",
-                "إزاي بتطبع 80mm تلقائي؟",
-                "تحديث الأسعار بيسمع إمتى؟",
-                "إزاي أرفع المنيو بالـ AI؟",
-              ].map((chip) => (
+              {(isDashboard
+                ? [
+                    "مبيعاتي كام النهارده؟",
+                    "إيه أكتر صنف مطلوب؟",
+                    "إزاي أزود أوردرات الدليفري؟",
+                    "اشرحلي القسم المفتوح ده",
+                  ]
+                : [
+                    "بدون شاشة مطبخ؟",
+                    "إزاي بتمنعوا الطلبات الوهمية؟",
+                    "الفرق بين الباقات؟",
+                    "التوفير ضد التطبيقات؟",
+                    "إزاي بتطبع 80mm تلقائي؟",
+                    "تحديث الأسعار بيسمع إمتى؟",
+                    "إزاي أرفع المنيو بالـ AI؟",
+                  ]
+              ).map((chip) => (
                 <button
                   key={chip}
                   onClick={() => handleAsk(chip)}
@@ -350,6 +390,15 @@ export function MelorAiWidget({
                     }`}
                   >
                     {m.text}
+                    {m.isError && m.retryPrompt && (
+                      <button
+                        type="button"
+                        onClick={() => handleAsk(m.retryPrompt)}
+                        className="mt-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 transition"
+                      >
+                        إعادة المحاولة ↻
+                      </button>
+                    )}
                     {m.recommendedPlan && (
                       <button
                         type="button"

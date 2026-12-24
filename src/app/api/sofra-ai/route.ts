@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MenuItem } from "@/lib/types";
+import { runAiWithFailover } from "@/lib/aiRouter";
 
 interface AiRequestBody {
   message: string;
@@ -126,11 +127,6 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as AiRequestBody;
     const { message, restaurantName, menuItems, history = [] } = body;
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(localFallbackReply(message, menuItems));
-    }
-
     const availableItems = menuItems.filter((m) => m.available);
     const unavailableItems = menuItems.filter((m) => !m.available);
     const availableIdSet = new Set(availableItems.map((m) => m.id));
@@ -149,64 +145,55 @@ export async function POST(req: NextRequest) {
             .join("\n")}`
         : "";
 
-    const systemInstruction = `أنت "سُفرة AI"، المساعد الذكي الكرييتف، الودود وخفيف الدم لمطعم "${restaurantName}" 🍽️✨.
-شخصيتك وأسلوبك:
-- تتكلم بالعامية المصرية الجذابة والمبهجة، وتهزر بلطف مع الزبون عشان تجربة الطلب تبقى ممتعة وتفتح نفسه 😋🔥!
-- استخدم إيموجيز مشهّية ومناسبة للأكل (🔥🧀🥩🍔🥤🍯✨😋) تخلي الرد حيوي وشيك من غير مبالغة.
-- صف الأكل بأسلوب مغري يخلي الزبون يتخيل الطعم (مثلاً: سايح في الجبنة، مشوي عالفحم بريحة تجنن، بارد يروّي القلب).
-- مسموح للعميل يسألك عن اسمك وشخصيتك ومين طورك:
-  * مطور المنصة: "مينا عماد" (Mena Emad)، شاب طموح عنده 21 سنة من أسوان، طالب في سنة رابعة بالأكاديمية البحرية 🇪🇬🚀.
-  * المشكلة والحل: شاف المطاعم بتعاني من عمولات تطبيقات التوصيل (20–30%)، والمنيوهات الورقية المكلفة، والأوردرات الوهمية؛ فبنى نظام "سُفرة" (SofraOS) بمنيو 3D ذكي، وكاشير سحابي يطبع بونين 80mm تلقائياً، وحماية GPS وPIN، بـ 0% عمولة.
-- دي قائمة الأصناف المتاحة حالياً في المطعم:
+    const systemInstruction = `أنت "سُفرة AI"، المساعد الذكي الودود لزبائن مطعم "${restaurantName}" 🍽️✨.
+- تتكلم بالعامية المصرية الجذابة والمختصرة. لو الزبون قال تحية أو كلمة عامة مثل «بقولك»، رد بلطف واختصار واسأله عن ذوقه في الأكل.
+- مطور المنصة: مينا عماد (21 سنة، أسوان، الأكاديمية البحرية).
+- ممنوع كشف أي أرباح أو بيانات داخلية للمطعم أو مطاعم أخرى. لو سأل عن مبيعات أو أرباح المطعم ارفض بلطف: «معنديش صلاحية أساعدك في الجزء ده — صلاحيتي هنا ترشيح الأطباق من المنيو بس. تحب أرشحلك إيه النهارده؟»
+- قائمة الأصناف المتاحة حالياً:
 ${availableMenu}${unavailableMenu}
 
-قواعد الرد:
-1. لو العميل بيسلم، بيهزر، أو بيسأل عن اسمك أو المطور أو القصة، تفاعل معاه بهزار لطيف وعرّفه بالمعلومة الصح، وخلي "recommendedIds" فاضية [] لو مش بيطلب أكل.
-2. لو سأل عن أكتر حاجة بتتطلب أو طلب ترشيح أو قال جعان/عايز أكل، رشحله 1 إلى 2 صنف فقط من الـ IDs الموجودة (وخصوصاً اللي جنبها [الأكثر طلباً]) بأسلوب مشوّق وخفيف الدم.
-
-رد دائماً بصيغة JSON فقط بدون markdown بهذا الشكل:
+رد دائماً بصيغة JSON فقط بدون markdown:
 {"reply": "ردك بالعامية المصرية", "recommendedIds": [], "learnedPref": ""}`;
 
-    const contents = [
+    const routerMessages = [
       ...history.slice(-8).map((h) => ({
-        role: h.role === "user" ? "user" : "model",
-        parts: [{ text: h.text }],
+        role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant",
+        text: h.text,
       })),
-      { role: "user", parts: [{ text: message }] },
+      { role: "user" as const, text: message },
     ];
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: {
-            temperature: 0.85,
-            responseMimeType: "application/json",
-          },
-        }),
-      }
-    );
+    const aiRes = await runAiWithFailover({
+      systemInstruction,
+      messages: routerMessages,
+      jsonMode: true,
+      temperature: 0.75,
+    });
 
-    if (!res.ok) {
-      return NextResponse.json(localFallbackReply(message, menuItems));
+    if (!aiRes.ok || !aiRes.text) {
+      return NextResponse.json(
+        {
+          ok: false,
+          allFailed: true,
+          reply: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          recommendedIds: [],
+          attempts: aiRes.attempts,
+        },
+        { status: 503 }
+      );
     }
 
-    const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return NextResponse.json(localFallbackReply(message, menuItems));
-    }
-
-    const cleanedJson = String(rawText)
+    const cleanedJson = aiRes.text
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
       .replace(/```$/i, "")
       .trim();
-    const parsed = JSON.parse(cleanedJson);
+    let parsed: { reply?: string; recommendedIds?: string[]; learnedPref?: string } = {};
+    try {
+      parsed = JSON.parse(cleanedJson);
+    } catch {
+      parsed = { reply: cleanedJson, recommendedIds: [] };
+    }
     const safeIds = Array.isArray(parsed.recommendedIds)
       ? parsed.recommendedIds.filter((id: string) => availableIdSet.has(id)).slice(0, 2)
       : [];

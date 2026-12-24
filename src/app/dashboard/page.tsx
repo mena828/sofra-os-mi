@@ -5245,11 +5245,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         windowBottomClass="bottom-40 lg:bottom-28"
         context="dashboard"
         activeSection={activeTab}
+        tenantSlug={restaurant.slug}
         restaurantSnapshot={{
           name: restaurant.nameAr,
           plan: restaurant.plan,
           itemsCount: menuItems.length,
-          ordersCount: orders.length,
+          ordersCount: validOrders.length,
+          todaySales: Math.round(totalRevenue),
+          totalSales: Math.round(totalRevenue),
+          avgTicket: Math.round(avgOrder),
+          topItems: topDishes.map((d) => ({ name: d.name, qty: d.qty })),
           isOpen: restaurant.isOpen,
           deliveryPaused: Boolean(restaurant.deliveryPaused),
         }}
