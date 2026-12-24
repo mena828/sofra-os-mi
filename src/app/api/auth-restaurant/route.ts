@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkDuplicateOwner, findTenantByEmailOrSlug } from "@/lib/supabaseRest";
+import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword } from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
@@ -17,6 +18,12 @@ export async function POST(req: Request) {
       phone?: string;
       password?: string;
     };
+
+    if (body.action === "hash-password") {
+      const cleanPass = body.password || "";
+      if (!cleanPass) return NextResponse.json({ ok: false }, { status: 400 });
+      return NextResponse.json({ ok: true, hashed: hashPassword(cleanPass) });
+    }
 
     if (body.action === "check-duplicate") {
       const { duplicateEmail, duplicatePhone } = await checkDuplicateOwner(
@@ -76,14 +83,27 @@ export async function POST(req: Request) {
     }
 
     const restPass = match.state.restaurant.ownerPassword || "";
-    if (restPass !== cleanPass) {
+    if (!verifyPassword(cleanPass, restPass)) {
       return NextResponse.json(
         { ok: false, error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" },
         { status: 401 }
       );
     }
 
-    return NextResponse.json({ ok: true, state: match.state });
+    const token = createSessionToken(match.slug);
+    const res = NextResponse.json({
+      ok: true,
+      slug: match.slug,
+      state: sanitizeTenantState(match.state),
+    });
+    res.cookies.set("sofra_session", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 30 * 24 * 3600,
+    });
+    return res;
   } catch {
     return NextResponse.json({ ok: false, error: "تعذر التحقق من الحساب" }, { status: 500 });
   }

@@ -463,7 +463,7 @@ function CloudPOSInner() {
                           }`}
                         />
                       </span>
-                      <Settings className="h-3.5 w-3.5" />
+                      <Printer className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">
                         {isPrinterReady ? "الطابعة متصلة ✓" : "ربط الطابعة"}
                       </span>

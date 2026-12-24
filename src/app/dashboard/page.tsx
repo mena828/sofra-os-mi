@@ -536,11 +536,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 transition"
+              className="lg:hidden flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 transition"
               title="تواصل مع المطور والدعم الفني"
             >
               <MessageCircle className="h-3.5 w-3.5 text-sky-300" />
-              <span>تواصل مع المطور</span>
+              <span>الدعم</span>
             </button>
             <button
               type="button"

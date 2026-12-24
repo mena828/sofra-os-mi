@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, X, Sparkles, Loader2 } from "lucide-react";
+import { Send, X, Sparkles, Loader2, LogOut } from "lucide-react";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 
 interface ChatMsg {
@@ -11,7 +11,16 @@ interface ChatMsg {
   text: string;
 }
 
+interface GoogleUser {
+  email: string;
+  name: string;
+  avatar?: string;
+}
+
 const MEMORY_KEY = "sofra_melor_memory_v1";
+const GOOGLE_USER_KEY = "sofra_google_user_v1";
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 export function MelorAiWidget({
   orbBottomClass = "bottom-6",
@@ -24,6 +33,8 @@ export function MelorAiWidget({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [memory, setMemory] = useState<string[]>([]);
+  const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
@@ -32,8 +43,24 @@ export function MelorAiWidget({
     },
   ]);
 
+  // Restore saved Google session & handle Supabase OAuth redirect hash (#access_token=...)
   useEffect(() => {
+    if (typeof window === "undefined") return;
     try {
+      const rawUser = localStorage.getItem(GOOGLE_USER_KEY);
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser) as GoogleUser;
+        if (parsed?.email) {
+          setGoogleUser(parsed);
+          const savedChat = localStorage.getItem(`sofra_melor_chat_${parsed.email}`);
+          if (savedChat) {
+            const parsedChat = JSON.parse(savedChat);
+            if (Array.isArray(parsedChat) && parsedChat.length > 0) {
+              setMessages(parsedChat);
+            }
+          }
+        }
+      }
       const saved = localStorage.getItem(MEMORY_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -42,7 +69,57 @@ export function MelorAiWidget({
     } catch {
       // ignore
     }
+
+    const hash = window.location.hash;
+    if (hash && hash.includes("access_token=") && SUPABASE_URL && SUPABASE_ANON_KEY) {
+      const params = new URLSearchParams(hash.replace(/^#/, ""));
+      const token = params.get("access_token");
+      if (token) {
+        fetch(`${SUPABASE_URL}/auth/v1/user`, {
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${token}`,
+          },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((u) => {
+            if (u?.email) {
+              const userObj: GoogleUser = {
+                email: u.email,
+                name: u.user_metadata?.full_name || u.email.split("@")[0],
+                avatar: u.user_metadata?.avatar_url,
+              };
+              setGoogleUser(userObj);
+              localStorage.setItem(GOOGLE_USER_KEY, JSON.stringify(userObj));
+              setOpen(true);
+              window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            }
+          })
+          .catch(() => {});
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    if (!googleUser?.email) return;
+    try {
+      localStorage.setItem(`sofra_melor_chat_${googleUser.email}`, JSON.stringify(messages.slice(-30)));
+    } catch {
+      // ignore
+    }
+  }, [messages, googleUser]);
+
+  const handleGoogleLogin = () => {
+    setAuthError(null);
+    if (!SUPABASE_URL) {
+      setAuthError("خدمة Google OAuth غير مهيأة حالياً — تأكد من إعداد Supabase.");
+      return;
+    }
+    const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+    window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+      redirectTo
+    )}`;
+  };
 
   const handleAsk = async (customText?: string) => {
     const query = (customText ?? input).trim();
@@ -121,13 +198,57 @@ export function MelorAiWidget({
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => setOpen(false)}
-                className="rounded-full bg-white/10 p-1.5 text-zinc-300 hover:bg-white/20 hover:text-white transition"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                {googleUser && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      localStorage.removeItem(GOOGLE_USER_KEY);
+                      setGoogleUser(null);
+                    }}
+                    title={`تسجيل خروج (${googleUser.email})`}
+                    className="rounded-full bg-white/10 p-1.5 text-zinc-300 hover:bg-rose-500/20 hover:text-rose-300 transition"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  onClick={() => setOpen(false)}
+                  className="rounded-full bg-white/10 p-1.5 text-zinc-300 hover:bg-white/20 hover:text-white transition"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
+
+            {!googleUser ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
+                <SofraBrandLogo className="h-14 w-14" />
+                <div className="space-y-1.5">
+                  <h4 className="text-sm font-black text-white">سجّل بحساب Google لفتح «ميلور AI»</h4>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    تصفح الموقع والمنيو مفتوح بالكامل للجميع؛ وتسجيل الدخول بـ Google فقط لحفظ محادثاتك مع المساعد الذكي ومنع الاستخدام العشوائي.
+                  </p>
+                </div>
+                {authError && (
+                  <p className="text-[11px] text-rose-400 font-bold">{authError}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-white hover:bg-zinc-100 py-3 px-4 text-xs font-black text-zinc-900 shadow-lg transition cursor-pointer"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                  </svg>
+                  <span>المتابعة بحساب Google</span>
+                </button>
+              </div>
+            ) : (
+              <>
 
             {/* Quick Owner Questions (Swipeable, Zero Scrollbar) */}
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-white/10 bg-black/30">
@@ -201,6 +322,8 @@ export function MelorAiWidget({
                 <Send className="h-3.5 w-3.5" />
               </button>
             </form>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

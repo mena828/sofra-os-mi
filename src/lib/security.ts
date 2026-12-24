@@ -1,0 +1,92 @@
+import crypto from "crypto";
+
+function getSecret(): string {
+  return (
+    process.env.ADMIN_RECOVERY_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "sofra-session-fallback-secret"
+  );
+}
+
+/**
+ * Hash a password using Node's built-in scrypt with a random 16-byte salt.
+ */
+export function hashPassword(plain: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(plain, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+/**
+ * Verify a password against either a hashed (`scrypt$salt$hash`) or legacy plaintext value.
+ */
+export function verifyPassword(plain: string, stored: string): boolean {
+  if (!plain || !stored) return false;
+  if (stored.startsWith("scrypt$")) {
+    const parts = stored.split("$");
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    const derived = crypto.scryptSync(plain, salt, 64);
+    const expected = Buffer.from(expectedHex, "hex");
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  }
+  const a = Buffer.from(plain);
+  const b = Buffer.from(stored);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Create a signed HMAC session token for an authenticated restaurant owner.
+ */
+export function createSessionToken(slug: string): string {
+  const exp = Date.now() + 30 * 24 * 3600 * 1000;
+  const payload = `${slug}|${exp}`;
+  const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
+  return Buffer.from(`${payload}|${sig}`).toString("base64url");
+}
+
+export function verifySessionToken(cookieHeader: string | null, expectedSlug: string): boolean {
+  if (!cookieHeader || !expectedSlug) return false;
+  const match = cookieHeader.match(/(?:^|;\s*)sofra_session=([^;]+)/);
+  if (!match) return false;
+  try {
+    const decoded = Buffer.from(match[1], "base64url").toString("utf8");
+    const [slug, expStr, sig] = decoded.split("|");
+    if (!slug || !expStr || !sig || slug !== expectedSlug) return false;
+    if (Date.now() > Number(expStr)) return false;
+    const expectedSig = crypto
+      .createHmac("sha256", getSecret())
+      .update(`${slug}|${expStr}`)
+      .digest("hex");
+    return (
+      sig.length === expectedSig.length &&
+      crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Strip sensitive credentials before returning tenant state over public GET sync.
+ */
+export function sanitizeTenantState<T extends Record<string, unknown>>(state: T): T {
+  if (!state || typeof state !== "object") return state;
+  const clone = { ...state } as Record<string, unknown>;
+  if (clone.restaurant && typeof clone.restaurant === "object") {
+    const rest = { ...(clone.restaurant as Record<string, unknown>) };
+    delete rest.ownerPassword;
+    clone.restaurant = rest;
+  }
+  if (Array.isArray(clone.staffAccounts)) {
+    clone.staffAccounts = clone.staffAccounts.map((s) => {
+      if (s && typeof s === "object") {
+        const copy = { ...(s as Record<string, unknown>) };
+        delete copy.password;
+        return copy;
+      }
+      return s;
+    });
+  }
+  return clone as T;
+}

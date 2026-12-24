@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchTenantState, isSupabaseConfigured, upsertTenantState } from "@/lib/supabaseRest";
+import { sanitizeTenantState } from "@/lib/security";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
     configured: true,
     found: true,
     changed: true,
-    state: remote.state,
+    state: sanitizeTenantState(remote.state as Record<string, unknown>),
     updatedAt: remote.updatedAt,
   });
 }
@@ -37,6 +38,10 @@ export async function POST(req: Request) {
     const { slug, state } = body as { slug?: string; state?: unknown };
     if (!slug || !state) {
       return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
+    }
+    // Never allow public tenant-sync to overwrite the shared demo or super-admin row
+    if (slug === "nile-grill" || slug === "__sofra_super_admin__") {
+      return NextResponse.json({ configured: true, ok: false, protected: true }, { status: 403 });
     }
     if (!isSupabaseConfigured()) {
       return NextResponse.json({ configured: false, ok: false });

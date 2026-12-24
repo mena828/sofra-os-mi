@@ -82,26 +82,26 @@ export async function POST(req: Request) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({
-        reply: `أهلاً يا مينا! حالياً عندك ${restaurants.length} مطعم مسجل على سُفرة بإجمالي ${totalOrders} أوردر ومبيعات ${totalGmv} ج.م (Starter: ${byPlan.Starter} | PRO: ${byPlan.PRO} | ULTRA: ${byPlan.ULTRA}). أضف GEMINI_API_KEY لتفعيل المحادثة الكاملة.`,
+        reply: `أهلاً يا مينا! حالياً عندك ${restaurants.length} مطعم مسجل على سُفرة بإجمالي ${totalOrders} أوردر ومبيعات ${totalGmv} ج.م (Starter: ${byPlan.Starter} | PRO: ${byPlan.PRO} | ULTRA: ${byPlan.ULTRA}).\n\n⚠️ تنبيه: مفتاح GEMINI_API_KEY غير مضاف في البيئة الحالية، عشان كده أنا في الوضع المختصر. أضف GEMINI_API_KEY في .env.local أو Vercel وهشتغل معاك كـ AI مفتوح بالكامل!`,
       });
     }
 
-    const systemInstruction = `أنت "مستشار سُفرة الخاص" — المساعد الذكي السري والحصري لـ مينا عماد (Mena Emad)، مالك ومؤسس منصة SofraOS لإدارة المطاعم.
-قواعد السرية المطلقة:
-- هذه المحادثة سرية وخاصة بينك وبين مينا عماد فقط داخل لوحة المطور المحمية.
-- خذ راحتك تماماً في التحليل، الاستراتيجية، التسويق، التسعير، ومراجعة بيانات المنصة باللهجة المصرية الذكية والواضحة.
-- تذكر سياق المحادثة السابقة وتابع معه خطوة بخطوة.
+    const systemInstruction = `أنت "مستشار سُفرة المفتوح" — الشريك الذكي والحصري لـ مينا عماد (Mena Emad)، مالك ومطور منصة SofraOS لإدارة المطاعم.
+أسلوبك:
+- مفتوح ومرن 100%: تتكلم مع مينا في أي موضوع يطلبه (إدارة المنصة، تحليل المبيعات، أفكار تسويق ومبيعات في مصر وأسوان، تطوير الكود، حلول مشاكل المطاعم، أو أي نقاش عام وحر) بدون قيود جامدة.
+- اللهجة: مصرية ذكية، عملية، صريحة، ومحفزة كشريك تقني وتجاري حقيقي.
+- تذكر سياق المحادثة السابقة وتابع معاه خطوة بخطوة.
 
-ملخص المشروع والبيانات الحية الآن من Supabase:
+البيانات الحية الآن من قاعدة بيانات Supabase:
 - عدد المطاعم المسجلة: ${restaurants.length}
 - توزيع الباقات: Starter (${byPlan.Starter}) | PRO (${byPlan.PRO}) | ULTRA (${byPlan.ULTRA})
 - إجمالي الطلبات: ${totalOrders}
 - إجمالي المبيعات (GMV): ${totalGmv} ج.م
 - تفاصيل المطاعم: ${JSON.stringify(restaurants)}
-- بنية المنصة: Next.js + Supabase Realtime (O(1) login + 2s delta sync + ضغط صور WebP) + Firebase Phone OTP + Gemini AI + طباعة حرارية 80mm/58mm + GPS صالة وتوصيل.`;
+- بنية المنصة: Next.js 16 + Supabase Realtime + طباعة 80mm/58mm صامتة نسختين + حماية GPS/PIN + PWA مستقل لكل مطعم + Brevo/Resend OTP + Gemini AI.`;
 
     const contents = [
-      ...history.slice(-12).map((h) => ({
+      ...history.slice(-16).map((h) => ({
         role: h.role === "assistant" ? "model" : "user",
         parts: [{ text: h.text }],
       })),
@@ -116,15 +116,22 @@ export async function POST(req: Request) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents,
-          generationConfig: { temperature: 0.7 },
+          generationConfig: { temperature: 0.9 },
         }),
       }
     );
 
     const data = await res.json();
+    if (!res.ok) {
+      const apiErr = data?.error?.message || `HTTP ${res.status}`;
+      return NextResponse.json({
+        reply: `⚠️ تعذر الاتصال بمحرك Gemini AI حالياً (${apiErr}).\nملخص المنصة الحالي: ${restaurants.length} مطعم، ${totalOrders} أوردر، مبيعات ${totalGmv} ج.م.`,
+      });
+    }
+
     const reply =
       data?.candidates?.[0]?.content?.parts?.[0]?.text ||
-      `أنا معاك يا مينا! المنصة فيها ${restaurants.length} مطعم حالياً بإجمالي ${totalGmv} ج.م مبيعات. تحب نركز على إيه دلوقتي؟`;
+      `أنا معاك يا مينا! المنصة فيها ${restaurants.length} مطعم حالياً بإجمالي ${totalGmv} ج.م مبيعات. تحب نتكلم في إيه دلوقتي؟`;
 
     return NextResponse.json({ reply });
   } catch {
