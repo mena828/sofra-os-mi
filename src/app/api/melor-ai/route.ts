@@ -4,6 +4,38 @@ interface MelorBody {
   message: string;
   memory?: string[];
   history?: { role: "user" | "bot"; text: string }[];
+  context?: "melor" | "pos";
+  restaurantName?: string;
+}
+
+function posLocalFallback(message: string) {
+  const q = message.toLowerCase();
+  if (q.includes("طابعة") || q.includes("بون") || q.includes("طباعة")) {
+    return {
+      reply:
+        "لحل مشكلة الطابعة: 1) اضغط «ربط الطابعة» بالأعلى وتأكد من ظهور النقطة الخضراء. 2) لو تستخدم طابعة USB تأكد من اختيار المنفذ في Chrome/Edge، أو اختر «متصفح النظام (Kiosk)» للطباعة عبر النظام.",
+      source: "local",
+    };
+  }
+  if (q.includes("أوفلاين") || q.includes("نت") || q.includes("سريع") || q.includes("f2")) {
+    return {
+      reply:
+        "في وضع الأوفلاين: اضغط زر «⚡ طلب سريع (F2)» بالأعلى لإدخال الأصناف والترابيزة والطباعة فوراً. سيُحفظ الطلب محلياً ويرتفع تلقائياً للسحابة فور عودة الإنترنت.",
+      source: "local",
+    };
+  }
+  if (q.includes("دليفري") || q.includes("ذروة") || q.includes("مغلق")) {
+    return {
+      reply:
+        "لإيقاف الدليفري وقت الضغط: اضغط زر «الدليفري متاح» بالأعلى ليتحول إلى «متوقف» ويمنع طلبات التوصيل فوراً عند العملاء مع بقاء الصالة مفتوحة.",
+      source: "local",
+    };
+  }
+  return {
+    reply:
+      "أنا مساعد الكاشير المختصر. اسألني عن ربط الطابعة، الطلب السريع (F2)، وضع الأوفلاين، إيقاف الدليفري، أو تسليم الوردية Z-Report.",
+    source: "local",
+  };
 }
 
 function melorLocalFallback(message: string) {
@@ -58,14 +90,29 @@ function melorLocalFallback(message: string) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as MelorBody;
-    const { message, memory = [], history = [] } = body;
+    const { message, memory = [], history = [], context = "melor", restaurantName } = body;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json(melorLocalFallback(message));
+      return NextResponse.json(
+        context === "pos" ? posLocalFallback(message) : melorLocalFallback(message)
+      );
     }
 
-    const systemInstruction = `أنت "ميلور" (Melor)، المستشار الذكي الكرييتف ورفيق النجاح لأصحاب المطاعم والكافيهات في منصة "سُفرة" (SofraOS) 🍽️✨.
+    const systemInstruction =
+      context === "pos"
+        ? `أنت «مساعد الكاشير الذكي» داخل شاشة الكاشير (Cloud POS) في نظام سُفرة لمطعم «${
+            restaurantName || "المطعم"
+          }».
+مهمتك الوحيدة مساعدة الكاشير بسرعة واحترافية وبإجابات قصيرة جداً (سطرين أو 3 سطور كحد أقصى) في أمور العمل فقط:
+- ربط الطابعة الحرارية (USB / متصفح النظام Kiosk) وطباعة بون العميل والمطبخ.
+- استخدام «طلب كاشير سريع (F2)» والعمل في وضع الأوفلاين والمزامنة التلقائية.
+- إيقاف الدليفري وقت الذروة أو إغلاق/فتح المطعم أو تسليم الوردية (Z-Report).
+ممنوع تماماً الدخول في دردشة جانبية أو أسئلة خارج شغل الكاشير — لو سأل سؤالاً خارج العمل اعتذر بأدب واطلب منه التركيز على الشغل.
+
+رد بصيغة JSON فقط بدون markdown:
+{"reply": "إجابتك المختصرة المباشرة"}`
+        : `أنت "ميلور" (Melor)، المستشار الذكي الكرييتف ورفيق النجاح لأصحاب المطاعم والكافيهات في منصة "سُفرة" (SofraOS) 🍽️✨.
 أسلوبك وشخصيتك:
 - بتتكلم باللهجة المصرية الراقية المبهجة والمقنعة (بيزنس ذكي + روح خفيفة وودودة).
 - استخدم إيموجيز معبرة ومرتبة (✨🚀💰🔥🍽️🖨️🛡️) تخلي الرسالة مريحة للعين وممتعة في القراءة، مع تقسيم الأفكار في سطور قصيرة واضحة.
@@ -89,27 +136,58 @@ export async function POST(req: NextRequest) {
       { role: "user", parts: [{ text: message }] },
     ];
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: { temperature: 0.7, responseMimeType: "application/json" },
-        }),
-      }
-    );
+    const callGemini = (modelName: string) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents,
+            generationConfig: {
+              temperature: context === "pos" ? 0.35 : 0.7,
+              responseMimeType: "application/json",
+            },
+          }),
+        }
+      );
 
-    if (!res.ok) return NextResponse.json(melorLocalFallback(message));
+    let res = await callGemini("gemini-2.5-flash");
+    if (!res.ok) {
+      res = await callGemini("gemini-2.0-flash");
+    }
+
+    if (!res.ok) {
+      return NextResponse.json(
+        context === "pos" ? posLocalFallback(message) : melorLocalFallback(message)
+      );
+    }
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!raw) return NextResponse.json(melorLocalFallback(message));
+    if (!raw) {
+      return NextResponse.json(
+        context === "pos" ? posLocalFallback(message) : melorLocalFallback(message)
+      );
+    }
 
-    const parsed = JSON.parse(raw);
+    const cleanedRaw = String(raw)
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let parsed: { reply?: string; learnedTag?: string; recommendedPlan?: string } = {};
+    try {
+      parsed = JSON.parse(cleanedRaw);
+    } catch {
+      parsed = { reply: cleanedRaw };
+    }
+
     return NextResponse.json({
-      reply: parsed.reply || melorLocalFallback(message).reply,
+      reply:
+        parsed.reply ||
+        (context === "pos" ? posLocalFallback(message).reply : melorLocalFallback(message).reply),
       learnedTag: parsed.learnedTag || "",
       recommendedPlan:
         parsed.recommendedPlan === "free" ||

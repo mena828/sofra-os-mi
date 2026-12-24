@@ -10,6 +10,7 @@ import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
+import { PosAiMiniWidget } from "@/components/PosAiMiniWidget";
 import { sendSilentEscPos, SerialPortLike } from "@/lib/escpos";
 import {
   Printer,
@@ -1661,6 +1662,11 @@ function CloudPOSInner() {
             setTimeout(() => setPrintToast(null), 3000);
           }
         }}
+      />
+
+      <PosAiMiniWidget
+        restaurantSlug={restaurant.slug}
+        restaurantName={restaurant.nameAr}
       />
 
       {/* Bottom Manager Info & Quick Contact Strip */}
