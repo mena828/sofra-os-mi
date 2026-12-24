@@ -439,6 +439,15 @@ export function AuthSubscriptionModal({
           }
         })
         .catch(() => {});
+
+      const onGoogleLoginEvt = (ev: Event) => {
+        const detail = (ev as CustomEvent<{ email?: string; name?: string; token?: string }>).detail;
+        if (detail?.email) {
+          applyGoogleSession(detail.email, detail.name, detail.token);
+        }
+      };
+      window.addEventListener("sofra:google-login", onGoogleLoginEvt);
+      return () => window.removeEventListener("sofra:google-login", onGoogleLoginEvt);
     }
   }, [isOpen, initialMode, initialPlan, initialBilling]);
 
@@ -1003,7 +1012,7 @@ export function AuthSubscriptionModal({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {(["free", "growth", "business"] as PlanTier[]).map((tier) => {
                             const info = planPrices[tier];
                             const selected = plan === tier;
@@ -1012,7 +1021,7 @@ export function AuthSubscriptionModal({
                                 key={tier}
                                 type="button"
                                 onClick={() => setPlan(tier)}
-                                className={`relative rounded-2xl border p-3 text-right transition cursor-pointer select-none ${
+                                className={`relative rounded-2xl border p-3 text-right transition cursor-pointer select-none flex flex-col justify-between min-h-[108px] ${
                                   selected
                                     ? tier === "business"
                                       ? "border-emerald-400 bg-gradient-to-b from-emerald-500/20 to-emerald-500/5 shadow-[0_0_22px_rgba(16,185,129,0.18)]"
@@ -1020,48 +1029,58 @@ export function AuthSubscriptionModal({
                                     : "border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.07]"
                                 }`}
                               >
-                                <div className="flex items-center justify-between gap-1 mb-1">
-                                  <span
-                                    className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-mono font-black ${
-                                      tier === "business"
-                                        ? "bg-emerald-500/20 text-emerald-300"
-                                        : tier === "growth"
-                                        ? "bg-amber-500/20 text-amber-300"
-                                        : "bg-white/10 text-zinc-400"
-                                    }`}
-                                  >
-                                    {info.badge}
-                                  </span>
-                                  {tier !== "free" && billing === "yearly" && (
-                                    <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-1.5 py-0.5 text-[9px] font-black text-emerald-300">
-                                      خصم 20%
+                                <div>
+                                  <div className="flex items-center justify-between gap-1 mb-1.5">
+                                    <span
+                                      className={`inline-block rounded-md px-2 py-0.5 text-[9px] font-mono font-black ${
+                                        tier === "business"
+                                          ? "bg-emerald-500/20 text-emerald-300"
+                                          : tier === "growth"
+                                          ? "bg-amber-500/20 text-amber-300"
+                                          : "bg-white/10 text-zinc-400"
+                                      }`}
+                                    >
+                                      {info.badge}
                                     </span>
-                                  )}
+                                    {tier !== "free" && billing === "yearly" && (
+                                      <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2 py-0.5 text-[9px] font-black text-emerald-300">
+                                        خصم 20%
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs font-extrabold text-white">{info.label}</p>
                                 </div>
-                                <p className="text-xs font-extrabold text-white">{info.label}</p>
-                                {tier === "free" ? (
-                                  <p className="text-xs font-black text-zinc-300 mt-1 tabular-nums">
-                                    0 ج.م / مجانية
-                                  </p>
-                                ) : billing === "monthly" ? (
-                                  <p className="text-xs font-black text-amber-400 mt-1 tabular-nums">
-                                    {info.monthly.toLocaleString()} ج.م / شهر
-                                  </p>
-                                ) : (
-                                  <div className="mt-1 space-y-0.5">
-                                    <div className="flex items-center gap-1.5 text-[11px] tabular-nums flex-wrap">
-                                      <span className="line-through text-zinc-500">
+
+                                <div className="pt-2 mt-2 border-t border-white/10">
+                                  {tier === "free" ? (
+                                    <div className="flex items-baseline justify-between">
+                                      <span className="text-base font-black text-white tabular-nums">0 ج.م</span>
+                                      <span className="text-[10px] font-bold text-zinc-400">مجاناً</span>
+                                    </div>
+                                  ) : billing === "monthly" ? (
+                                    <div className="flex items-baseline gap-1">
+                                      <span className="text-base font-black text-amber-400 tabular-nums">
                                         {info.monthly.toLocaleString()}
                                       </span>
-                                      <span className="font-black text-amber-400">
-                                        {info.yearlyPerMonth.toLocaleString()} ج.م/شهر
-                                      </span>
+                                      <span className="text-[10px] font-bold text-zinc-400">ج.م / شهر</span>
                                     </div>
-                                    <p className="text-[10px] font-bold text-emerald-400 tabular-nums">
-                                      {info.yearlyTotal.toLocaleString()} ج.م سنوياً
-                                    </p>
-                                  </div>
-                                )}
+                                  ) : (
+                                    <div className="space-y-0.5">
+                                      <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                                        <span className="text-[11px] line-through text-zinc-500">
+                                          {info.monthly.toLocaleString()}
+                                        </span>
+                                        <span className="text-base font-black text-amber-400">
+                                          {info.yearlyPerMonth.toLocaleString()}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-zinc-400">ج.م/شهر</span>
+                                      </div>
+                                      <p className="text-[10px] font-bold text-emerald-400 tabular-nums">
+                                        {info.yearlyTotal.toLocaleString()} ج.م سنوياً
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
                               </button>
                             );
                           })}

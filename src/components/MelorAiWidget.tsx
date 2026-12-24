@@ -93,7 +93,14 @@ export function MelorAiWidget({
               setGoogleUser(userObj);
               localStorage.setItem(GOOGLE_USER_KEY, JSON.stringify(userObj));
               localStorage.setItem("sofra_google_access_token", token);
-              if (!sessionStorage.getItem("sofra_auth_draft")) {
+              window.dispatchEvent(
+                new CustomEvent("sofra:google-login", {
+                  detail: { email: userObj.email, name: userObj.name, token },
+                })
+              );
+              const fromMelor = sessionStorage.getItem("sofra_melor_oauth") === "1";
+              sessionStorage.removeItem("sofra_melor_oauth");
+              if (fromMelor && !sessionStorage.getItem("sofra_auth_draft")) {
                 setOpen(true);
               }
               window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -121,6 +128,11 @@ export function MelorAiWidget({
     if (!SUPABASE_URL) {
       setAuthError("خدمة Google OAuth غير مهيأة حالياً — تأكد من إعداد Supabase.");
       return;
+    }
+    try {
+      sessionStorage.setItem("sofra_melor_oauth", "1");
+    } catch {
+      // ignore
     }
     const redirectTo = window.location.origin + window.location.pathname + window.location.search;
     window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
