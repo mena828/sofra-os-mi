@@ -88,9 +88,9 @@ export default function LandingPage() {
       {/* Floating Centered Glassmorphic Header */}
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 -mr-1 sm:mr-0">
               {isAr ? (
                 <SofraWordmark className="text-[24px] sm:text-[26px] -translate-y-[0.06em]" />
               ) : (

@@ -69,37 +69,40 @@ export function buildEscPosReceipt(order: Order, restaurant: RestaurantConfig): 
   pushBytes([ESC, 0x64, 0x04]); // Feed
   pushBytes([GS, 0x56, 0x41, 0x00]); // Partial cut
 
-  // ===== COPY 2: KITCHEN PREPARATION TICKET =====
-  pushBytes([ESC, 0x40]);
-  pushBytes([ESC, 0x61, 0x01]);
-  pushBytes([GS, 0x21, 0x11]);
-  pushText(`KITCHEN #${order.orderNumber}`);
-  pushBytes([GS, 0x21, 0x00]);
-  pushText(
-    order.type === "dine-in"
-      ? `TABLE ${order.tableNumber || "-"}`
-      : `DELIVERY ORDER`
-  );
-  pushText(divider);
-
-  pushBytes([ESC, 0x61, 0x00]);
-  order.items.forEach((item) => {
-    pushBytes([GS, 0x21, 0x01]); // Tall text for kitchen readability
-    pushText(`${item.quantity}x ${item.nameEn}`);
+  // ===== COPY 2: KITCHEN PREPARATION TICKET (printed right below on the same single printer) =====
+  if (restaurant.receiptConfig?.printKitchenCopy !== false) {
+    pushBytes([ESC, 0x40]);
+    pushBytes([ESC, 0x61, 0x01]);
+    pushText(divider);
+    pushBytes([GS, 0x21, 0x11]);
+    pushText(`KITCHEN #${order.orderNumber}`);
     pushBytes([GS, 0x21, 0x00]);
-    if (item.selectedAddons.length > 0) {
-      pushText(`  + ${item.selectedAddons.map((a) => a.nameAr).join(", ")}`);
-    }
-    if (item.notes) {
-      pushText(`  NOTE: ${item.notes}`);
-    }
-  });
+    pushText(
+      order.type === "dine-in"
+        ? `TABLE ${order.tableNumber || "-"}`
+        : `DELIVERY ORDER`
+    );
+    pushText(divider);
 
-  pushText(divider);
-  pushBytes([ESC, 0x61, 0x01]);
-  pushText("KITCHEN COPY");
-  pushBytes([ESC, 0x64, 0x04]);
-  pushBytes([GS, 0x56, 0x41, 0x00]);
+    pushBytes([ESC, 0x61, 0x00]);
+    order.items.forEach((item) => {
+      pushBytes([GS, 0x21, 0x01]); // Tall text for kitchen readability
+      pushText(`${item.quantity}x ${item.nameEn}`);
+      pushBytes([GS, 0x21, 0x00]);
+      if (item.selectedAddons.length > 0) {
+        pushText(`  + ${item.selectedAddons.map((a) => a.nameAr).join(", ")}`);
+      }
+      if (item.notes) {
+        pushText(`  NOTE: ${item.notes}`);
+      }
+    });
+
+    pushText(divider);
+    pushBytes([ESC, 0x61, 0x01]);
+    pushText("KITCHEN COPY");
+    pushBytes([ESC, 0x64, 0x04]);
+    pushBytes([GS, 0x56, 0x41, 0x00]);
+  }
 
   return new Uint8Array(chunks);
 }
