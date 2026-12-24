@@ -785,6 +785,44 @@ export function AuthSubscriptionModal({
     }
   };
 
+  const handleForgotGoogleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token =
+      googleSession?.token ||
+      (typeof window !== "undefined" ? localStorage.getItem("sofra_google_access_token") || "" : "");
+    if (!token) {
+      setForgotError("يرجى تسجيل الدخول بحساب Google أولاً أو استخدام كود البريد الإلكتروني");
+      return;
+    }
+    setForgotError(null);
+    setForgotSending(true);
+    try {
+      const res = await fetch("/api/auth-restaurant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "forgot-reset-google",
+          accessToken: token,
+          newPassword: forgotNewPass,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setForgotError(data.error || "تعذر تحديث كلمة المرور");
+        return;
+      }
+      if (data.email) setEmail(data.email);
+      setPassword(forgotNewPass);
+      setForgotSuccess("تم تحديث كلمة المرور عبر Google بنجاح ✓ يمكنك تسجيل الدخول الآن");
+      setMode("login");
+      setStep("form");
+    } catch {
+      setForgotError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
+    } finally {
+      setForgotSending(false);
+    }
+  };
+
   const handleConfirmPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (txRef.trim().length < 4) {
@@ -1343,15 +1381,27 @@ export function AuthSubscriptionModal({
                 </form>
               </>
             ) : step === "forgot" ? (
-              /* STEP: FORGOT PASSWORD & RESET IN SAME MODAL */
+              /* STEP: FORGOT PASSWORD & RESET IN SAME MODAL (EMAIL OTP OR VERIFIED GOOGLE) */
               <form
-                onSubmit={forgotToken ? handleForgotReset : handleForgotSend}
+                onSubmit={
+                  forgotToken
+                    ? handleForgotReset
+                    : googleSession?.email &&
+                      email.trim().toLowerCase() === googleSession.email.toLowerCase() &&
+                      googleSession.token
+                    ? handleForgotGoogleReset
+                    : handleForgotSend
+                }
                 className="space-y-4"
               >
                 <div className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3.5 text-xs text-zinc-200 leading-relaxed">
                   {forgotToken
-                    ? `تم إرسال كود استرداد مكون من 6 أرقام إلى (${email.trim().toLowerCase()}) — أدخل الكود وكلمة المرور الجديدة.`
-                    : "أدخل بريدك الإلكتروني المسجل وسنرسل لك كوداً لإعادة تعيين كلمة المرور مباشرة."}
+                    ? `تم إرسال كود استرداد مكون من 6 أرقام إلى (${email.trim().toLowerCase()}) — صالح لمدة 10 دقائق فقط بدون أي تخزين في قاعدة البيانات.`
+                    : googleSession?.email &&
+                      email.trim().toLowerCase() === googleSession.email.toLowerCase() &&
+                      googleSession.token
+                    ? `حسابك موثق حالياً عبر Google (${googleSession.email}) — يمكنك تعيين كلمة مرور جديدة فوراً بدون انتظار كود!`
+                    : "أدخل بريدك الإلكتروني المسجل وسنرسل لك كوداً مؤقتاً (10 دقائق) لإعادة تعيين كلمة المرور مباشرة."}
                 </div>
 
                 {forgotDemoHint && (
@@ -1376,24 +1426,29 @@ export function AuthSubscriptionModal({
                   />
                 </div>
 
-                {forgotToken && (
+                {(forgotToken ||
+                  (googleSession?.email &&
+                    email.trim().toLowerCase() === googleSession.email.toLowerCase() &&
+                    googleSession.token)) && (
                   <>
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-300 mb-1">
-                        كود الاسترداد (6 أرقام)
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        dir="ltr"
-                        required
-                        value={forgotCode}
-                        onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        placeholder="••••••"
-                        className="w-full rounded-xl border border-white/15 bg-black/60 px-4 py-2.5 text-center font-mono text-xl font-black tracking-[0.4em] text-amber-400 focus:border-amber-400 focus:outline-none"
-                      />
-                    </div>
+                    {forgotToken && (
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-300 mb-1">
+                          كود الاسترداد (6 أرقام)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          dir="ltr"
+                          required
+                          value={forgotCode}
+                          onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          placeholder="••••••"
+                          className="w-full rounded-xl border border-white/15 bg-black/60 px-4 py-2.5 text-center font-mono text-xl font-black tracking-[0.4em] text-amber-400 focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                    )}
                     <div>
                       <label className="block text-xs font-bold text-zinc-300 mb-1">
                         كلمة المرور الجديدة (8+ أحرف، حرف كبير + صغير + رقم)
@@ -1425,7 +1480,10 @@ export function AuthSubscriptionModal({
                   >
                     {forgotSending
                       ? "جاري التنفيذ..."
-                      : forgotToken
+                      : forgotToken ||
+                        (googleSession?.email &&
+                          email.trim().toLowerCase() === googleSession.email.toLowerCase() &&
+                          googleSession.token)
                       ? "حفظ كلمة المرور الجديدة ✓"
                       : "إرسال كود الاسترداد"}
                   </button>

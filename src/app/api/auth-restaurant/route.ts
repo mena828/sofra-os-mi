@@ -41,6 +41,64 @@ export async function POST(req: Request) {
       newPassword?: string;
     };
 
+    if (body.action === "forgot-reset-google") {
+      const accessToken = (body.accessToken || "").trim();
+      const newPassword = body.newPassword || "";
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!accessToken || !supabaseUrl || !supabaseKey) {
+        return NextResponse.json({ ok: false, error: "جلسة Google غير صالحة" }, { status: 400 });
+      }
+      if (
+        newPassword.length < 8 ||
+        !/[A-Z]/.test(newPassword) ||
+        !/[a-z]/.test(newPassword) ||
+        !/[0-9]/.test(newPassword)
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "كلمة المرور الجديدة يجب أن تحتوي على 8 أحرف (حرف كبير + صغير + رقم)" },
+          { status: 400 }
+        );
+      }
+
+      const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      });
+      if (!userRes.ok) {
+        return NextResponse.json(
+          { ok: false, error: "انتهت جلسة Google — يرجى إعادة تسجيل الدخول بـ Google" },
+          { status: 401 }
+        );
+      }
+      const supaUser = (await userRes.json()) as { email?: string };
+      const verifiedEmail = (supaUser.email || "").trim().toLowerCase();
+      if (!verifiedEmail) {
+        return NextResponse.json({ ok: false, error: "تعذر قراءة البريد من Google" }, { status: 400 });
+      }
+
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(verifiedEmail);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json(
+          { ok: false, error: `لا يوجد مطعم مسجل بالبريد (${verifiedEmail})` },
+          { status: 404 }
+        );
+      }
+
+      const updatedState: TenantPersisted = {
+        ...match.state,
+        restaurant: {
+          ...match.state.restaurant,
+          ownerPassword: hashPassword(newPassword),
+        },
+      };
+      const saved = await upsertTenantState(match.slug, updatedState);
+      if (!saved) {
+        return NextResponse.json({ ok: false, error: "تعذر حفظ كلمة المرور الجديدة" }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, email: verifiedEmail });
+    }
+
     if (body.action === "forgot-send") {
       const cleanEmail = (body.email || "").trim().toLowerCase();
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
