@@ -102,6 +102,9 @@ export function MelorAiWidget({
           .catch(() => {});
       }
     }
+    const handleSyncLogout = () => setGoogleUser(null);
+    window.addEventListener("sofra:google-logout", handleSyncLogout);
+    return () => window.removeEventListener("sofra:google-logout", handleSyncLogout);
   }, []);
 
   useEffect(() => {
@@ -218,6 +221,7 @@ export function MelorAiWidget({
                     type="button"
                     onClick={() => {
                       localStorage.removeItem(GOOGLE_USER_KEY);
+                      localStorage.removeItem("sofra_google_access_token");
                       setGoogleUser(null);
                     }}
                     title={`تسجيل خروج (${googleUser.email})`}
@@ -236,13 +240,30 @@ export function MelorAiWidget({
             </div>
 
             {!googleUser ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
-                <SofraBrandLogo className="h-14 w-14" />
+              <div className="flex-1 flex flex-col items-center justify-center p-5 text-center space-y-4 bg-gradient-to-b from-amber-500/[0.04] via-transparent to-emerald-500/[0.04]">
+                <div className="relative">
+                  <div className="absolute -inset-3 rounded-full bg-amber-400/20 blur-xl" />
+                  <div className="relative rounded-2xl border border-amber-400/30 bg-white/[0.06] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+                    <SofraBrandLogo className="h-12 w-12" />
+                  </div>
+                </div>
                 <div className="space-y-1.5">
-                  <h4 className="text-sm font-black text-white">سجّل بحساب Google لفتح «ميلور AI»</h4>
-                  <p className="text-[11px] text-zinc-400 leading-relaxed">
-                    تصفح الموقع والمنيو مفتوح بالكامل للجميع؛ وتسجيل الدخول بـ Google فقط لحفظ محادثاتك مع المساعد الذكي ومنع الاستخدام العشوائي.
+                  <h4 className="text-sm font-black text-white">
+                    افتح مستشار <span className="text-amber-400">«ميلور AI»</span> بحساب Google
+                  </h4>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed max-w-[270px] mx-auto">
+                    تصفح الموقع والمنيو مفتوح للجميع؛ وبمجرد دخولك بـ Google بتستفيد من:
                   </p>
+                </div>
+                <div className="w-full space-y-1.5 text-right">
+                  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-zinc-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span>حفظ محادثاتك وتوصيات الباقات لمشروعك تلقائياً</span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-zinc-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
+                    <span>ربط فوري لتسجيل مطعمك بدون انتظار كود OTP</span>
+                  </div>
                 </div>
                 {authError && (
                   <p className="text-[11px] text-rose-400 font-bold">{authError}</p>
@@ -250,7 +271,7 @@ export function MelorAiWidget({
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
-                  className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-white hover:bg-zinc-100 py-3 px-4 text-xs font-black text-zinc-900 shadow-lg transition cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-white to-zinc-100 hover:to-white py-3 px-4 text-xs font-black text-zinc-950 shadow-[0_10px_30px_rgba(255,255,255,0.16)] ring-1 ring-white/40 transition active:scale-[0.98] cursor-pointer"
                 >
                   <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
                     <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>

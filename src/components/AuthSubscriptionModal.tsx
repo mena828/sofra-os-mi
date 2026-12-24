@@ -1031,29 +1031,55 @@ export function AuthSubscriptionModal({
                               </span>
                             )}
                         </div>
-                        <input
-                          type="email"
-                          dir="ltr"
-                          value={email}
-                          onChange={(e) => {
-                            setDupField(null);
-                            setEmail(e.target.value);
-                          }}
-                          placeholder="owner@gmail.com"
-                          required
-                          className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
-                            dupField === "email" || dupField === "both"
-                              ? "border-rose-500 focus:border-rose-400"
-                              : mode === "register" &&
-                                googleSession?.email &&
-                                email.trim().toLowerCase() === googleSession.email.toLowerCase()
-                              ? "border-emerald-500/60 focus:border-emerald-400"
-                              : "border-white/15 focus:border-amber-500"
-                          }`}
-                        />
-                        {mode === "register" &&
-                          (!googleSession?.email ||
-                            email.trim().toLowerCase() !== googleSession.email.toLowerCase()) && (
+                        <div className="relative">
+                          <input
+                            type="email"
+                            dir="ltr"
+                            value={email}
+                            readOnly={mode === "register" && Boolean(googleSession?.email)}
+                            onChange={(e) => {
+                              if (mode === "register" && googleSession?.email) return;
+                              setDupField(null);
+                              setEmail(e.target.value);
+                            }}
+                            placeholder="owner@gmail.com"
+                            required
+                            className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
+                              mode === "register" && googleSession?.email
+                                ? "pl-8 bg-emerald-950/25 border-emerald-500/55 text-emerald-100 cursor-not-allowed select-none"
+                                : dupField === "email" || dupField === "both"
+                                ? "bg-zinc-900/90 border-rose-500 text-white focus:border-rose-400"
+                                : "bg-zinc-900/90 border-white/15 text-white focus:border-amber-500"
+                            }`}
+                          />
+                          {mode === "register" && googleSession?.email && (
+                            <Lock className="h-3.5 w-3.5 text-emerald-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          )}
+                        </div>
+                        {mode === "register" && googleSession?.email ? (
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+                            <span className="text-zinc-400">مربوط بحساب Google المفتوح</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  localStorage.removeItem("sofra_google_user_v1");
+                                  localStorage.removeItem("sofra_google_access_token");
+                                  window.dispatchEvent(new Event("sofra:google-logout"));
+                                } catch {
+                                  // ignore
+                                }
+                                setGoogleSession(null);
+                                setEmail("");
+                                setDupField(null);
+                              }}
+                              className="font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                            >
+                              تغيير الحساب / خروج
+                            </button>
+                          </div>
+                        ) : (
+                          mode === "register" && (
                             <button
                               type="button"
                               onClick={startGoogleRegisterOAuth}
@@ -1062,7 +1088,8 @@ export function AuthSubscriptionModal({
                               <span className="font-black text-amber-400">G</span>
                               <span>توثيق فوري بحساب Google (بدون كود OTP)</span>
                             </button>
-                          )}
+                          )
+                        )}
                       </div>
 
                       <div>
