@@ -110,7 +110,14 @@ function CustomerMenuPage() {
   const [modalAddons, setModalAddons] = useState<AddonOption[]>([]);
   const [modalNotes, setModalNotes] = useState("");
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [deliveryPauseAck, setDeliveryPauseAck] = useState(false);
   const [isWaiterOpen, setIsWaiterOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (restaurant.deliveryPaused) {
+      setDeliveryPauseAck(false);
+    }
+  }, [restaurant.deliveryPaused]);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [waiterSentMsg, setWaiterSentMsg] = useState<string | null>(null);
 
@@ -1356,7 +1363,7 @@ function CustomerMenuPage() {
                 </button>
               </div>
 
-              {restaurant.deliveryPaused && orderType === "delivery" && (
+              {restaurant.deliveryPaused && orderType === "delivery" && !deliveryPauseAck && (
                 <div className="absolute inset-x-0 bottom-0 top-[65px] z-30 flex items-center justify-center p-5 bg-black/55 backdrop-blur-[3px]">
                   <motion.div
                     initial={{ scale: 0.92, opacity: 0, y: 12 }}
@@ -1386,10 +1393,10 @@ function CustomerMenuPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setIsCartOpen(false)}
+                        onClick={() => setDeliveryPauseAck(true)}
                         className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
                       >
-                        إغلاق
+                        حسناً
                       </button>
                     </div>
                   </motion.div>
@@ -1868,12 +1875,22 @@ function CustomerMenuPage() {
 
               {cart.length > 0 && (
                 <div className="p-4 border-t border-white/10 bg-zinc-950">
-                  <button
-                    onClick={handlePlaceOrder}
-                    className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-3.5 text-sm font-extrabold text-zinc-950 shadow-lg"
-                  >
-                    تأكيد وإرسال الطلب ({grandTotal} ج.م)
-                  </button>
+                  {restaurant.deliveryPaused && orderType === "delivery" ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryPauseAck(false)}
+                      className="w-full rounded-xl border border-rose-500/40 bg-rose-950/35 py-3.5 text-sm font-extrabold text-rose-300 opacity-80 hover:opacity-100 transition flex items-center justify-center gap-2 cursor-not-allowed"
+                    >
+                      <span>🚫 التوصيل متوقف مؤقتاً — اضغط للتفاصيل</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handlePlaceOrder}
+                      className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-3.5 text-sm font-extrabold text-zinc-950 shadow-lg"
+                    >
+                      تأكيد وإرسال الطلب ({grandTotal} ج.م)
+                    </button>
+                  )}
                 </div>
               )}
             </motion.div>

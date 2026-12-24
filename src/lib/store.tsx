@@ -62,7 +62,7 @@ interface SofraContextValue extends PersistedState {
   markOrderPrinted: (orderId: string) => void;
   triggerWaiterCall: (tableNumber: number, reason: WaiterCall["reason"]) => void;
   resolveWaiterCall: (callId: string) => void;
-  toggleShift: (openingCash?: number, cashierName?: string) => void;
+  toggleShift: (openingCash?: number, cashierName?: string, forceOpen?: boolean) => void;
   resetDemoData: () => void;
 }
 
@@ -693,12 +693,13 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleShift = useCallback(
-    (openingCash = 1000, cashierName = "كريم حسن") => {
+    (openingCash = 1000, cashierName = "كريم حسن", forceOpen = false) => {
       commitState((prev) => ({
         ...prev,
-        shift: prev.shift.isOpen
-          ? { ...prev.shift, isOpen: false }
-          : { isOpen: true, openedAt: Date.now(), cashierName, openingCash },
+        shift:
+          prev.shift.isOpen && !forceOpen
+            ? { ...prev.shift, isOpen: false }
+            : { isOpen: true, openedAt: Date.now(), cashierName, openingCash },
       }));
     },
     [commitState]

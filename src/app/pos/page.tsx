@@ -36,6 +36,7 @@ import {
   Phone,
   Copy,
   Download,
+  Users,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -53,6 +54,7 @@ function CloudPOSInner() {
     orders,
     waiterCalls,
     shift,
+    staffAccounts,
     placeOrder,
     updateOrderStatus,
     updateRestaurant,
@@ -75,6 +77,8 @@ function CloudPOSInner() {
   const [managerGateOpen, setManagerGateOpen] = useState(false);
   const [managerPassInput, setManagerPassInput] = useState("");
   const [managerPassError, setManagerPassError] = useState<string | null>(null);
+  const [handoverModalOpen, setHandoverModalOpen] = useState(false);
+  const [nextCashierName, setNextCashierName] = useState("");
 
   // Printer Connection & Silent Print State
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
@@ -512,19 +516,21 @@ function CloudPOSInner() {
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">حفظ السجل</span>
               </button>
-              {/* + Sample Order with hover description */}
-              <div className="relative group">
-                <button
-                  onClick={spawnSampleOrder}
-                  className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>أوردر تجريبي</span>
-                </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  للتجربة فقط: ينشئ أوردر وهمي لاختبار التنبيه الصوتي وشكل البون (يختفي في النسخة الفعلية).
+              {/* + Sample Order (Prominent ONLY on Demo nile-grill; tucked in Printer Modal for live restaurants) */}
+              {restaurant.slug === "nile-grill" && (
+                <div className="relative group">
+                  <button
+                    onClick={spawnSampleOrder}
+                    className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>أوردر تجريبي</span>
+                  </button>
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                    للتجربة فقط: ينشئ أوردر وهمي لاختبار التنبيه الصوتي وشكل البون.
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Printer Setup & Live Connection Status */}
               {(() => {
@@ -666,21 +672,29 @@ function CloudPOSInner() {
                 </div>
               </div>
 
-              {/* Shift Open/Close */}
+              {/* Cashier Shift Handover / Resume */}
               <div className="relative group">
                 <button
-                  onClick={() => toggleShift()}
+                  type="button"
+                  onClick={() => {
+                    if (!shift.isOpen) {
+                      toggleShift(1000, restaurant.ownerName || "الكاشير");
+                      return;
+                    }
+                    setNextCashierName("");
+                    setHandoverModalOpen(true);
+                  }}
                   className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
                     shift.isOpen
-                      ? "border-white/10 bg-white/5 text-zinc-200 hover:border-rose-500/40"
+                      ? "border-white/10 bg-white/5 text-zinc-200 hover:border-amber-400/50"
                       : "border-emerald-500/40 bg-emerald-500 text-zinc-950"
                   }`}
                 >
-                  {shift.isOpen ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                  <span>{shift.isOpen ? "إغلاق الوردية" : "فتح وردية"}</span>
+                  {shift.isOpen ? <Users className="h-3.5 w-3.5 text-amber-400" /> : <Unlock className="h-3.5 w-3.5" />}
+                  <span>{shift.isOpen ? "تبديل الكاشير" : "فتح الوردية"}</span>
                 </button>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  تقفيل حساب الشيفت الحالي للكاشير وتسجيل المبيعات في تقرير الـ Z-Report.
+                  تسليم الشيفت لكاشير آخر وإرسال ملخص المبيعات للمدير بدون إغلاق الشاشة.
                 </div>
               </div>
 
@@ -1401,9 +1415,142 @@ function CloudPOSInner() {
                 طباعة اختبارية الآن (مقاس {restaurant.receiptConfig?.paperWidth || "80mm"})
               </button>
             )}
+
+            {restaurant.slug !== "nile-grill" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPrinterModalOpen(false);
+                  spawnSampleOrder();
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-2.5 text-[11px] font-bold text-zinc-300 hover:text-white transition"
+              >
+                <Plus className="h-3.5 w-3.5 text-amber-400" />
+                إنشاء أوردر تجريبي لاختبار الطابعة والصوت
+              </button>
+            )}
           </div>
         </div>
       )}
+      {/* Cashier Shift Handover Modal + WhatsApp Z-Report */}
+      {handoverModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setHandoverModalOpen(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const targetName = nextCashierName.trim() || "كاشير";
+              toggleShift(shift.openingCash || 1000, targetName, true);
+              setHandoverModalOpen(false);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0F1219] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="h-5 w-5 text-amber-400" />
+                <h3 className="text-base font-black text-white">تبديل الكاشير وتسليم الوردية</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHandoverModalOpen(false)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 text-xs space-y-1">
+              <p className="text-zinc-400">
+                الكاشير الحالي: <strong className="text-white">{shift.cashierName}</strong>
+              </p>
+              <p className="text-zinc-400">
+                مبيعات الوردية الحالية:{" "}
+                <strong className="text-emerald-400">{shiftRevenue.toFixed(0)} ج.م</strong> ({orders.filter((o) => o.status !== "rejected").length} أوردر)
+              </p>
+            </div>
+
+            {staffAccounts.filter((s) => s.active && s.role === "cashier").length > 0 && (
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-zinc-400">اختر الكاشير المستلم:</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {staffAccounts
+                    .filter((s) => s.active && s.role === "cashier")
+                    .map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setNextCashierName(c.name)}
+                        className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          nextCashierName === c.name
+                            ? "border-amber-400 bg-amber-400/20 text-amber-300"
+                            : "border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25"
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1">اسم الكاشير المستلم</label>
+              <input
+                type="text"
+                required
+                value={nextCashierName}
+                onChange={(e) => setNextCashierName(e.target.value)}
+                placeholder="اكتب اسم الكاشير الجديد..."
+                className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+              >
+                تسليم الوردية للكاشير المستلم ✓
+              </button>
+
+              {restaurant.ownerPhone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cashSales = orders
+                      .filter((o) => o.status !== "rejected" && o.paymentMethod === "cash")
+                      .reduce((s, o) => s + o.total, 0);
+                    const instaSales = orders
+                      .filter((o) => o.status !== "rejected" && o.paymentMethod === "instapay")
+                      .reduce((s, o) => s + o.total, 0);
+                    const msg = `📊 ملخص تسليم وردية — ${restaurant.nameAr}\nالكاشير المسلّم: ${shift.cashierName}\nإجمالي المبيعات: ${shiftRevenue.toFixed(0)} ج.م\n💵 كاش: ${cashSales.toFixed(0)} ج.م\n⚡ إنستاباي: ${instaSales.toFixed(0)} ج.م\nعدد الطلبات: ${orders.filter((o) => o.status !== "rejected").length}`;
+                    const waPhone = restaurant.ownerPhone!.replace(/\D/g, "").replace(/^0/, "20");
+                    window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+                  }}
+                  className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/15 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 transition"
+                >
+                  إرسال ملخص الوردية للمدير واتساب 📲
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  toggleShift();
+                  setHandoverModalOpen(false);
+                }}
+                className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 transition"
+              >
+                إغلاق الوردية بالكامل (نهاية اليوم)
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Manager Password Gate Modal */}
       {managerGateOpen && (
         <div
