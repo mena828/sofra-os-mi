@@ -111,6 +111,7 @@ function CustomerMenuPage() {
   const [modalNotes, setModalNotes] = useState("");
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [deliveryPauseAck, setDeliveryPauseAck] = useState(false);
+  const [storeClosedAck, setStoreClosedAck] = useState(false);
   const [isWaiterOpen, setIsWaiterOpen] = useState(false);
 
   React.useEffect(() => {
@@ -396,11 +397,19 @@ function CustomerMenuPage() {
     );
   };
 
-  const isRestaurantClosedNow =
-    !restaurant.isOpen ||
-    (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen) ||
-    (restaurant.workingHoursEnabled !== false &&
-      !isWithinWorkingHours(restaurant.openTime || "10:00", restaurant.closeTime || "02:00"));
+  const isOutsideWorkingHours =
+    restaurant.plan !== "free" &&
+    restaurant.workingHoursEnabled !== false &&
+    !isWithinWorkingHours(restaurant.openTime || "10:00", restaurant.closeTime || "02:00");
+  const isManuallyClosed =
+    !restaurant.isOpen || (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen);
+  const isRestaurantClosedNow = isManuallyClosed || isOutsideWorkingHours;
+
+  React.useEffect(() => {
+    if (isRestaurantClosedNow) {
+      setStoreClosedAck(false);
+    }
+  }, [isRestaurantClosedNow]);
 
   const freeGiftThreshold = restaurant.freeGiftThreshold ?? 300;
   const freeGiftItem = menuItems.find((m) => m.id === restaurant.freeGiftItemId);
@@ -411,10 +420,15 @@ function CustomerMenuPage() {
     if (cart.length === 0) return;
 
     if (isRestaurantClosedNow) {
+      setStoreClosedAck(false);
       setSecurityError(
-        isAr
-          ? `⏰ عذراً، المطعم خارج ساعات العمل الرسمية حالياً (من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
-          : `Sorry, we are currently closed (Hours: ${restaurant.openTime || "10:00"} - ${restaurant.closeTime || "02:00"}).`
+        isManuallyClosed
+          ? isAr
+            ? "⏸️ عذراً، المطعم مغلق مؤقتاً الآن من قِبل الإدارة."
+            : "Sorry, the restaurant is temporarily closed."
+          : isAr
+            ? `⏰ عذراً، المطعم خارج ساعات العمل الرسمية حالياً (من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
+            : `Sorry, we are currently closed (Hours: ${restaurant.openTime || "10:00"} - ${restaurant.closeTime || "02:00"}).`
       );
       return;
     }
@@ -1033,12 +1047,39 @@ function CustomerMenuPage() {
             )}
 
             <button
-              onClick={() => setIsCartOpen(true)}
-              style={{ backgroundColor: restaurant.primaryColor }}
-              className="flex items-center gap-1.5 rounded-xl px-3 sm:px-4 py-2 text-[11px] sm:text-sm font-extrabold text-zinc-950 shadow-lg hover:brightness-110 transition shrink-0"
+              onClick={() => {
+                if (isRestaurantClosedNow) {
+                  setStoreClosedAck(false);
+                } else if (restaurant.deliveryPaused && orderType === "delivery") {
+                  setDeliveryPauseAck(false);
+                }
+                setIsCartOpen(true);
+              }}
+              style={
+                isRestaurantClosedNow || (restaurant.deliveryPaused && orderType === "delivery")
+                  ? undefined
+                  : { backgroundColor: restaurant.primaryColor }
+              }
+              className={`flex items-center gap-1.5 rounded-xl px-3 sm:px-4 py-2 text-[11px] sm:text-sm font-extrabold shadow-lg transition shrink-0 ${
+                isRestaurantClosedNow || (restaurant.deliveryPaused && orderType === "delivery")
+                  ? "border border-rose-500/40 bg-rose-950/60 text-rose-200 hover:bg-rose-950/80"
+                  : "text-zinc-950 hover:brightness-110"
+              }`}
             >
               <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              <span>{isAr ? "السلة" : "Cart"}</span>
+              <span>
+                {isRestaurantClosedNow
+                  ? isAr
+                    ? "🚫 مغلق"
+                    : "Closed"
+                  : restaurant.deliveryPaused && orderType === "delivery"
+                    ? isAr
+                      ? "🚫 التوصيل متوقف"
+                      : "Paused"
+                    : isAr
+                      ? "السلة"
+                      : "Cart"}
+              </span>
               {cartCount > 0 && (
                 <span className="rounded-full bg-zinc-950 px-1.5 sm:px-2 py-0.5 text-[10px] font-bold text-amber-400">
                   {cartCount} • {grandTotal}
@@ -1363,46 +1404,6 @@ function CustomerMenuPage() {
                 </button>
               </div>
 
-              {restaurant.deliveryPaused && orderType === "delivery" && !deliveryPauseAck && (
-                <div className="absolute inset-x-0 bottom-0 top-[65px] z-30 flex items-center justify-center p-5 bg-black/55 backdrop-blur-[3px]">
-                  <motion.div
-                    initial={{ scale: 0.92, opacity: 0, y: 12 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    className="w-full rounded-3xl border border-amber-400/45 border-t-amber-300/70 bg-gradient-to-br from-[#1A1D26]/95 via-[#11131B]/95 to-rose-950/50 backdrop-blur-2xl p-6 text-center space-y-4 shadow-[0_30px_70px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.25)]"
-                  >
-                    <div className="mx-auto h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-2xl shadow-[0_0_24px_rgba(245,158,11,0.3)]">
-                      🛵
-                    </div>
-                    <div className="space-y-1.5">
-                      <h4 className="text-base font-black text-white">
-                        خدمة التوصيل متوقفة مؤقتاً خلال ساعات الذروة 🛵
-                      </h4>
-                      <p className="text-xs text-zinc-300 leading-relaxed">
-                        تم إيقاف طلبات <strong className="text-amber-300">التوصيل (الدليفري) مؤقتاً</strong> نظراً لضغط العمل في المطبخ وحرصاً على جودة الطلبات. يمكنك الطلب داخل الصالة أو المحاولة لاحقاً.
-                      </p>
-                    </div>
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOrderType("dine-in");
-                        }}
-                        className="flex-1 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
-                      >
-                        اطلب صالة بدلاً من ذلك
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryPauseAck(true)}
-                        className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-                      >
-                        حسناً
-                      </button>
-                    </div>
-                  </motion.div>
-                </div>
-              )}
-
               <div className="flex-1 overflow-y-auto p-4 space-y-5">
                 {cart.length === 0 ? (
                   <div className="flex flex-col items-center justify-center text-center py-12 px-4 space-y-4">
@@ -1428,13 +1429,24 @@ function CustomerMenuPage() {
                   </div>
                 ) : (
                   <>
-                    {/* Working Hours Closed Notice */}
+                    {/* Store Closed Notice */}
                     {isRestaurantClosedNow && (
                       <div className="rounded-2xl border border-rose-500/40 bg-rose-500/15 p-3.5 text-xs font-bold text-rose-200 space-y-1">
-                        <p>⏰ معلش إحنا حالياً مش شغالين!</p>
-                        <p className="text-[11px] text-rose-300/90 font-normal">
-                          مواعيد العمل الرسمية من {restaurant.openTime || "10:00"} إلى {restaurant.closeTime || "02:00"}.
-                        </p>
+                        {isManuallyClosed ? (
+                          <>
+                            <p>⏸️ المطعم مغلق مؤقتاً الآن</p>
+                            <p className="text-[11px] text-rose-300/90 font-normal">
+                              تم إيقاف استقبال الطلبات مؤقتاً من الإدارة. يمكنك تصفح المنيو وسيتاح الطلب فور إعادة الفتح.
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p>⏰ المطعم خارج ساعات العمل الرسمية حالياً</p>
+                            <p className="text-[11px] text-rose-300/90 font-normal">
+                              مواعيد العمل الرسمية من {restaurant.openTime || "10:00"} إلى {restaurant.closeTime || "02:00"}.
+                            </p>
+                          </>
+                        )}
                       </div>
                     )}
 
@@ -1875,11 +1887,19 @@ function CustomerMenuPage() {
 
               {cart.length > 0 && (
                 <div className="p-4 border-t border-white/10 bg-zinc-950">
-                  {restaurant.deliveryPaused && orderType === "delivery" ? (
+                  {isRestaurantClosedNow ? (
+                    <button
+                      type="button"
+                      onClick={() => setStoreClosedAck(false)}
+                      className="w-full rounded-xl border border-rose-500/40 bg-rose-950/35 py-3.5 text-sm font-extrabold text-rose-300 opacity-85 hover:opacity-100 transition flex items-center justify-center gap-2 cursor-not-allowed"
+                    >
+                      <span>🚫 المطعم مغلق مؤقتاً — اضغط للتفاصيل</span>
+                    </button>
+                  ) : restaurant.deliveryPaused && orderType === "delivery" ? (
                     <button
                       type="button"
                       onClick={() => setDeliveryPauseAck(false)}
-                      className="w-full rounded-xl border border-rose-500/40 bg-rose-950/35 py-3.5 text-sm font-extrabold text-rose-300 opacity-80 hover:opacity-100 transition flex items-center justify-center gap-2 cursor-not-allowed"
+                      className="w-full rounded-xl border border-rose-500/40 bg-rose-950/35 py-3.5 text-sm font-extrabold text-rose-300 opacity-85 hover:opacity-100 transition flex items-center justify-center gap-2 cursor-not-allowed"
                     >
                       <span>🚫 التوصيل متوقف مؤقتاً — اضغط للتفاصيل</span>
                     </button>
@@ -1896,6 +1916,103 @@ function CustomerMenuPage() {
             </motion.div>
           </motion.div>
         )}
+      </AnimatePresence>
+
+      {/* Real-time Top-Level Store Closed or Delivery Paused 3D Modal */}
+      <AnimatePresence>
+        {(isRestaurantClosedNow && !storeClosedAck) ||
+        (!isRestaurantClosedNow && restaurant.deliveryPaused && orderType === "delivery" && !deliveryPauseAck) ? (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/65 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0, y: 16 }}
+              className="relative w-full max-w-md rounded-3xl border border-amber-400/45 border-t-amber-300/70 bg-gradient-to-br from-[#1A1D26]/95 via-[#11131B]/95 to-rose-950/50 backdrop-blur-2xl p-6 text-center space-y-4 shadow-[0_30px_80px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.25)]"
+            >
+              <button
+                type="button"
+                aria-label="إغلاق"
+                onClick={() => {
+                  if (isRestaurantClosedNow) setStoreClosedAck(true);
+                  else setDeliveryPauseAck(true);
+                }}
+                className="absolute top-4 left-4 h-8 w-8 rounded-full border border-white/15 bg-white/5 flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              {isRestaurantClosedNow ? (
+                <>
+                  <div className="mx-auto h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-2xl shadow-[0_0_24px_rgba(244,63,94,0.3)]">
+                    {isManuallyClosed ? "⏸️" : "⏰"}
+                  </div>
+                  <div className="space-y-1.5">
+                    <h4 className="text-base font-black text-white">
+                      {isManuallyClosed
+                        ? isAr
+                          ? "المطعم مغلق مؤقتاً الآن"
+                          : "Restaurant Temporarily Closed"
+                        : isAr
+                          ? "المطعم خارج ساعات العمل الرسمية"
+                          : "Outside Official Working Hours"}
+                    </h4>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      {isManuallyClosed
+                        ? isAr
+                          ? "تم إيقاف استقبال الطلبات مؤقتاً من قِبل الإدارة. يمكنك تصفح المنيو الآن بحرية، وسيتاح إرسال الطلبات فور إعادة الفتح."
+                          : "Ordering is temporarily paused by management. You can browse the menu and order once reopened."
+                        : isAr
+                          ? `مواعيد العمل الرسمية من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}. يمكنك تصفح المنيو الآن، وسيتاح الطلب في أوقات العمل.`
+                          : `Official working hours are ${restaurant.openTime || "10:00"} to ${restaurant.closeTime || "02:00"}.`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStoreClosedAck(true)}
+                    className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 text-xs font-black text-white hover:bg-white/15 transition"
+                  >
+                    {isAr ? "تصفح المنيو فقط" : "Browse Menu Only"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="mx-auto h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-2xl shadow-[0_0_24px_rgba(245,158,11,0.3)]">
+                    🛵
+                  </div>
+                  <div className="space-y-1.5">
+                    <h4 className="text-base font-black text-white">
+                      خدمة التوصيل متوقفة مؤقتاً خلال ساعات الذروة 🛵
+                    </h4>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      تم إيقاف طلبات <strong className="text-amber-300">التوصيل (الدليفري) مؤقتاً</strong> نظراً لضغط العمل في المطبخ وحرصاً على جودة الطلبات. يمكنك تصفح المنيو، أو الطلب داخل الصالة، أو المحاولة لاحقاً.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setOrderType("dine-in")}
+                      className="flex-1 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                    >
+                      اطلب صالة بدلاً من ذلك
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryPauseAck(true)}
+                      className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                    >
+                      حسناً
+                    </button>
+                  </div>
+                </>
+              )}
+            </motion.div>
+          </motion.div>
+        ) : null}
       </AnimatePresence>
 
       {/* Post-Order 3D Glassmorphic Payment Details & WhatsApp Screenshot Modal */}

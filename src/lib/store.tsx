@@ -361,9 +361,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     };
 
     const cloudPoll = setInterval(() => {
-      // Fast 2s visible-tab delta sync (?since= returns 17 bytes when unchanged)
+      // Fast 1.5s visible-tab delta sync (?since= returns 17 bytes when unchanged)
       syncOnce();
-    }, 2000);
+    }, 1500);
 
     const safetyPoll = setInterval(syncOnce, 15000);
 
