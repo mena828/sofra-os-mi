@@ -137,7 +137,7 @@ export default function OwnerDashboardPage() {
     orders,
     shift,
     staffAccounts,
-    updateRestaurant: commitRestaurantUpdate,
+    updateRestaurant,
     addStaffAccount,
     updateStaffAccount,
     deleteStaffAccount,
@@ -151,24 +151,11 @@ export default function OwnerDashboardPage() {
   } = useSofra();
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
-  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
 
-  const isTabLocked = (tab: TabId): boolean => {
-    const ov = restaurant.featureOverrides?.[tab as "receipt" | "promos" | "delivery"];
+  const isFeatureLocked = (feature: "receipt" | "promos" | "delivery"): boolean => {
+    const ov = restaurant.featureOverrides?.[feature];
     if (typeof ov === "boolean") return !ov;
-    const rp = TAB_REQUIRED_PLAN[tab];
-    return rp ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[rp] : false;
-  };
-
-  const updateRestaurant = (patch: Parameters<typeof commitRestaurantUpdate>[0]) => {
-    if (isTabLocked(activeTab)) {
-      setPreviewNotice(
-        "👀 وضع المعاينة فقط: الميزة دي مش هتتطبق أو تتحفظ في المنيو والكاشير غير بعد ترقية باقتك!"
-      );
-      setTimeout(() => setPreviewNotice(null), 4000);
-      return;
-    }
-    commitRestaurantUpdate(patch);
+    return PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER["growth"];
   };
 
   // New Menu Item State
@@ -669,14 +656,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
-            const reqPlan = TAB_REQUIRED_PLAN[tab.id as TabId];
-            const override = restaurant.featureOverrides?.[tab.id as "receipt" | "promos" | "delivery"];
-            const locked =
-              typeof override === "boolean"
-                ? !override
-                : reqPlan
-                  ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan]
-                  : false;
             return (
               <button
                 key={tab.id}
@@ -691,18 +670,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{tab.label}</span>
                 </span>
-                {locked && (
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
-                      active
-                        ? "bg-zinc-950/20 text-zinc-950"
-                        : "bg-amber-500/15 border border-amber-400/30 text-amber-300"
-                    }`}
-                  >
-                    <Lock className="h-2.5 w-2.5" />
-                    {PLAN_DISPLAY[reqPlan!]}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -745,52 +712,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </p>
             </div>
           )}
-          {previewNotice && (
-            <div className="sticky top-20 z-30 rounded-2xl border border-amber-400/50 bg-[#141824]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-amber-200 shadow-2xl flex items-center justify-between gap-3">
-              <span>{previewNotice}</span>
-              <button
-                type="button"
-                onClick={() => setActiveTab("plans")}
-                className="shrink-0 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-black text-zinc-950"
-              >
-                ترقية الباقة
-              </button>
-            </div>
-          )}
-
-          {(() => {
-            const reqPlan = TAB_REQUIRED_PLAN[activeTab];
-            const isLocked = isTabLocked(activeTab);
-            if (!isLocked) return null;
-            const displayPlan = reqPlan ? PLAN_DISPLAY[reqPlan] : "PRO";
-            return (
-              <div className="rounded-[24px] border-2 border-amber-400/50 bg-gradient-to-br from-amber-500/20 via-[#121622] to-rose-500/10 backdrop-blur-2xl p-5 sm:p-6 shadow-[0_20px_60px_rgba(245,158,11,0.2)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="h-11 w-11 rounded-2xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center shrink-0">
-                    <Lock className="h-5 w-5 text-amber-300" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm sm:text-base font-black text-white">
-                      👀 وضع المعاينة — القسم ده تبع باقة {displayPlan} (باقتك الحالية: {PLAN_DISPLAY[restaurant.plan || "free"]})
-                    </h3>
-                    <p className="text-xs text-zinc-200 leading-relaxed">
-                      تقدر تتفرج على القسم ده وتشوف كل إمكانياته براحتك، لكن أي تعديل أو حفظ هنا{" "}
-                      <strong className="text-amber-300">للمعاينة فقط</strong> ومش هيتطبق في المنيو أو الكاشير غير بعد الترقية لباقة{" "}
-                      <strong className="text-amber-300">سُفرة {displayPlan}</strong>.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("plans")}
-                  className="shrink-0 self-start sm:self-center rounded-full border border-amber-300/50 bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
-                >
-                  متاح في {displayPlan} — عرض الباقات ←
-                </button>
-              </div>
-            );
-          })()}
-
           <div
             className={
               restaurant.isSuspended ||
@@ -2462,13 +2383,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {/* 5. DEDICATED RECEIPT DESIGNER TAB WITH LIVE 3D PREVIEW */}
           {activeTab === "receipt" && (
             <div className="grid gap-6 xl:grid-cols-12 items-start">
-              <div className="xl:col-span-7 rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5">
-                <div>
-                  <h2 className="text-lg font-black text-white">مصمم البون الحراري (Receipt Designer)</h2>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    خصص مقاس الورق والرسائل المطبوعة وشوف شكل البون لايف قبل الطباعة
-                  </p>
+              <div className="xl:col-span-7 rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5 relative">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <h2 className="text-lg font-black text-white">مصمم البون الحراري (Receipt Designer)</h2>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      خصص مقاس الورق والرسائل المطبوعة وشوف شكل البون لايف قبل الطباعة
+                    </p>
+                  </div>
+                  {isFeatureLocked("receipt") && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans")}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-3 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-400/25 transition"
+                    >
+                      <Lock className="h-3 w-3" />
+                      <span>التخصيص المتقدم مقفول — باقة PRO</span>
+                    </button>
+                  )}
                 </div>
+
+                <div className={isFeatureLocked("receipt") ? "space-y-5 opacity-55 pointer-events-none select-none" : "space-y-5"}>
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
@@ -2675,6 +2610,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     );
                   })}
                 </div>
+              </div>
               </div>
 
               {/* LIVE 3D THERMAL RECEIPT PREVIEW + PRINTER CONNECTION UNDERNEATH */}
@@ -3281,17 +3217,28 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       صمم كوبونات خصم 3D بأسلوب موقعك وأطباقك الحقيقية، وحدد الخط والمكان والألوان بدقة لـ Gemini.
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  {isFeatureLocked("promos") ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans")}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-3 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-400/25 transition"
+                    >
+                      <Lock className="h-3 w-3" />
+                      <span>الكوبونات وإعلانات AI مقفولة — باقة PRO</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                      </span>
+                      متزامن لحظياً مع السلة
                     </span>
-                    متزامن لحظياً مع السلة
-                  </span>
+                  )}
                 </div>
 
                 {/* Add Coupon Inputs */}
-                <div className="grid gap-2.5 sm:grid-cols-12">
+                <div className={`grid gap-2.5 sm:grid-cols-12 ${isFeatureLocked("promos") ? "opacity-55 pointer-events-none select-none" : ""}`}>
                   <input
                     type="text"
                     value={promoCodeInput}
@@ -3555,9 +3502,47 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </button>
               </div>
 
-              {/* Per-KM Estimated Delivery Pricing + Invoice Toggle */}
+              {/* Per-KM Estimated Delivery Pricing + GPS Distance Toggle (PRO Feature) */}
               <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 text-xs space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black text-sky-300">
+                      📍 التسعير التلقائي بالمسافة (GPS) في السلة
+                    </span>
+                    {isFeatureLocked("delivery") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("plans")}
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300"
+                      >
+                        <Lock className="h-3 w-3" />
+                        مقفول — باقة PRO
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isFeatureLocked("delivery")}
+                    onClick={() =>
+                      updateRestaurant({
+                        deliveryDistanceEnabled: restaurant.deliveryDistanceEnabled === false,
+                      })
+                    }
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                      isFeatureLocked("delivery")
+                        ? "bg-zinc-800 text-zinc-500 border border-white/10 cursor-not-allowed"
+                        : restaurant.deliveryDistanceEnabled !== false
+                        ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                        : "bg-zinc-800 text-zinc-400 border border-white/10"
+                    }`}
+                  >
+                    {restaurant.deliveryDistanceEnabled !== false && !isFeatureLocked("delivery")
+                      ? "مفعل في سلة العميل ✓"
+                      : "معطل في السلة"}
+                  </button>
+                </div>
+
+                <div className={`flex flex-wrap items-center justify-between gap-3 ${isFeatureLocked("delivery") ? "opacity-55 pointer-events-none select-none" : ""}`}>
                   <div>
                     <label className="block text-[11px] font-bold text-zinc-300 mb-1">
                       سعر الكيلومتر الواحد (ج.م / كم) — يُضرب في المسافة
@@ -3590,7 +3575,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </button>
                 </div>
                 <p className="text-[11px] text-zinc-400">
-                  تقدر تفعل إضافة التوصيل للفاتورة عشان يظهر عند الكاشير وفي البون، أو تسيبه للعميل فقط.
+                  إضافة الأحياء يدوياً بالأسفل متاحة لجميع الباقات؛ أما حساب المسافة وسعر الكيلو تلقائياً عبر الـ GPS في سلة العميل متاح في باقة PRO.
                 </p>
               </div>
 

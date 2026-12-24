@@ -119,6 +119,7 @@ export interface RestaurantConfig {
   serviceRate: number; // e.g., 12
   serviceEnabled?: boolean;
   deliveryZonesEnabled?: boolean;
+  deliveryDistanceEnabled?: boolean;
   addDeliveryFeeToInvoice?: boolean;
   deliveryBaseFee?: number;
   deliveryPricePerKm?: number;

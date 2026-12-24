@@ -260,8 +260,11 @@ function CustomerMenuPage() {
     orderType === "dine-in" && restaurant.serviceEnabled !== false
       ? Math.round(afterDiscount * (restaurant.serviceRate / 100))
       : 0;
+  const canUseDistancePricing =
+    (restaurant.plan !== "free" || restaurant.featureOverrides?.delivery === true) &&
+    restaurant.deliveryDistanceEnabled !== false;
   const estimatedDistanceFee =
-    deliveryDistanceKm !== null
+    canUseDistancePricing && deliveryDistanceKm !== null
       ? Math.max(
           restaurant.deliveryBaseFee ?? 0,
           Math.round(deliveryDistanceKm * (restaurant.deliveryPricePerKm ?? 3))
@@ -1701,7 +1704,8 @@ function CustomerMenuPage() {
                           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
                         />
 
-                        {/* Delivery GPS Distance & Estimated Fee Calculator (No coordinates printed on receipt) */}
+                        {/* Delivery GPS Distance & Estimated Fee Calculator (PRO + owner toggle) */}
+                        {canUseDistancePricing && (
                         <div className="rounded-xl border border-sky-500/25 bg-black/35 p-3 space-y-2">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <span className="text-[11px] font-bold text-sky-200">
@@ -1731,6 +1735,7 @@ function CustomerMenuPage() {
                             </div>
                           )}
                         </div>
+                        )}
                       </div>
                     )}
 
