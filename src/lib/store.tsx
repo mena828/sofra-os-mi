@@ -84,6 +84,20 @@ const initialPersistedState: PersistedState = {
 
 const SofraContext = createContext<SofraContextValue | null>(null);
 
+function getBusinessDayKey(ts: number, openTime = "10:00", closeTime = "02:00"): string {
+  const [oh, om] = openTime.split(":").map(Number);
+  const [ch, cm] = closeTime.split(":").map(Number);
+  const openMins = (Number.isNaN(oh) ? 10 : oh) * 60 + (Number.isNaN(om) ? 0 : om);
+  const closeMins = (Number.isNaN(ch) ? 2 : ch) * 60 + (Number.isNaN(cm) ? 0 : cm);
+  const d = new Date(ts);
+  const curMins = d.getHours() * 60 + d.getMinutes();
+  // When closing time passes midnight (e.g. 10:00 -> 02:00), hours before openTime belong to yesterday's business day
+  const effectiveDate = closeMins < openMins && curMins < openMins ? new Date(ts - 86400000) : d;
+  return `${effectiveDate.getFullYear()}-${String(effectiveDate.getMonth() + 1).padStart(2, "0")}-${String(
+    effectiveDate.getDate()
+  ).padStart(2, "0")}`;
+}
+
 function pruneStateForStorage(raw: PersistedState): PersistedState {
   const activeOrders = raw.orders.filter(
     (o) => o.status !== "completed" && o.status !== "rejected"
@@ -586,16 +600,32 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     (orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">): Order => {
       let createdOrder!: Order;
       commitState((prev) => {
+        const nowTs = Date.now();
+        const currentDayKey = getBusinessDayKey(
+          nowTs,
+          prev.restaurant.openTime,
+          prev.restaurant.closeTime
+        );
+        const lastOrder = prev.orders[0];
+        const lastDayKey = lastOrder
+          ? getBusinessDayKey(
+              lastOrder.createdAt,
+              prev.restaurant.openTime,
+              prev.restaurant.closeTime
+            )
+          : "";
+        const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
+
         createdOrder = {
           ...orderInput,
-          id: `ord-${Date.now()}`,
-          orderNumber: prev.nextOrderNumber,
-          createdAt: Date.now(),
+          id: `ord-${nowTs}`,
+          orderNumber: nextNum,
+          createdAt: nowTs,
         };
         return {
           ...prev,
           orders: [createdOrder, ...prev.orders],
-          nextOrderNumber: prev.nextOrderNumber + 1,
+          nextOrderNumber: nextNum + 1,
         };
       });
       return createdOrder;
@@ -714,7 +744,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           openingCash: 0,
         },
         staffAccounts: DEFAULT_STAFF,
-        nextOrderNumber: 101,
+        nextOrderNumber: 1,
       };
       try {
         localStorage.setItem("sofra_active_slug", patch.slug);
