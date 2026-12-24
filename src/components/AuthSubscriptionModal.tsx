@@ -496,7 +496,7 @@ export function AuthSubscriptionModal({
     const cleanPhoneInput = phone.replace(/\D/g, "");
     if (!/^01[0125]\d{8}$/.test(cleanPhoneInput)) {
       setDupField("phone");
-      setFormError("الرقم ده غلط يا باشا — ارجع جرب تاني (لازم 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015)");
+      setFormError("رقم الموبايل غير صحيح — يرجى إدخال 11 رقماً تبدأ بـ 010 أو 011 أو 012 أو 015");
       return;
     }
     const cleanEmailInput = email.trim().toLowerCase();
@@ -972,7 +972,7 @@ export function AuthSubscriptionModal({
                         </div>
                         {phone.length > 0 && !/^01[0125]\d{8}$/.test(phone) && (
                           <p className="mt-1 text-[10px] font-bold text-rose-400">
-                            الرقم ده غلط يا باشا، ارجع جرب تاني ({phone.length}/11)
+                            رقم الموبايل غير صحيح، يرجى المحاولة مرة أخرى ({phone.length}/11)
                           </p>
                         )}
                       </div>

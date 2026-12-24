@@ -1308,15 +1308,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-3 flex-wrap">
                   <p className="text-[11px] text-zinc-400">
                     {previewFont
-                      ? `بتعاين خط ${previewFont} (مقفول في Starter 🔒)`
-                      : "كل التغييرات متزامنة مع المنيو"}
+                      ? `معاينة خط ${previewFont} (متاح للحفظ في PRO 🔒)`
+                      : "جميع التغييرات متزامنة مع المنيو"}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       if (isStarterPlan && previewFont) {
                         setBrandingError(
-                          `مينفعش تحفظ خط (${previewFont}) لأنه تبع باقة PRO 🔒 — اختار Cairo أو Tajawal أو رقّي باقتك!`
+                          `لا يمكن حفظ الخط (${previewFont}) لأنه مخصص لباقة PRO 🔒 — اختر Cairo أو Tajawal أو قم بترقية باقتك`
                         );
                         return;
                       }
@@ -2772,7 +2772,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         if (!f) return;
                         const compressed = await compressImageFile(f, 320, 0.82);
                         setPreviewReceiptLogo(compressed);
-                        showFloatingToast("تم عرض اللوجو على المعاينة مؤقتاً (لا يُحفظ في قاعدة البيانات لتوفير المساحة)");
+                        showFloatingToast("معاينة مؤقتة للشعار — الترقية إلى باقة PRO تتيح حفظه على الفواتير");
                       }}
                     />
                   </label>
@@ -2840,14 +2840,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-3 flex-wrap">
                   <p className="text-[11px] text-zinc-400">
                     {receiptLocked
-                      ? "تقدر تجرب براحتك — الحفظ وتطبيق التصميم على الطابعة متاح في PRO"
+                      ? "يمكنك تجربة الخيارات للمعاينة — الحفظ الفعلي وتطبيقها على الطابعة متاح في PRO"
                       : "البون المخصص متزامن مع طابعة الكاشير"}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       if (receiptLocked) {
-                        showFloatingToast("👀 وضع المعاينة بس — اشترك في باقة PRO عشان تحفظ التصميم ده وتطبعه!");
+                        showFloatingToast("هذا التصميم للمعاينة فقط — الترقية إلى باقة PRO تتيح حفظه واعتماده");
                         return;
                       }
                       updateRestaurant({});
@@ -2878,7 +2878,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 {receiptLocked && (
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-400/15 px-3.5 py-1 text-[11px] font-black text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.2)]">
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>ده شكل البون الاحترافي لما تشترك في باقة PRO ✨</span>
+                    <span>معاينة البون الاحترافي المتاح في باقة PRO ✨</span>
                   </div>
                 )}
                 <div className="relative">
@@ -3112,18 +3112,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-center space-y-2.5">
                             <p className="text-xs font-black text-amber-300 flex items-center justify-center gap-1.5">
                               <Lock className="h-3.5 w-3.5" />
-                              لأ يا باشا! الشاشة دي مش في باقتك
+                              هذه الشاشة غير متاحة في باقتك الحالية
                             </p>
                             <p className="text-[11px] text-zinc-300 leading-relaxed">
-                              شاشة {scr.key === "kds" ? "المطبخ التفاعلية KDS" : "انتظار العملاء TV"} بتشتغل في باقة{" "}
-                              <strong className="text-amber-300">سُفرة ULTRA</strong> بس يا نجم.
+                              شاشة {scr.key === "kds" ? "المطبخ التفاعلية KDS" : "انتظار العملاء TV"} مخصصة لمشتركي باقة{" "}
+                              <strong className="text-amber-300">سُفرة ULTRA</strong>.
                             </p>
                             <button
                               type="button"
                               onClick={() => setActiveTab("plans")}
                               className="w-full rounded-xl bg-amber-400 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
                             >
-                              رقّي لـ ULTRA وافتحها فوراً 🚀
+                              الترقية إلى باقة ULTRA وتفعيلها فوراً 🚀
                             </button>
                           </div>
                         ) : (

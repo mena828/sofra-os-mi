@@ -406,7 +406,7 @@ function CustomerMenuPage() {
     if (isRestaurantClosedNow) {
       setSecurityError(
         isAr
-          ? `⏰ معلش إحنا حالياً مش شغالين (مواعيد العمل من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
+          ? `⏰ عذراً، المطعم خارج ساعات العمل الرسمية حالياً (من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
           : `Sorry, we are currently closed (Hours: ${restaurant.openTime || "10:00"} - ${restaurant.closeTime || "02:00"}).`
       );
       return;
@@ -435,7 +435,7 @@ function CustomerMenuPage() {
         if (gpsDistanceMeters > restaurant.geofenceRadiusMeters) {
           setSecurityError(
             isAr
-              ? `📍 معلش يا باشا أنت بره الصالة (${gpsDistanceMeters}م) — أنت مش موجود في الصالة فمعلش ارجع اطلب من جديد ولكن دليفري مش صالة.`
+              ? `📍 عذراً، أنت خارج نطاق الصالة (${gpsDistanceMeters}م) — طلبات الصالة متاحة من داخل المطعم فقط، يمكنك التحويل إلى طلب توصيل (دليفري).`
               : `You are ${gpsDistanceMeters}m away — Dine-in is only allowed inside the restaurant. Please switch to Delivery.`
           );
           return;
@@ -1368,10 +1368,10 @@ function CustomerMenuPage() {
                     </div>
                     <div className="space-y-1.5">
                       <h4 className="text-base font-black text-white">
-                        المطبخ مضغوط شوية دلوقتي يا نجم! 🔥
+                        خدمة التوصيل متوقفة مؤقتاً خلال ساعات الذروة 🛵
                       </h4>
                       <p className="text-xs text-zinc-300 leading-relaxed">
-                        أوردرات <strong className="text-amber-300">الدليفري متوقفة مؤقتاً</strong> في ساعات الذروة عشان نضمنلك الأكل يوصلك سخن وبأعلى جودة. تقدر تطلب من الصالة أو تجرب بعد شوية!
+                        تم إيقاف طلبات <strong className="text-amber-300">التوصيل (الدليفري) مؤقتاً</strong> نظراً لضغط العمل في المطبخ وحرصاً على جودة الطلبات. يمكنك الطلب داخل الصالة أو المحاولة لاحقاً.
                       </p>
                     </div>
                     <div className="flex gap-2 pt-1">
