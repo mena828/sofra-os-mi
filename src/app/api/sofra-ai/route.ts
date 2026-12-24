@@ -10,9 +10,29 @@ interface AiRequestBody {
 
 function localFallbackReply(message: string, menuItems: MenuItem[]) {
   const q = message.toLowerCase().trim();
+  const availableItems = menuItems.filter((m) => m.available);
+  const unavailableItems = menuItems.filter((m) => !m.available);
   let reply = "";
   let recommendedIds: string[] = [];
   let learnedPref = "";
+
+  const askedUnavailable = unavailableItems.find((m) =>
+    q.includes(m.nameAr.toLowerCase()) ||
+    m.nameAr
+      .toLowerCase()
+      .split(/\s+/)
+      .some((w) => w.length > 2 && q.includes(w))
+  );
+  if (askedUnavailable) {
+    const alt = availableItems.filter((m) => m.categoryId === askedUnavailable.categoryId).slice(0, 2);
+    const fallbackAlt = alt.length > 0 ? alt : availableItems.slice(0, 2);
+    return {
+      reply: `للأسف «${askedUnavailable.nameAr}» خلصان ومش متاح حالياً في المطبخ 😔 بس رشحتلك بدائل طازة ومتاحة دلوقتي وهتعجبك جداً:`,
+      recommendedIds: fallbackAlt.map((m) => m.id),
+      learnedPref: "بدائل الأصناف المتاحة",
+      source: "local",
+    };
+  }
 
   const isDeveloperQuestion =
     /(مطور|صاحب|مين عمل|اللي عمل|اللي صمم|مينا|اسوان|أسوان|قصة|فكرة|المشكلة)/i.test(q);
@@ -49,44 +69,53 @@ function localFallbackReply(message: string, menuItems: MenuItem[]) {
 
   if (/(اكتر|أكتر|مشهور|اشهر|أشهر|ترشيح|افضل|أفضل|احلى|أحلى|بتطلب)/i.test(q)) {
     learnedPref = "الأكثر طلباً";
-    recommendedIds = menuItems.filter((m) => m.available && m.isPopular).map((m) => m.id);
+    recommendedIds = availableItems.filter((m) => m.isPopular).map((m) => m.id);
     if (recommendedIds.length === 0) {
-      recommendedIds = menuItems.filter((m) => m.available).slice(0, 2).map((m) => m.id);
+      recommendedIds = availableItems.slice(0, 2).map((m) => m.id);
     }
     reply =
       "لو سألتني عن الأكيلة بياخدوا إيه كل يوم، فدول التوب اللي بيخلصوا أول بأول عندنا — جربهم ومش هتندم 🔥:";
     return { reply, recommendedIds: recommendedIds.slice(0, 2), learnedPref, source: "local" };
   }
 
+  const pickByCategory = (cats: string[], keywords: RegExp) => {
+    const matched = availableItems.filter(
+      (m) => cats.includes(m.categoryId) || keywords.test(`${m.nameAr} ${m.descAr}`)
+    );
+    return (matched.length > 0 ? matched : availableItems).slice(0, 2).map((m) => m.id);
+  };
+
   if (q.includes("حرش") || q.includes("سبايسي") || q.includes("شط") || q.includes("مقبلات")) {
     learnedPref = "أكل حرش ومقبلات";
-    recommendedIds = ["m4", "m5", "m6"];
+    recommendedIds = pickByCategory(["appetizers", "sandwiches"], /(حرش|سبايسي|هالبينو|شاورما|مقبلات)/i);
     reply =
-      "فهمت مزاجك! لو عايز حاجة حرشة وتفتح النفس، أنصحك بشاورما اللحم عالفحم مع المخلل أو بطاطس الهالبينو والجبنة، ومعاهم طبق المقبلات الشرقي:";
+      "فهمت مزاجك! لو عايز حاجة حرشة وتفتح النفس، رشحتلك أقوى اختيارات متاحة دلوقتي:";
   } else if (q.includes("تبظ") || q.includes("جبن") || q.includes("برجر") || q.includes("بطاطس")) {
     learnedPref = "غرقان جبنة وصوصات";
-    recommendedIds = ["m3", "m5"];
+    recommendedIds = pickByCategory(["sandwiches", "appetizers"], /(جبن|شيدر|برجر|بطاطس|صوص)/i);
     reply =
-      "يا سيدي على المزاج العالي! أحلى حاجة بتبظ جبنة سايحة عندنا هي السماش برجر دبل شيدر وبطاطس سُفرة بالجبنة والهالبينو:";
+      "يا سيدي على المزاج العالي! أحلى حاجة بتبظ جبنة سايحة ومتاحة دلوقتي عندنا:";
   } else if (q.includes("مشوي") || q.includes("لحم") || q.includes("فحم") || q.includes("كفتة")) {
     learnedPref = "مشويات على الفحم";
-    recommendedIds = ["m1", "m2"];
-    reply = "أصل المشويات في أسوان عندنا! رشحتلك أقوى أطباق الفحم الطازة:";
+    recommendedIds = pickByCategory(["grills"], /(مشوي|لحم|فحم|كفتة|كباب|فراخ)/i);
+    reply = "أصل المشويات في أسوان عندنا! رشحتلك أقوى أطباق الفحم المتاحة حالياً:";
   } else if (q.includes("حلو") || q.includes("تحلي") || q.includes("أم علي")) {
     learnedPref = "حلويات شرقية";
-    recommendedIds = ["m9"];
-    reply = "مفيش أحلى من طاجن أم علي الساخن بالمكسرات والقشطة يختم الأكلة:";
+    recommendedIds = pickByCategory(["desserts"], /(حلو|أم علي|كنافة|كيك|طاجن)/i);
+    reply = "مفيش أحلى من حاجة حلوة متاحة عندنا تختم بيها الأكلة:";
   } else if (q.includes("عصير") || q.includes("مشروب") || q.includes("منعش") || q.includes("برد")) {
     learnedPref = "مشروبات مثلجة";
-    recommendedIds = ["m7", "m8"];
-    reply = "الجو محتاج حاجة تروّي! جرب الكركديه الأسواني المثلج أو الليمون نعناع الفريش:";
+    recommendedIds = pickByCategory(["drinks"], /(عصير|كركديه|ليمون|مشروب|مثلج)/i);
+    reply = "الجو محتاج حاجة تروّي! دي أحلى مشروبات متاحة دلوقتي:";
   } else if (q.includes("رخيص") || q.includes("اقتصاد") || q.includes("150") || q.includes("100")) {
     learnedPref = "خيارات اقتصادية";
-    recommendedIds = menuItems.filter((m) => m.available && m.price <= 140).map((m) => m.id);
-    reply = "عملتلك اختيارات ممتازة وسعرها حنين جداً:";
+    recommendedIds = availableItems.filter((m) => m.price <= 140).map((m) => m.id);
+    if (recommendedIds.length === 0) recommendedIds = availableItems.slice(0, 2).map((m) => m.id);
+    reply = "عملتلك اختيارات ممتازة ومتاحة وسعرها حنين جداً:";
   } else {
-    recommendedIds = menuItems.filter((m) => m.available && m.isPopular).map((m) => m.id);
-    reply = "بناءً على طلبات العملاء عندنا، دي أكتر أطباق بتتشكر وبتتباع النهاردة:";
+    recommendedIds = availableItems.filter((m) => m.isPopular).map((m) => m.id);
+    if (recommendedIds.length === 0) recommendedIds = availableItems.slice(0, 2).map((m) => m.id);
+    reply = "بناءً على طلبات العملاء عندنا، دي أكتر أطباق متاحة وبتتباع النهاردة:";
   }
 
   return { reply, recommendedIds: recommendedIds.slice(0, 2), learnedPref, source: "local" };
@@ -102,13 +131,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(localFallbackReply(message, menuItems));
     }
 
-    const availableMenu = menuItems
-      .filter((m) => m.available)
+    const availableItems = menuItems.filter((m) => m.available);
+    const unavailableItems = menuItems.filter((m) => !m.available);
+    const availableIdSet = new Set(availableItems.map((m) => m.id));
+
+    const availableMenu = availableItems
       .map(
         (m) =>
           `- ID:${m.id} | ${m.nameAr} (${m.price} ج.م)${m.isPopular ? " [الأكثر طلباً]" : ""}: ${m.descAr}`
       )
       .join("\n");
+
+    const unavailableMenu =
+      unavailableItems.length > 0
+        ? `\n- أصناف غير متاحة حالياً (ممنوع تقترحها أبداً — ولو العميل طلبها اعتذر له بلطف واقترح بديل متاح شبهها):\n${unavailableItems
+            .map((m) => `  * ${m.nameAr}`)
+            .join("\n")}`
+        : "";
 
     const systemInstruction = `أنت "سُفرة AI"، المساعد الذكي الودود وخفيف الدم لمطعم "${restaurantName}".
 شخصيتك:
@@ -117,7 +156,7 @@ export async function POST(req: NextRequest) {
   * مطور المنصة: "مينا عماد" (Mena Emad)، شاب طموح عنده 21 سنة من أسوان، طالب في سنة رابعة بالأكاديمية البحرية.
   * المشكلة والحل: شاف المطاعم بتعاني من عمولات تطبيقات التوصيل (20–30%)، والمنيوهات الورقية المكلفة، والأوردرات الوهمية؛ فبنى نظام "سُفرة" (SofraOS) بمنيو 3D ذكي، وكاشير سحابي يطبع بونين 80mm تلقائياً، وحماية GPS وPIN، بـ 0% عمولة.
 - دي قائمة الأصناف المتاحة حالياً في المطعم:
-${availableMenu}
+${availableMenu}${unavailableMenu}
 
 قواعد الرد:
 1. لو العميل بيسلم، بيهزر، أو بيسأل عن اسمك أو المطور أو القصة، تفاعل معاه بهزار لطيف وعرّفه بالمعلومة الصح، وخلي "recommendedIds" فاضية [] لو مش بيطلب أكل.
@@ -166,9 +205,12 @@ ${availableMenu}
       .replace(/```$/i, "")
       .trim();
     const parsed = JSON.parse(cleanedJson);
+    const safeIds = Array.isArray(parsed.recommendedIds)
+      ? parsed.recommendedIds.filter((id: string) => availableIdSet.has(id)).slice(0, 2)
+      : [];
     return NextResponse.json({
       reply: parsed.reply || "اتفضل ترشيحاتي ليك:",
-      recommendedIds: Array.isArray(parsed.recommendedIds) ? parsed.recommendedIds.slice(0, 2) : [],
+      recommendedIds: safeIds,
       learnedPref: parsed.learnedPref || "",
       source: "gemini",
     });

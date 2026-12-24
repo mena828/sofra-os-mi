@@ -158,6 +158,17 @@ function CustomerMenuPage() {
   const [feedbackInput, setFeedbackInput] = useState("");
   const [feedbackDone, setFeedbackDone] = useState(false);
 
+  // Restore active order tracker across page refreshes
+  React.useEffect(() => {
+    if (!restaurant.slug) return;
+    try {
+      const savedId = localStorage.getItem(`sofra_active_order_${restaurant.slug}`);
+      if (savedId) setActiveOrderId(savedId);
+    } catch {
+      // ignore
+    }
+  }, [restaurant.slug]);
+
   // AI Recommender state
   const [aiMood, setAiMood] = useState<"grill" | "quick" | "budget">("grill");
 
@@ -500,6 +511,11 @@ function CustomerMenuPage() {
     setCart([]);
     setIsCartOpen(false);
     setActiveOrderId(created.id);
+    try {
+      localStorage.setItem(`sofra_active_order_${restaurant.slug}`, created.id);
+    } catch {
+      // ignore
+    }
     if (orderType !== "dine-in" || paymentMethod === "instapay") {
       setPaymentScreenOrder(created);
     }
@@ -636,14 +652,39 @@ function CustomerMenuPage() {
                   {isAr ? `طلبك رقم #${activeOrder.orderNumber}` : `Order #${activeOrder.orderNumber}`}
                 </span>
               </div>
-              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-500">
-                {activeOrder.status === "pending" && (isAr ? "في انتظار الكاشير" : "Pending")}
-                {activeOrder.status === "accepted" && (isAr ? "تم القبول ✓" : "Accepted")}
-                {activeOrder.status === "preparing" && (isAr ? "جاري التحضير 🔥" : "Preparing")}
-                {activeOrder.status === "ready" && (isAr ? "طلبك جاهز! 🎉" : "Ready!")}
-                {activeOrder.status === "completed" && (isAr ? "تم التسليم ✓" : "Completed")}
-                {activeOrder.status === "rejected" && (isAr ? "تم الرفض" : "Rejected")}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-500">
+                  {activeOrder.status === "pending" && (isAr ? "في انتظار الكاشير" : "Pending")}
+                  {activeOrder.status === "accepted" && (isAr ? "تم القبول ✓" : "Accepted")}
+                  {activeOrder.status === "preparing" && (isAr ? "جاري التحضير 🔥" : "Preparing")}
+                  {activeOrder.status === "ready" && (isAr ? "طلبك جاهز! 🎉" : "Ready!")}
+                  {activeOrder.status === "completed" && (isAr ? "تم التسليم ✓" : "Completed")}
+                  {activeOrder.status === "rejected" && (isAr ? "تم الرفض" : "Rejected")}
+                </span>
+                <Link
+                  href="/queue"
+                  className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white transition"
+                >
+                  {isAr ? "شاشة الانتظار" : "Queue"}
+                </Link>
+                {(activeOrder.status === "completed" || activeOrder.status === "rejected") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveOrderId(null);
+                      try {
+                        localStorage.removeItem(`sofra_active_order_${restaurant.slug}`);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="rounded-full bg-white/10 p-1 text-zinc-400 hover:text-white"
+                    title={isAr ? "إغلاق" : "Dismiss"}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Progress Steps */}

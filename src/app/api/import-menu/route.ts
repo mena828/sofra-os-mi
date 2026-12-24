@@ -173,13 +173,19 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = JSON.parse(text);
-    const items: ParsedDish[] = (Array.isArray(parsed) ? parsed : []).map((d) => ({
-      nameAr: String(d.nameAr || "صنف جديد"),
-      descAr: String(d.descAr || "محضر طازجاً"),
-      price: Number(d.price) || 100,
-      categoryId: d.categoryId || "grills",
-      image: d.image && String(d.image).startsWith("http") ? String(d.image) : DEFAULT_FOOD_IMG,
-    }));
+    const items: ParsedDish[] = (Array.isArray(parsed) ? parsed : []).map((d) => {
+      const catId = d.categoryId || guessCategory(String(d.nameAr || ""));
+      return {
+        nameAr: String(d.nameAr || "صنف جديد"),
+        descAr: String(d.descAr || "محضر طازجاً"),
+        price: Number(d.price) || 100,
+        categoryId: catId,
+        image:
+          d.image && String(d.image).startsWith("http")
+            ? String(d.image)
+            : defaultImageForCategory(catId),
+      };
+    });
 
     return NextResponse.json({ items, source: "gemini" });
   } catch {

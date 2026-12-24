@@ -10,19 +10,28 @@ function melorLocalFallback(message: string) {
   const q = message.toLowerCase();
   let reply = "";
   let learnedTag = "";
+  let recommendedPlan: "free" | "growth" | "business" | undefined;
 
   if (q.includes("شاشة") || q.includes("مطبخ") || q.includes("طابعة") || q.includes("80mm")) {
     learnedTag = "مهتم بوضع الطابعة بدون شاشة مطبخ";
+    recommendedPlan = "growth";
     reply =
       "سؤال ممتاز! مش لازم تشتري شاشة للمطبخ خالص. سُفرة فيه «وضع الطابعة فقط»: أول ما الكاشير يقبل الأوردر، طابعة الكاشير الـ 80mm بتطبع ورقتين تلقائياً: بون للعميل بالأسعار، وبون للمطبخ بدون أسعار وبخط ضخم للملاحظات!";
   } else if (q.includes("وهمي") || q.includes("حماية") || q.includes("أمان") || q.includes("سبام")) {
     learnedTag = "مهتم بمنظومة الأمان";
+    recommendedPlan = "growth";
     reply =
       "دي أهم نقطة عندنا ومأمنينها بـ 3 طبقات: أوردرات الصالة مبتتقبلش غير لو العميل جوه المطعم فعلاً (Geofencing في نطاق 80 متر) + كود جلسة يومي متغير. أما الدليفري فمبيطبعش غير بعد تأكيد الـ OTP وموافقة الكاشير يدوياً.";
-  } else if (q.includes("باقة") || q.includes("سعر") || q.includes("نمو") || q.includes("أعمال") || q.includes("فلوس")) {
+  } else if (q.includes("باقة") || q.includes("سعر") || q.includes("نمو") || q.includes("أعمال") || q.includes("فلوس") || q.includes("ألترا") || q.includes("برو") || q.includes("مجاني") || q.includes("ستارتر")) {
     learnedTag = "مقارنة الباقات والأسعار";
+    recommendedPlan =
+      q.includes("أعمال") || q.includes("ألترا") || q.includes("ultra") || q.includes("كبير") || q.includes("فروع")
+        ? "business"
+        : q.includes("مجان") || q.includes("ستارتر") || q.includes("تجرب")
+        ? "free"
+        : "growth";
     reply =
-      "عندنا 3 باقات بـ 0% عمولة: البداية (0 ج.م للعرض فقط)، باقة النمو (499 ج.م/شهر أو 4,788 ج.م سنوياً — فيها الصالة والدليفري والكاشير والطباعة والحماية)، وباقة الأعمال (1,199 ج.م/شهر أو 11,508 ج.م سنوياً — بتزود شاشة المطبخ KDS والـ AI وتقارير Z-Report).";
+      "عندنا 3 باقات بـ 0% عمولة: البداية (0 ج.م للعرض فقط)، باقة PRO النمو (499 ج.م/شهر — فيها الصالة والدليفري والكاشير والطباعة والحماية)، وباقة ULTRA الأعمال (1,199 ج.م/شهر — بتزود شاشة المطبخ KDS والـ AI وتقارير Z-Report).";
   } else if (q.includes("توفير") || q.includes("تطبيق") || q.includes("عمولة") || q.includes("طلب")) {
     learnedTag = "حساب التوفير ضد تطبيقات التوصيل";
     reply =
@@ -43,7 +52,7 @@ function melorLocalFallback(message: string) {
       "أهلاً بيك! أنا ميلور، مستشارك في سُفرة. أقدر أشرحلك إزاي تشغل المنيو الـ 3D والكاشير بـ 0% عمولة، أو إزاي تطبع للمطبخ من غير شاشة مطبخ، أو أرشحلك أنسب باقة لمطعمك. تحب نبدأ بإيه؟";
   }
 
-  return { reply, learnedTag, source: "local" };
+  return { reply, learnedTag, recommendedPlan, source: "local" };
 }
 
 export async function POST(req: NextRequest) {
@@ -67,7 +76,7 @@ export async function POST(req: NextRequest) {
 ذاكرة العميل الحالية: ${memory.join(" | ") || "زائر جديد"}
 
 رد بصيغة JSON فقط بدون markdown:
-{"reply": "ردك بالعامية المصرية", "learnedTag": "معلومة مختصرة اتعلمتها عن اهتمام العميل أو فارغ"}`;
+{"reply": "ردك بالعامية المصرية", "learnedTag": "معلومة مختصرة اتعلمتها عن اهتمام العميل أو فارغ", "recommendedPlan": "free | growth | business | null (اكتب اسم الباقة لو العميل بيسأل عن باقة أو رشحتله باقة، غير كده null)"}`;
 
     const contents = [
       ...history.slice(-6).map((h) => ({
@@ -99,6 +108,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       reply: parsed.reply || melorLocalFallback(message).reply,
       learnedTag: parsed.learnedTag || "",
+      recommendedPlan:
+        parsed.recommendedPlan === "free" ||
+        parsed.recommendedPlan === "growth" ||
+        parsed.recommendedPlan === "business"
+          ? parsed.recommendedPlan
+          : undefined,
       source: "gemini",
     });
   } catch {

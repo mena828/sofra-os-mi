@@ -167,6 +167,12 @@ export function AuthSubscriptionModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [dupField, setDupField] = useState<"phone" | "email" | "both" | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+  const [googleSession, setGoogleSession] = useState<{
+    email: string;
+    name?: string;
+    token?: string;
+  } | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   // Email OTP Verification State
   const [otpCode, setOtpCode] = useState("");
@@ -191,8 +197,97 @@ export function AuthSubscriptionModal({
     allowRegistrations: true,
   });
 
+  const handleGoogleOwnerLogin = React.useCallback(
+    async (tokenOverride?: string) => {
+      const token =
+        tokenOverride ||
+        googleSession?.token ||
+        (typeof window !== "undefined" ? localStorage.getItem("sofra_google_access_token") || "" : "");
+      if (!token) {
+        const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        if (!supaUrl) {
+          setFormError("خدمة Google OAuth غير مهيأة حالياً");
+          return;
+        }
+        try {
+          sessionStorage.setItem(
+            "sofra_auth_draft",
+            JSON.stringify({ mode: "login", plan, billing, autoGoogleLogin: true })
+          );
+        } catch {
+          // ignore
+        }
+        const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+        window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+          redirectTo
+        )}`;
+        return;
+      }
+
+      setGoogleLoading(true);
+      setFormError(null);
+      try {
+        const res = await fetch("/api/auth-restaurant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "google-login", accessToken: token }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok && data.state) {
+          switchRestaurantState(data.state);
+          onClose();
+          router.push("/dashboard");
+          return;
+        }
+        if (res.status === 404 && data.notRegistered) {
+          if (data.email) setEmail(data.email);
+          setMode("register");
+          setFormError(
+            `حساب Google (${data.email || ""}) مش مسجل بمطعم لسه — كمل بيانات مطعمك هنا وإيميلك اتوثق بالفعل!`
+          );
+          return;
+        }
+        setFormError(data.error || "تعذر تسجيل الدخول بحساب Google");
+      } catch {
+        setFormError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [billing, googleSession?.token, onClose, plan, router, switchRestaurantState]
+  );
+
+  const startGoogleRegisterOAuth = () => {
+    const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supaUrl) {
+      setFormError("خدمة Google OAuth غير مهيأة حالياً");
+      return;
+    }
+    try {
+      sessionStorage.setItem(
+        "sofra_auth_draft",
+        JSON.stringify({
+          mode: "register",
+          plan,
+          billing,
+          nameAr,
+          city,
+          phone,
+          password,
+        })
+      );
+    } catch {
+      // ignore
+    }
+    const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+    window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+      redirectTo
+    )}`;
+  };
+
   React.useEffect(() => {
     if (isOpen) {
+      let effectiveMode = initialMode;
       setMode(initialMode);
       setPlan(initialPlan);
       setBilling(initialBilling);
@@ -202,6 +297,91 @@ export function AuthSubscriptionModal({
       setOtpError(null);
       setOtpCode("");
       setOtpDemoHint(null);
+
+      // Restore draft if returning from Google OAuth redirect
+      let autoLoginAfterRestore = false;
+      try {
+        const rawDraft = sessionStorage.getItem("sofra_auth_draft");
+        if (rawDraft) {
+          const draft = JSON.parse(rawDraft) as {
+            mode?: "login" | "register";
+            plan?: PlanTier;
+            billing?: "monthly" | "yearly";
+            nameAr?: string;
+            city?: string;
+            phone?: string;
+            password?: string;
+            autoGoogleLogin?: boolean;
+          };
+          if (draft.mode) {
+            effectiveMode = draft.mode;
+            setMode(draft.mode);
+          }
+          if (draft.plan) setPlan(draft.plan);
+          if (draft.billing) setBilling(draft.billing);
+          if (draft.nameAr) setNameAr(draft.nameAr);
+          if (draft.city) setCity(draft.city);
+          if (draft.phone) setPhone(draft.phone);
+          if (draft.password) setPassword(draft.password);
+          autoLoginAfterRestore = Boolean(draft.autoGoogleLogin);
+          sessionStorage.removeItem("sofra_auth_draft");
+        }
+      } catch {
+        // ignore
+      }
+
+      // Check existing Google session (e.g. signed in via Melor AI) or hash token
+      const applyGoogleSession = (gEmail: string, gName?: string, gToken?: string) => {
+        if (!gEmail) return;
+        setGoogleSession({ email: gEmail.toLowerCase(), name: gName, token: gToken });
+        if (effectiveMode === "register") {
+          setEmail(gEmail.toLowerCase());
+        }
+        if (autoLoginAfterRestore && gToken) {
+          handleGoogleOwnerLogin(gToken);
+        }
+      };
+
+      const savedToken = localStorage.getItem("sofra_google_access_token") || "";
+      try {
+        const rawUser = localStorage.getItem("sofra_google_user_v1");
+        if (rawUser) {
+          const parsed = JSON.parse(rawUser) as { email?: string; name?: string };
+          if (parsed?.email) {
+            applyGoogleSession(parsed.email, parsed.name, savedToken || undefined);
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      const hash = window.location.hash;
+      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const supaKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (hash && hash.includes("access_token=") && supaUrl && supaKey) {
+        const token = new URLSearchParams(hash.replace(/^#/, "")).get("access_token");
+        if (token) {
+          fetch(`${supaUrl}/auth/v1/user`, {
+            headers: { apikey: supaKey, Authorization: `Bearer ${token}` },
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((u) => {
+              if (u?.email) {
+                const uObj = {
+                  email: String(u.email).toLowerCase(),
+                  name: u.user_metadata?.full_name || String(u.email).split("@")[0],
+                  avatar: u.user_metadata?.avatar_url,
+                };
+                localStorage.setItem("sofra_google_user_v1", JSON.stringify(uObj));
+                localStorage.setItem("sofra_google_access_token", token);
+                applyGoogleSession(uObj.email, uObj.name, token);
+                window.history.replaceState(null, "", window.location.pathname + window.location.search);
+              }
+            })
+            .catch(() => {});
+        }
+      }
+
       fetch("/api/platform-config", { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
@@ -217,7 +397,7 @@ export function AuthSubscriptionModal({
         })
         .catch(() => {});
     }
-  }, [isOpen, initialMode, initialPlan, initialBilling]);
+  }, [isOpen, initialMode, initialPlan, initialBilling, handleGoogleOwnerLogin]);
 
   const planPrices = {
     free: { monthly: 0, yearlyPerMonth: 0, yearlyTotal: 0, label: "ستارتر", badge: "FREE" },
@@ -364,6 +544,31 @@ export function AuthSubscriptionModal({
       }
     } catch {
       // fallback to cleanSlug
+    }
+
+    const isGoogleVerifiedEmail =
+      Boolean(googleSession?.email) &&
+      cleanEmailInput === googleSession!.email.toLowerCase();
+
+    if (isGoogleVerifiedEmail) {
+      const cleanPhone = phone.replace(/\D/g, "").replace(/^0020/, "0").replace(/^20(?=1\d{9}$)/, "0");
+      setVerifiedSlug(finalSlug);
+      if (plan === "free") {
+        createNewRestaurant({
+          nameAr: nameAr.trim() || "مطعم سُفرة",
+          slug: finalSlug,
+          city,
+          plan: "free",
+          ownerEmail: cleanEmailInput,
+          ownerPhone: cleanPhone || phone.trim(),
+          ownerPassword: password,
+        });
+        onClose();
+        router.push("/dashboard");
+      } else {
+        setStep("payment");
+      }
+      return;
     }
 
     setLoginLoading(true);
@@ -814,22 +1019,50 @@ export function AuthSubscriptionModal({
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-bold text-zinc-300 mb-1">
-                          البريد الإلكتروني
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="block text-xs font-bold text-zinc-300">
+                            البريد الإلكتروني
+                          </label>
+                          {mode === "register" &&
+                            googleSession?.email &&
+                            email.trim().toLowerCase() === googleSession.email.toLowerCase() && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                                <Check className="h-3 w-3" /> موثق عبر Google (بدون OTP)
+                              </span>
+                            )}
+                        </div>
                         <input
                           type="email"
                           dir="ltr"
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                          onChange={(e) => {
+                            setDupField(null);
+                            setEmail(e.target.value);
+                          }}
                           placeholder="owner@gmail.com"
                           required
                           className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
                             dupField === "email" || dupField === "both"
                               ? "border-rose-500 focus:border-rose-400"
+                              : mode === "register" &&
+                                googleSession?.email &&
+                                email.trim().toLowerCase() === googleSession.email.toLowerCase()
+                              ? "border-emerald-500/60 focus:border-emerald-400"
                               : "border-white/15 focus:border-amber-500"
                           }`}
                         />
+                        {mode === "register" &&
+                          (!googleSession?.email ||
+                            email.trim().toLowerCase() !== googleSession.email.toLowerCase()) && (
+                            <button
+                              type="button"
+                              onClick={startGoogleRegisterOAuth}
+                              className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                            >
+                              <span className="font-black text-amber-400">G</span>
+                              <span>توثيق فوري بحساب Google (بدون كود OTP)</span>
+                            </button>
+                          )}
                       </div>
 
                       <div>
@@ -877,17 +1110,30 @@ export function AuthSubscriptionModal({
 
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 py-3 text-sm font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2"
+                    disabled={loginLoading}
+                    className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 py-3 text-sm font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {mode === "login" || mode === "staff" ? (
                       <>
                         <Lock className="h-4 w-4" />
-                        <span>{mode === "staff" ? "دخول الموظف للشاشة" : "تسجيل الدخول"}</span>
+                        <span>
+                          {loginLoading
+                            ? "جاري التحقق..."
+                            : mode === "staff"
+                            ? "دخول الموظف للشاشة"
+                            : "تسجيل الدخول"}
+                        </span>
                       </>
                     ) : plan === "free" ? (
                       <>
                         <CheckCircle2 className="h-4 w-4" />
                         <span>تفعيل باقة ستارتر المجانية والبدء</span>
+                      </>
+                    ) : googleSession?.email &&
+                      email.trim().toLowerCase() === googleSession.email.toLowerCase() ? (
+                      <>
+                        <CreditCard className="h-4 w-4" />
+                        <span>المتابعة للدفع وتفعيل الباقة ({amountDue.toLocaleString()} ج.م)</span>
                       </>
                     ) : (
                       <>
@@ -896,6 +1142,41 @@ export function AuthSubscriptionModal({
                       </>
                     )}
                   </button>
+
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      disabled={googleLoading}
+                      onClick={() => handleGoogleOwnerLogin()}
+                      className="w-full rounded-xl border border-white/15 bg-white text-zinc-950 py-2.5 text-xs font-black hover:bg-zinc-100 transition flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+                    >
+                      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                        <path
+                          fill="#4285F4"
+                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                        />
+                      </svg>
+                      <span>
+                        {googleLoading
+                          ? "جاري الدخول بحساب Google..."
+                          : googleSession?.email
+                          ? `الدخول السريع بـ Google (${googleSession.email})`
+                          : "الدخول السريع بحساب Google"}
+                      </span>
+                    </button>
+                  )}
                 </form>
               </>
             ) : step === "otp" ? (

@@ -67,6 +67,7 @@ function CloudPOSInner() {
   const [inspectorTab, setInspectorTab] = useState<"details" | "receipt">("details");
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
   const [isOnline, setIsOnline] = useState(true);
+  const [pendingOfflineSync, setPendingOfflineSync] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [now, setNow] = useState<number>(0);
   const router = useRouter();
@@ -83,6 +84,30 @@ function CloudPOSInner() {
   const [serialStatus, setSerialStatus] = useState<string | null>(null);
   const [printToast, setPrintToast] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOnline(navigator.onLine);
+    try {
+      setPendingOfflineSync(Boolean(localStorage.getItem("sofra_offline_sync_queue")));
+    } catch {
+      // ignore
+    }
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    const onSyncEvent = (ev: Event) => {
+      const pending = Boolean((ev as CustomEvent<{ pending?: boolean }>).detail?.pending);
+      setPendingOfflineSync(pending);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("sofra:offline-sync", onSyncEvent);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("sofra:offline-sync", onSyncEvent);
+    };
+  }, []);
 
   const prevOrderCountRef = useRef(orders.length);
   const prevWaiterCountRef = useRef(waiterCalls.filter((w) => !w.resolved).length);
@@ -378,6 +403,22 @@ function CloudPOSInner() {
                   <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300">
                     POS TERMINAL
                   </span>
+                  {!isOnline ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                      أوفلاين — محفوظ محلياً
+                    </span>
+                  ) : pendingOfflineSync ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
+                      جاري مزامنة الأوردرات...
+                    </span>
+                  ) : (
+                    <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      متصل لحظياً
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-zinc-400">
                   <span>الكاشير: {shift.cashierName}</span>

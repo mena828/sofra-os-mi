@@ -115,8 +115,33 @@ function buildSecurityEmailHtml(opts: {
 }
 
 async function sendSecurityEmail(to: string, subject: string, html: string) {
+  if (!to) return false;
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
+    try {
+      const senderEmail = process.env.BREVO_SENDER_EMAIL || "minaemad4p@gmail.com";
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "SofraOS Security | سُفرة", email: senderEmail },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (res.ok) return true;
+    } catch {
+      // fall through to Resend if configured
+    }
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey || !to) return false;
+  if (!apiKey) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -244,7 +269,7 @@ export async function GET(req: Request) {
       gemini: Boolean(process.env.GEMINI_API_KEY),
       firebaseOtp: Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
       customRecoveryKeySet: Boolean(process.env.ADMIN_RECOVERY_KEY),
-      emailAlertsConfigured: Boolean(process.env.RESEND_API_KEY),
+      emailAlertsConfigured: Boolean(process.env.BREVO_API_KEY || process.env.RESEND_API_KEY),
     },
   });
 }
@@ -446,9 +471,9 @@ export async function POST(req: Request) {
       if (!targetEmail) {
         return NextResponse.json({ ok: false, error: "أدخل الإيميل أولاً" }, { status: 400 });
       }
-      if (!process.env.RESEND_API_KEY) {
+      if (!process.env.BREVO_API_KEY && !process.env.RESEND_API_KEY) {
         return NextResponse.json(
-          { ok: false, error: "أضف RESEND_API_KEY في Vercel أولاً لتفعيل الإرسال الفعلي" },
+          { ok: false, error: "أضف BREVO_API_KEY أو RESEND_API_KEY في Vercel أولاً لتفعيل الإرسال الفعلي" },
           { status: 400 }
         );
       }
@@ -469,7 +494,10 @@ export async function POST(req: Request) {
           isTest: true,
         })
       );
-      return NextResponse.json({ ok: sent, error: sent ? undefined : "فشل الإرسال — تأكد من صحة RESEND_API_KEY" });
+      return NextResponse.json({
+        ok: sent,
+        error: sent ? undefined : "فشل الإرسال — تأكد من صحة BREVO_API_KEY أو RESEND_API_KEY",
+      });
     }
 
     if (body.action === "compress-tenant") {

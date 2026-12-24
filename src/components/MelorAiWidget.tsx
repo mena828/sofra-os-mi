@@ -9,6 +9,7 @@ interface ChatMsg {
   id: string;
   role: "user" | "bot";
   text: string;
+  recommendedPlan?: "free" | "growth" | "business";
 }
 
 interface GoogleUser {
@@ -91,7 +92,10 @@ export function MelorAiWidget({
               };
               setGoogleUser(userObj);
               localStorage.setItem(GOOGLE_USER_KEY, JSON.stringify(userObj));
-              setOpen(true);
+              localStorage.setItem("sofra_google_access_token", token);
+              if (!sessionStorage.getItem("sofra_auth_draft")) {
+                setOpen(true);
+              }
               window.history.replaceState(null, "", window.location.pathname + window.location.search);
             }
           })
@@ -153,7 +157,17 @@ export function MelorAiWidget({
 
       setMessages((prev) => [
         ...prev,
-        { id: `b-${Date.now() + 1}`, role: "bot", text: data.reply },
+        {
+          id: `b-${Date.now() + 1}`,
+          role: "bot",
+          text: data.reply,
+          recommendedPlan:
+            data.recommendedPlan === "free" ||
+            data.recommendedPlan === "growth" ||
+            data.recommendedPlan === "business"
+              ? data.recommendedPlan
+              : undefined,
+        },
       ]);
     } catch {
       setMessages((prev) => [
@@ -286,6 +300,29 @@ export function MelorAiWidget({
                     }`}
                   >
                     {m.text}
+                    {m.recommendedPlan && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          window.dispatchEvent(
+                            new CustomEvent("sofra:open-auth", {
+                              detail: { mode: "register", plan: m.recommendedPlan },
+                            })
+                          );
+                        }}
+                        className="mt-2.5 w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 shadow-md hover:brightness-110 transition flex items-center justify-center gap-1.5"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>
+                          {m.recommendedPlan === "free"
+                            ? "افتح التسجيل على باقة ستارتر المجانية ←"
+                            : m.recommendedPlan === "business"
+                            ? "افتح التسجيل على باقة سُفرة ULTRA ←"
+                            : "افتح التسجيل على باقة سُفرة PRO ←"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

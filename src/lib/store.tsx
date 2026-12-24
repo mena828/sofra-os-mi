@@ -388,14 +388,72 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       }
       // Never persist public demo ("nile-grill") changes to Supabase so each visitor gets a clean demo on refresh
       if (!isDemoTenant) {
-        fetch("/api/tenant-sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slug: next.restaurant.slug, state: next }),
-        }).catch(() => {});
+        const queueOfflineSnapshot = () => {
+          try {
+            localStorage.setItem(
+              "sofra_offline_sync_queue",
+              JSON.stringify({ slug: next.restaurant.slug, state: next, queuedAt: Date.now() })
+            );
+            window.dispatchEvent(new CustomEvent("sofra:offline-sync", { detail: { pending: true } }));
+          } catch {
+            // ignore storage errors
+          }
+        };
+
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          queueOfflineSnapshot();
+        } else {
+          fetch("/api/tenant-sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slug: next.restaurant.slug, state: next }),
+          })
+            .then((res) => {
+              if (!res.ok) queueOfflineSnapshot();
+            })
+            .catch(() => {
+              queueOfflineSnapshot();
+            });
+        }
       }
       return next;
     });
+  }, []);
+
+  // Auto-flush queued offline mutations when internet connection returns
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const flushOfflineQueue = async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      try {
+        const raw = localStorage.getItem("sofra_offline_sync_queue");
+        if (!raw) return;
+        const queued = JSON.parse(raw) as { slug?: string; state?: unknown };
+        if (!queued?.slug || !queued?.state || queued.slug === "nile-grill") {
+          localStorage.removeItem("sofra_offline_sync_queue");
+          return;
+        }
+        const res = await fetch("/api/tenant-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: queued.slug, state: queued.state }),
+        });
+        if (res.ok) {
+          localStorage.removeItem("sofra_offline_sync_queue");
+          window.dispatchEvent(new CustomEvent("sofra:offline-sync", { detail: { pending: false } }));
+        }
+      } catch {
+        // retry on next online event / interval
+      }
+    };
+
+    flushOfflineQueue();
+    window.addEventListener("online", flushOfflineQueue);
+    const timer = window.setInterval(flushOfflineQueue, 12000);
+    return () => {
+      window.removeEventListener("online", flushOfflineQueue);
+      window.clearInterval(timer);
+    };
   }, []);
 
   const updateRestaurant = useCallback(

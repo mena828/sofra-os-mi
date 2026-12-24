@@ -402,7 +402,33 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       let mimeType = "image/jpeg";
 
       if (file) {
-        if (file.type.startsWith("image/") || file.type === "application/pdf") {
+        if (file.type.startsWith("image/")) {
+          mimeType = "image/jpeg";
+          imageBase64 = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const dataUrl = String(reader.result || "");
+              const img = new Image();
+              img.onload = () => {
+                const maxW = 1600;
+                const scale = img.width > maxW ? maxW / img.width : 1;
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                const ctx = canvas.getContext("2d");
+                if (ctx) {
+                  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                  resolve(canvas.toDataURL("image/jpeg", 0.82));
+                } else {
+                  resolve(dataUrl);
+                }
+              };
+              img.onerror = () => resolve(dataUrl);
+              img.src = dataUrl;
+            };
+            reader.readAsDataURL(file);
+          });
+        } else if (file.type === "application/pdf") {
           mimeType = file.type;
           imageBase64 = await new Promise<string>((resolve) => {
             const reader = new FileReader();
@@ -3778,9 +3804,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 rounded-xl border border-dashed border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 cursor-pointer hover:bg-amber-500/15">
+              <label className="flex items-center gap-2 rounded-xl border border-dashed border-amber-500/60 bg-amber-500/15 px-4 py-2.5 text-xs font-black text-amber-300 cursor-pointer hover:bg-amber-500/20 transition">
                 <Upload className="h-4 w-4" />
-                <span>اختر ملف (PDF / صورة منيو / CSV / JSON)</span>
+                <span>رفع صورة المنيو للتحليل المباشر بالـ AI (أو PDF / CSV)</span>
                 <input
                   type="file"
                   accept=".csv,.txt,.json,.pdf,image/*"
@@ -3788,6 +3814,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) handleImportAnalyze(f);
+                    e.target.value = "";
                   }}
                 />
               </label>
@@ -3816,6 +3843,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <p>2. هات النتيجة اللي هيديهالك Gemini والصقها في المربع تحت واضغط <strong>«تحليل بالـ AI»</strong>.</p>
               <p className="text-amber-300">3. الصور بتنزل افتراضية حسب القسم، وتقدر ترفع صورة كل صنف هنا مباشرة أو تعدّلها لاحقاً من قائمة الأصناف!</p>
             </div>
+
+            {importLoading && (
+              <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-bold text-amber-200">
+                <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                <span>جاري تحليل المنيو بالذكاء الاصطناعي (Gemini Vision) واستخراج الأصناف والأسعار...</span>
+              </div>
+            )}
 
             {importNotice && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-bold text-amber-200">

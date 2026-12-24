@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
@@ -49,6 +49,38 @@ export default function LandingPage() {
     mode: "login" | "register";
     plan: PlanTier;
   }>({ open: false, mode: "register", plan: "growth" });
+
+  useEffect(() => {
+    try {
+      const rawDraft = sessionStorage.getItem("sofra_auth_draft");
+      if (rawDraft) {
+        const draft = JSON.parse(rawDraft) as {
+          mode?: "login" | "register";
+          plan?: PlanTier;
+          billing?: "monthly" | "yearly";
+        };
+        if (draft.billing) setBillingCycle(draft.billing);
+        setAuthModal({
+          open: true,
+          mode: draft.mode || "register",
+          plan: draft.plan || "growth",
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    const handleOpenAuth = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mode?: "login" | "register"; plan?: PlanTier }>).detail;
+      setAuthModal({
+        open: true,
+        mode: detail?.mode || "register",
+        plan: detail?.plan || "growth",
+      });
+    };
+    window.addEventListener("sofra:open-auth", handleOpenAuth);
+    return () => window.removeEventListener("sofra:open-auth", handleOpenAuth);
+  }, []);
   const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
   const [btnHovered, setBtnHovered] = useState(false);
 
