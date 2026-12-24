@@ -5,7 +5,7 @@ import {
   upsertOrdersBatch,
   upsertTenantState,
 } from "@/lib/supabaseRest";
-import { sanitizeTenantState } from "@/lib/security";
+import { sanitizeTenantState, verifySessionToken } from "@/lib/security";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -28,11 +28,12 @@ export async function GET(req: Request) {
       updatedAt: remote.updatedAt,
     });
   }
+  const isOwner = verifySessionToken(req.headers.get("cookie"), slug);
   return NextResponse.json({
     configured: true,
     found: true,
     changed: true,
-    state: sanitizeTenantState(remote.state as Record<string, unknown>),
+    state: sanitizeTenantState(remote.state as Record<string, unknown>, isOwner),
     updatedAt: remote.updatedAt,
   });
 }

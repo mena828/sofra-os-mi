@@ -273,7 +273,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         ws = new WebSocket(
           `wss://${wsHost}/realtime/v1/websocket?apikey=${encodeURIComponent(sbKey)}&vsn=1.0.0`
         );
-        const topic = `realtime:public:sofra_tenants`;
+        const topic = `realtime:public:sofra_public_pulse`;
         ws.onopen = () => {
           wsConnected = true;
           ws?.send(
@@ -286,7 +286,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                     {
                       event: "*",
                       schema: "public",
-                      table: "sofra_tenants",
+                      table: "sofra_public_pulse",
                       filter: `slug=eq.${state.restaurant.slug}`,
                     },
                   ],
@@ -305,15 +305,19 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           try {
             if (Date.now() - lastLocalWriteAtRef.current < 2000) return;
             const parsed = JSON.parse(msg.data);
-            const record = parsed?.payload?.data?.record;
-            if (record?.state?.restaurant && record?.updated_at) {
-              lastRemoteUpdatedRef.current = record.updated_at;
-              setState(record.state);
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(record.state));
-              } catch {
-                // ignore
-              }
+            const record = parsed?.payload?.data?.record as
+              | { is_open?: boolean; delivery_paused?: boolean; updated_at?: string }
+              | undefined;
+            if (record && typeof record.is_open === "boolean") {
+              setState((prev) => ({
+                ...prev,
+                restaurant: {
+                  ...prev.restaurant,
+                  isOpen: record.is_open!,
+                  deliveryPaused: Boolean(record.delivery_paused),
+                },
+              }));
+              syncOnce();
             }
           } catch {
             // ignore non-record frames
@@ -734,8 +738,37 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           subscriptionMonths: 1,
           subscriptionEndsAt: Date.now() + 30 * 86400000,
         },
-        categories: DEFAULT_CATEGORIES,
-        menuItems: DEFAULT_MENU_ITEMS,
+        categories: [
+          { id: "cat-main", nameAr: "الأطباق الرئيسية", nameEn: "Main Dishes", icon: "🍽️", active: true },
+          { id: "cat-drinks", nameAr: "المشروبات", nameEn: "Drinks", icon: "🥤", active: true },
+        ],
+        menuItems: [
+          {
+            id: `item-${Date.now()}-1`,
+            categoryId: "cat-main",
+            nameAr: "وجبة مميزة (صنف تجريبي)",
+            nameEn: "Signature Dish (Sample)",
+            descAr: "صنف افتراضي يمكنك تعديله أو حذفه وإضافة أصناف مطعمك من لوحة التحكم.",
+            descEn: "Sample dish — edit or replace with your own menu items.",
+            price: 120,
+            image: "",
+            available: true,
+            isPopular: true,
+            addons: [],
+          },
+          {
+            id: `item-${Date.now()}-2`,
+            categoryId: "cat-drinks",
+            nameAr: "مشروب طازج (صنف تجريبي)",
+            nameEn: "Fresh Drink (Sample)",
+            descAr: "مشروب افتراضي قابل للتعديل من إدارة المنيو.",
+            descEn: "Sample drink — edit from Menu Management.",
+            price: 35,
+            image: "",
+            available: true,
+            addons: [],
+          },
+        ],
         orders: [],
         waiterCalls: [],
         shift: {

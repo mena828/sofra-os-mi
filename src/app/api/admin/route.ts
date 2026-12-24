@@ -4,6 +4,7 @@ import {
   deleteTenantState,
   fetchAllTenants,
   fetchTenantState,
+  isServiceRoleConfigured,
   isSupabaseConfigured,
   purgeStaleGpsPairs,
   upsertTenantState,
@@ -316,6 +317,7 @@ export async function GET(req: Request) {
     },
     health: {
       supabase: isSupabaseConfigured(),
+      serviceRoleConfigured: isServiceRoleConfigured(),
       gemini: Boolean(process.env.GEMINI_API_KEY),
       firebaseOtp: Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
       customRecoveryKeySet: Boolean(process.env.ADMIN_RECOVERY_KEY),

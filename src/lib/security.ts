@@ -69,13 +69,23 @@ export function verifySessionToken(cookieHeader: string | null, expectedSlug: st
 
 /**
  * Strip sensitive credentials before returning tenant state over public GET sync.
+ * When `isOwnerOrAdmin` is false, also strips PII (ownerEmail, ownerPhone, PINs).
  */
-export function sanitizeTenantState<T extends Record<string, unknown>>(state: T): T {
+export function sanitizeTenantState<T extends Record<string, unknown>>(
+  state: T,
+  isOwnerOrAdmin = false
+): T {
   if (!state || typeof state !== "object") return state;
   const clone = { ...state } as Record<string, unknown>;
   if (clone.restaurant && typeof clone.restaurant === "object") {
     const rest = { ...(clone.restaurant as Record<string, unknown>) };
     delete rest.ownerPassword;
+    if (!isOwnerOrAdmin) {
+      delete rest.ownerEmail;
+      delete rest.ownerPhone;
+      delete rest.managerPasscode;
+      delete rest.screenPins;
+    }
     clone.restaurant = rest;
   }
   if (Array.isArray(clone.staffAccounts)) {

@@ -1,18 +1,23 @@
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const SUPABASE_SERVICE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(SUPABASE_URL && SUPABASE_KEY);
+  return Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY);
+}
+
+export function isServiceRoleConfigured(): boolean {
+  return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 function getHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = {
-    apikey: SUPABASE_KEY,
+    apikey: SUPABASE_SERVICE_KEY,
     "Content-Type": "application/json",
     ...extra,
   };
-  if (SUPABASE_KEY.startsWith("eyJ")) {
-    headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+  if (SUPABASE_SERVICE_KEY.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${SUPABASE_SERVICE_KEY}`;
   }
   return headers;
 }
@@ -33,18 +38,90 @@ export async function fetchTenantState<T>(slug: string): Promise<{ state: T; upd
   }
 }
 
-export async function upsertTenantState<T>(slug: string, state: T): Promise<boolean> {
+export async function upsertTenantState<T>(
+  slug: string,
+  state: T,
+  expectedUpdatedAt?: string
+): Promise<boolean> {
   if (!isSupabaseConfigured() || !slug) return false;
   try {
+    const nowIso = new Date().toISOString();
+    const rest = (state as {
+      restaurant?: {
+        plan?: string;
+        subscriptionEndsAt?: number;
+        isSuspended?: boolean;
+        isOpen?: boolean;
+        deliveryPaused?: boolean;
+        referredByCode?: string;
+      };
+    })?.restaurant;
+
+    const payload: Record<string, unknown> = {
+      slug,
+      state,
+      updated_at: nowIso,
+      ...(rest
+        ? {
+            plan: rest.plan || "free",
+            plan_expires_at: rest.subscriptionEndsAt
+              ? new Date(rest.subscriptionEndsAt).toISOString()
+              : null,
+            is_suspended: Boolean(rest.isSuspended),
+            referral_code: rest.referredByCode || null,
+          }
+        : {}),
+    };
+
+    // Optimistic locking when expectedUpdatedAt is supplied (mitigates Last-Write-Wins)
+    if (expectedUpdatedAt) {
+      const patchRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/sofra_tenants?slug=eq.${encodeURIComponent(
+          slug
+        )}&updated_at=eq.${encodeURIComponent(expectedUpdatedAt)}`,
+        {
+          method: "PATCH",
+          headers: getHeaders({ Prefer: "return=representation" }),
+          body: JSON.stringify(payload),
+        }
+      );
+      if (patchRes.ok) {
+        const updated = (await patchRes.json()) as unknown[];
+        if (Array.isArray(updated) && updated.length > 0) {
+          if (slug !== "__sofra_super_admin__" && rest) {
+            fetch(`${SUPABASE_URL}/rest/v1/sofra_public_pulse`, {
+              method: "POST",
+              headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+              body: JSON.stringify({
+                slug,
+                is_open: rest.isOpen !== false,
+                delivery_paused: Boolean(rest.deliveryPaused),
+                updated_at: nowIso,
+              }),
+            }).catch(() => {});
+          }
+          return true;
+        }
+      }
+    }
+
     const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_tenants`, {
       method: "POST",
       headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
-      body: JSON.stringify({
-        slug,
-        state,
-        updated_at: new Date().toISOString(),
-      }),
+      body: JSON.stringify(payload),
     });
+    if (res.ok && slug !== "__sofra_super_admin__" && rest) {
+      fetch(`${SUPABASE_URL}/rest/v1/sofra_public_pulse`, {
+        method: "POST",
+        headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+        body: JSON.stringify({
+          slug,
+          is_open: rest.isOpen !== false,
+          delivery_paused: Boolean(rest.deliveryPaused),
+          updated_at: nowIso,
+        }),
+      }).catch(() => {});
+    }
     return res.ok;
   } catch {
     return false;
