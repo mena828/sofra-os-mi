@@ -2,14 +2,21 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
-import { FontFamilyKey, MenuItem, MenuTemplateKey, PlanTier, StaffRole } from "@/lib/types";
+import {
+  FontFamilyKey,
+  MenuItem,
+  MenuTemplateKey,
+  PlanTier,
+  RestaurantConfig,
+  StaffRole,
+} from "@/lib/types";
 import {
   LayoutDashboard,
   Palette,
@@ -154,7 +161,15 @@ export default function OwnerDashboardPage() {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [previewFont, setPreviewFont] = useState<FontFamilyKey | null>(null);
   const [brandingError, setBrandingError] = useState<string | null>(null);
+  const [floatingToast, setFloatingToast] = useState<string | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<RestaurantConfig["receiptConfig"] | null>(null);
+  const [previewReceiptLogo, setPreviewReceiptLogo] = useState<string | null>(null);
   const isStarterPlan = (restaurant.plan || "free") === "free";
+
+  const showFloatingToast = (msg: string) => {
+    setFloatingToast(msg);
+    setTimeout(() => setFloatingToast((prev) => (prev === msg ? null : prev)), 2200);
+  };
 
   const isFeatureLocked = (feature: "receipt" | "promos" | "delivery"): boolean => {
     const ov = restaurant.featureOverrides?.[feature];
@@ -644,18 +659,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       )}
 
       <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
-        {/* Sidebar Navigation */}
-        <aside className="no-scrollbar lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print min-w-0">
+        {/* Sticky Right Sidebar Navigation */}
+        <aside className="no-scrollbar lg:col-span-3 lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print min-w-0">
           {[
-            { id: "overview", label: "التقارير والـ Z-Report", icon: LayoutDashboard },
-            { id: "branding", label: "الهوية والقوالب الـ 3D", icon: Palette },
-            { id: "menu", label: "إدارة المنيو والأصناف", icon: UtensilsCrossed },
-            { id: "operations", label: "المطبخ، الضرائب والأمان", icon: ShieldCheck },
-            { id: "receipt", label: "مصمم البون الحراري", icon: Receipt },
-            { id: "staff", label: "طاقم العمل وروابط PIN", icon: Users },
-            { id: "qr", label: "مركز الـ QR والترابيزات", icon: QrCode },
-            { id: "promos", label: "كوبونات الخصم والـ AI", icon: Sparkles },
-            { id: "delivery", label: "مناطق التوصيل وأسعارها", icon: Bike },
+            { id: "overview", label: "التقارير والأرباح", icon: LayoutDashboard },
+            { id: "branding", label: "شكل المنيو والهوية", icon: Palette },
+            { id: "menu", label: "المنيو والأصناف", icon: UtensilsCrossed },
+            { id: "operations", label: "المطبخ والأمان", icon: ShieldCheck },
+            { id: "receipt", label: "مصمم البون", icon: Receipt },
+            { id: "staff", label: "الموظفين والشاشات", icon: Users },
+            { id: "qr", label: "الترابيزات والـ QR", icon: QrCode },
+            { id: "promos", label: "الخصومات والـ AI", icon: Sparkles },
+            { id: "delivery", label: "التوصيل والمناطق", icon: Bike },
             { id: "plans", label: "الباقات والاشتراك", icon: Crown },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -2616,88 +2631,59 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
           )}
 
-          {/* 5. DEDICATED RECEIPT DESIGNER TAB WITH LIVE 3D PREVIEW */}
-          {activeTab === "receipt" && (
+          {/* 5. DEDICATED RECEIPT DESIGNER TAB WITH LIVE 3D PREVIEW + STARTER BASIC RECEIPT */}
+          {activeTab === "receipt" && (() => {
+            const receiptLocked = isFeatureLocked("receipt");
+            const baseReceipt = restaurant.receiptConfig || {
+              paperWidth: "80mm" as const,
+              headerNote: restaurant.nameAr,
+              footerNote: "شكراً لزيارتكم",
+              printKitchenCopy: true,
+              showPricesOnCustomerCopy: true,
+              showLogoOnReceipt: true,
+              showQrOnReceipt: false,
+              fontSize: "md" as const,
+            };
+            const effectiveReceipt = receiptLocked ? (previewReceipt || baseReceipt) : baseReceipt;
+            const effectiveLogo = receiptLocked
+              ? previewReceiptLogo || restaurant.logoUrl
+              : restaurant.logoUrl;
+
+            const updateReceiptDesigner = (
+              patch: Partial<NonNullable<RestaurantConfig["receiptConfig"]>>
+            ) => {
+              const merged = { ...effectiveReceipt, ...patch };
+              if (receiptLocked) {
+                setPreviewReceipt(merged);
+                return;
+              }
+              updateRestaurant({ receiptConfig: merged });
+            };
+
+            return (
+            <div className="space-y-6">
             <div className="grid gap-6 xl:grid-cols-12 items-start">
               <div className="xl:col-span-7 rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5 relative">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div>
-                    <h2 className="text-lg font-black text-white">مصمم البون الحراري (Receipt Designer)</h2>
+                    <h2 className="text-lg font-black text-white">مصمم البون الحراري الاحترافي (PRO)</h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      خصص مقاس الورق والرسائل المطبوعة وشوف شكل البون لايف قبل الطباعة
+                      جرّب مقاس الورق وحجم الخط واللوجو وشوف شكل البون لايف قبل الطباعة
                     </p>
                   </div>
-                  {isFeatureLocked("receipt") && (
+                  {receiptLocked && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("plans")}
                       className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-3 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-400/25 transition"
                     >
                       <Lock className="h-3 w-3" />
-                      <span>التخصيص المتقدم مقفول — باقة PRO</span>
+                      <span>معاينة حرة — الحفظ في باقة PRO</span>
                     </button>
                   )}
                 </div>
 
-                {isFeatureLocked("receipt") && (
-                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <p className="text-xs font-black text-emerald-300">
-                        🧾 البون الأساسي (شغال مجاناً في باقة Starter)
-                      </p>
-                      <span className="text-[10px] font-bold text-zinc-400">
-                        يطبع مقاس الورق + اسم المطعم + رسالة أعلى البون (بدون لوجو أو QR أو فوتر مخصص)
-                      </span>
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-zinc-300 mb-1">مقاس الورق</label>
-                        <select
-                          value={restaurant.receiptConfig?.paperWidth || "80mm"}
-                          onChange={(e) =>
-                            updateRestaurant({
-                              receiptConfig: {
-                                ...restaurant.receiptConfig,
-                                paperWidth: e.target.value as "80mm" | "76mm" | "58mm" | "a4",
-                                headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                                footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                                printKitchenCopy: false,
-                                showPricesOnCustomerCopy: true,
-                              },
-                            })
-                          }
-                          className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
-                        >
-                          <option value="80mm">80mm قياسي</option>
-                          <option value="58mm">58mm بلوتوث</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-zinc-300 mb-1">رسالة أعلى البون</label>
-                        <input
-                          type="text"
-                          value={restaurant.receiptConfig?.headerNote || ""}
-                          onChange={(e) =>
-                            updateRestaurant({
-                              receiptConfig: {
-                                ...restaurant.receiptConfig,
-                                paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                                headerNote: e.target.value,
-                                footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                                printKitchenCopy: false,
-                                showPricesOnCustomerCopy: true,
-                              },
-                            })
-                          }
-                          placeholder={restaurant.nameAr}
-                          className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className={isFeatureLocked("receipt") ? "space-y-5 opacity-55 pointer-events-none select-none" : "space-y-5"}>
+                <div className="space-y-5">
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
@@ -2709,22 +2695,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         { id: "58mm", label: "58mm بلوتوث" },
                         { id: "a4", label: "A4 فاتورة" },
                       ].map((pw) => {
-                        const active = (restaurant.receiptConfig?.paperWidth || "80mm") === pw.id;
+                        const active = (effectiveReceipt.paperWidth || "80mm") === pw.id;
                         return (
                           <button
                             key={pw.id}
                             type="button"
                             onClick={() =>
-                              updateRestaurant({
-                                receiptConfig: {
-                                  ...restaurant.receiptConfig,
-                                  paperWidth: pw.id as "80mm" | "76mm" | "58mm" | "a4",
-                                  headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                                  footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                                  printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                                  showPricesOnCustomerCopy:
-                                    restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                                },
+                              updateReceiptDesigner({
+                                paperWidth: pw.id as "80mm" | "76mm" | "58mm" | "a4",
                               })
                             }
                             className={`rounded-xl border py-2 px-2 transition ${
@@ -2748,23 +2726,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         { id: "md", label: "متوسط" },
                         { id: "lg", label: "كبير" },
                       ].map((fs) => {
-                        const active = (restaurant.receiptConfig?.fontSize || "md") === fs.id;
+                        const active = (effectiveReceipt.fontSize || "md") === fs.id;
                         return (
                           <button
                             key={fs.id}
                             type="button"
                             onClick={() =>
-                              updateRestaurant({
-                                receiptConfig: {
-                                  ...restaurant.receiptConfig,
-                                  paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                                  headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                                  footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                                  printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                                  showPricesOnCustomerCopy:
-                                    restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                                  fontSize: fs.id as "sm" | "md" | "lg",
-                                },
+                              updateReceiptDesigner({
+                                fontSize: fs.id as "sm" | "md" | "lg",
                               })
                             }
                             className={`rounded-xl border py-2.5 transition ${
@@ -2785,7 +2754,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="rounded-2xl border border-white/10 bg-zinc-950/70 p-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={restaurant.logoUrl || "/images/nile-grill-logo.jpg"}
+                      src={effectiveLogo || "/images/nile-grill-logo.jpg"}
                       alt="Receipt Logo"
                       className="h-11 w-11 rounded-xl object-contain bg-white/5 p-1 border border-white/10 shrink-0"
                     />
@@ -2804,7 +2773,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         const f = e.target.files?.[0];
                         if (!f) return;
                         const compressed = await compressImageFile(f, 320, 0.82);
-                        updateRestaurant({ logoUrl: compressed });
+                        if (receiptLocked) {
+                          setPreviewReceiptLogo(compressed);
+                          showFloatingToast("بتعاين اللوجو دلوقتي — اشترك في PRO عشان يتحفظ على البون!");
+                        } else {
+                          updateRestaurant({ logoUrl: compressed });
+                        }
                       }}
                     />
                   </label>
@@ -2814,19 +2788,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   <label className="block text-xs font-bold text-zinc-400 mb-1.5">رسالة أعلى البون</label>
                   <input
                     type="text"
-                    value={restaurant.receiptConfig?.headerNote || ""}
-                    onChange={(e) =>
-                      updateRestaurant({
-                        receiptConfig: {
-                          paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                          headerNote: e.target.value,
-                          footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                          printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                          showPricesOnCustomerCopy:
-                            restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                        },
-                      })
-                    }
+                    value={effectiveReceipt.headerNote || ""}
+                    onChange={(e) => updateReceiptDesigner({ headerNote: e.target.value })}
                     className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white"
                   />
                 </div>
@@ -2835,19 +2798,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   <label className="block text-xs font-bold text-zinc-400 mb-1.5">رسالة أسفل البون</label>
                   <input
                     type="text"
-                    value={restaurant.receiptConfig?.footerNote || ""}
-                    onChange={(e) =>
-                      updateRestaurant({
-                        receiptConfig: {
-                          paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                          headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                          footerNote: e.target.value,
-                          printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                          showPricesOnCustomerCopy:
-                            restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                        },
-                      })
-                    }
+                    value={effectiveReceipt.footerNote || ""}
+                    onChange={(e) => updateReceiptDesigner({ footerNote: e.target.value })}
                     className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-sm text-white"
                   />
                 </div>
@@ -2859,27 +2811,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     { key: "printKitchenCopy", label: "طباعة نسخة مطبخ ثانية بدون أسعار تلقائياً", def: true },
                     { key: "showPricesOnCustomerCopy", label: "إظهار تفاصيل الأسعار في بون العميل", def: true },
                   ].map((sw) => {
-                    const val = (restaurant.receiptConfig?.[
+                    const val = (effectiveReceipt[
                       sw.key as "printKitchenCopy" | "showPricesOnCustomerCopy" | "showLogoOnReceipt" | "showQrOnReceipt"
                     ] ?? sw.def) as boolean;
                     return (
                       <button
                         key={sw.key}
                         type="button"
-                        onClick={() =>
-                          updateRestaurant({
-                            receiptConfig: {
-                              ...restaurant.receiptConfig,
-                              paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
-                              headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
-                              footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
-                              printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
-                              showPricesOnCustomerCopy:
-                                restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
-                              [sw.key]: !val,
-                            },
-                          })
-                        }
+                        onClick={() => updateReceiptDesigner({ [sw.key]: !val })}
                         className={`w-full flex items-center justify-between rounded-2xl border p-3.5 transition ${
                           val
                             ? "border-sky-500/40 bg-sky-500/[0.08]"
@@ -2906,21 +2845,35 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
                 <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-3 flex-wrap">
                   <p className="text-[11px] text-zinc-400">
-                    {isFeatureLocked("receipt")
-                      ? "تم اعتماد البون الأساسي — التخصيص المتقدم متاح في PRO"
+                    {receiptLocked
+                      ? "تقدر تجرب براحتك — الحفظ وتطبيق التصميم على الطابعة متاح في PRO"
                       : "البون المخصص متزامن مع طابعة الكاشير"}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
+                      if (receiptLocked) {
+                        showFloatingToast("👀 وضع المعاينة بس — اشترك في باقة PRO عشان تحفظ التصميم ده وتطبعه!");
+                        return;
+                      }
                       updateRestaurant({});
                       setSaveToast(true);
                       setTimeout(() => setSaveToast(false), 2500);
                     }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 px-5 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                    className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-black shadow-lg transition ${
+                      receiptLocked
+                        ? "border border-amber-400/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
+                        : "bg-gradient-to-r from-emerald-400 to-emerald-500 text-zinc-950 hover:brightness-110"
+                    }`}
                   >
-                    <Check className="h-4 w-4" />
-                    <span>{saveToast ? "تم اعتماد البون ✓" : "حفظ واعتماد البون"}</span>
+                    {receiptLocked ? <Lock className="h-3.5 w-3.5" /> : <Check className="h-4 w-4" />}
+                    <span>
+                      {receiptLocked
+                        ? "حفظ التصميم (مقفول — باقة PRO)"
+                        : saveToast
+                        ? "تم اعتماد البون ✓"
+                        : "حفظ واعتماد البون"}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -2935,27 +2888,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
                     style={{
                       transform: "perspective(1000px) rotateY(6deg)",
-                      width: (restaurant.receiptConfig?.paperWidth || "80mm") === "58mm" ? "240px" : "290px",
+                      width: (effectiveReceipt.paperWidth || "80mm") === "58mm" ? "240px" : "290px",
                     }}
                     className={`relative bg-white text-black rounded-2xl p-5 shadow-[0_25px_60px_rgba(0,0,0,0.85)] transition-all duration-300 ${
-                      restaurant.receiptConfig?.fontSize === "lg"
+                      effectiveReceipt.fontSize === "lg"
                         ? "text-sm"
-                        : restaurant.receiptConfig?.fontSize === "sm"
+                        : effectiveReceipt.fontSize === "sm"
                         ? "text-[10px]"
                         : "text-xs"
                     }`}
                   >
                     <div className="text-center border-b border-dashed border-black pb-2.5 mb-2.5">
-                      {(restaurant.receiptConfig?.showLogoOnReceipt ?? true) && restaurant.logoUrl && (
+                      {(effectiveReceipt.showLogoOnReceipt ?? true) && effectiveLogo && (
                         <img
-                          src={restaurant.logoUrl}
+                          src={effectiveLogo}
                           alt={restaurant.nameAr}
                           className="h-11 w-11 mx-auto mb-1.5 object-contain grayscale contrast-125"
                         />
                       )}
                       <p className="font-black text-base">{restaurant.nameAr}</p>
                       <p className="text-[10px] text-zinc-600 mt-0.5">
-                        {restaurant.receiptConfig?.headerNote || restaurant.nameAr}
+                        {effectiveReceipt.headerNote || restaurant.nameAr}
                       </p>
                       <p className="font-black text-xl mt-1.5">أوردر #104</p>
                       <p className="font-bold text-[11px]">صالة — ترابيزة 4</p>
@@ -2964,19 +2917,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <div className="space-y-1.5 border-b border-dashed border-black pb-2.5 mb-2.5">
                       <div className="flex justify-between">
                         <span>1× ميكس جريل النيل</span>
-                        {(restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true) && (
+                        {(effectiveReceipt.showPricesOnCustomerCopy ?? true) && (
                           <span className="font-bold">385</span>
                         )}
                       </div>
                       <div className="flex justify-between">
                         <span>2× كركديه أسواني</span>
-                        {(restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true) && (
+                        {(effectiveReceipt.showPricesOnCustomerCopy ?? true) && (
                           <span className="font-bold">90</span>
                         )}
                       </div>
                     </div>
 
-                    {(restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true) && (
+                    {(effectiveReceipt.showPricesOnCustomerCopy ?? true) && (
                       <div className="flex justify-between font-black text-sm border-b border-black pb-2 mb-2">
                         <span>الإجمالي</span>
                         <span>475 ج.م</span>
@@ -2984,10 +2937,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     )}
 
                     <p className="text-center text-[10px] text-zinc-700">
-                      {restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم"}
+                      {effectiveReceipt.footerNote || "شكراً لزيارتكم"}
                     </p>
 
-                    {restaurant.receiptConfig?.showQrOnReceipt && (
+                    {effectiveReceipt.showQrOnReceipt && (
                       <div className="mt-2.5 pt-2 border-t border-dashed border-zinc-400 flex flex-col items-center">
                         <QRCodeSVG value={`${baseUrl}/m/${restaurant.slug}?mode=delivery`} size={58} />
                         <span className="text-[9px] text-zinc-600 mt-1">امسح لطلب الدليفري أونلاين</span>
@@ -3004,7 +2957,100 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
               </div>
             </div>
-          )}
+
+            {/* Dedicated Basic Starter Receipt Card + Live Preview */}
+            <div className="rounded-2xl border border-emerald-500/25 bg-[#0E1117] p-6 grid gap-6 xl:grid-cols-12 items-center">
+              <div className="xl:col-span-7 space-y-4">
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-300 mb-2">
+                    ✓ شغال مجاناً في باقة Starter
+                  </span>
+                  <h3 className="text-base font-black text-white">
+                    البون الحراري العادي (اللي بيطبع في الباقة المجانية)
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    بون بسيط وواضح للعميل: مقاس الورق + اسم مطعمك + رسالة أعلى البون (بدون لوجو أو QR أو فوتر مخصص أو بون مطبخ).
+                  </p>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-300 mb-1">مقاس الورق</label>
+                    <select
+                      value={restaurant.receiptConfig?.paperWidth || "80mm"}
+                      onChange={(e) =>
+                        updateRestaurant({
+                          receiptConfig: {
+                            ...baseReceipt,
+                            paperWidth: e.target.value as "80mm" | "76mm" | "58mm" | "a4",
+                            printKitchenCopy: false,
+                            showLogoOnReceipt: false,
+                            showQrOnReceipt: false,
+                            showPricesOnCustomerCopy: true,
+                          },
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="80mm">80mm قياسي</option>
+                      <option value="58mm">58mm بلوتوث</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-300 mb-1">رسالة أعلى البون</label>
+                    <input
+                      type="text"
+                      value={restaurant.receiptConfig?.headerNote || ""}
+                      onChange={(e) =>
+                        updateRestaurant({
+                          receiptConfig: {
+                            ...baseReceipt,
+                            headerNote: e.target.value,
+                            printKitchenCopy: false,
+                            showLogoOnReceipt: false,
+                            showQrOnReceipt: false,
+                            showPricesOnCustomerCopy: true,
+                          },
+                        })
+                      }
+                      placeholder={restaurant.nameAr}
+                      className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="xl:col-span-5 flex justify-center">
+                <div
+                  style={{ width: (restaurant.receiptConfig?.paperWidth || "80mm") === "58mm" ? "220px" : "260px" }}
+                  className="bg-white text-black rounded-xl p-4 shadow-xl text-xs"
+                >
+                  <div className="text-center border-b border-dashed border-black pb-2 mb-2">
+                    <p className="font-black text-sm">{restaurant.nameAr}</p>
+                    {restaurant.receiptConfig?.headerNote && (
+                      <p className="text-[10px] text-zinc-600">{restaurant.receiptConfig.headerNote}</p>
+                    )}
+                    <p className="font-black text-base mt-1">أوردر #104</p>
+                  </div>
+                  <div className="space-y-1 border-b border-dashed border-black pb-2 mb-2">
+                    <div className="flex justify-between">
+                      <span>1× ميكس جريل النيل</span>
+                      <span className="font-bold">385</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>2× كركديه أسواني</span>
+                      <span className="font-bold">90</span>
+                    </div>
+                  </div>
+                  <div className="flex justify-between font-black text-xs">
+                    <span>الإجمالي</span>
+                    <span>475 ج.م</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            </div>
+            );
+          })()}
 
           {/* 6. STAFF ACCOUNTS & PIN-PROTECTED DEVICE LINKS (REDESIGNED) */}
           {activeTab === "staff" && (
@@ -4839,6 +4885,29 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           );
         })}
       </nav>
+      <AnimatePresence>
+        {floatingToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.96 }}
+            transition={{ duration: 0.22 }}
+            className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-50 w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-amber-400/50 bg-[#141824]/95 backdrop-blur-2xl px-4 py-3 text-xs font-black text-amber-200 shadow-[0_20px_50px_rgba(0,0,0,0.85)] flex items-center justify-between gap-3"
+          >
+            <span>{floatingToast}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setFloatingToast(null);
+                setActiveTab("plans");
+              }}
+              className="shrink-0 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-black text-zinc-950"
+            >
+              ترقية
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <MelorAiWidget
         orbBottomClass="bottom-20 lg:bottom-6"
         windowBottomClass="bottom-40 lg:bottom-28"
