@@ -1056,81 +1056,105 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Full-Width 3D Glassmorphic Bottom Conversion Strip */}
-      <section className="w-full border-y border-white/15 bg-gradient-to-r from-[#0B0C10]/95 via-amber-500/[0.09] to-[#0B0C10]/95 backdrop-blur-2xl shadow-[0_0_60px_rgba(245,158,11,0.08),inset_0_1px_0_rgba(255,255,255,0.14)]">
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-right">
-            {/* 3D Glowing Logo */}
-            <SofraBrandLogo className="h-16 w-16" />
+      {/* Executive 3D Glassmorphic Bottom Conversion Card */}
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="relative overflow-hidden rounded-3xl border border-amber-500/25 border-t-white/20 bg-gradient-to-br from-[#0F121B]/95 via-[#0B0D13]/95 to-amber-500/[0.06] backdrop-blur-2xl p-6 sm:p-10 shadow-[0_24px_70px_rgba(0,0,0,0.75),0_0_50px_rgba(245,158,11,0.08)]">
+          {/* Subtle Ambient Glow */}
+          <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-amber-500/10 blur-[90px]" />
+          <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-emerald-500/10 blur-[90px]" />
 
-            <div className="space-y-1">
-              <h2 className="text-lg sm:text-2xl font-black text-white leading-snug">
-                {isAr
-                  ? "بطّل تدفع 25% من تعبك عمولات — خلّي أرباح مطعمك في جيبك من النهاردة"
-                  : "Stop Paying 25% Commissions — Keep 100% of Your Restaurant Revenue"}
+          <div className="relative flex flex-col lg:flex-row items-center justify-between gap-7 lg:gap-10">
+            <div className="space-y-4 text-center lg:text-right flex-1">
+              {/* Brand Lockup Pill */}
+              <div className="inline-flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2">
+                <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
+                {isAr ? (
+                  <SofraWordmark className="text-[20px] sm:text-[22px] -translate-y-[0.04em]" />
+                ) : (
+                  <span className="font-agoka text-lg text-[#E5B85B]">Sofra</span>
+                )}
+              </div>
+
+              <h2 className="text-xl sm:text-3xl font-black text-white leading-snug">
+                {isAr ? (
+                  <>
+                    بطّل تدفع{" "}
+                    <span className="text-amber-400">25% من تعبك</span>{" "}
+                    عمولات — خلّي{" "}
+                    <span className="text-emerald-400">أرباح مطعمك في جيبك</span>{" "}
+                    من النهاردة
+                  </>
+                ) : (
+                  "Stop Paying 25% Commissions — Keep 100% of Your Restaurant Revenue"
+                )}
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-300">
+
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-2xl mx-auto lg:mx-0">
                 {isAr
-                  ? "منيو 3D ذكي، كاشير سحابي، وطباعة 80mm تلقائية بدون أي عمولة على أوردراتك."
-                  : "Smart 3D Menu, Cloud POS, and automatic 80mm thermal printing with 0% commission."}
+                  ? "منيو 3D ذكي، كاشير سحابي، وطباعة 80mm تلقائية بدون أي عمولة على أوردراتك — يعمل من أي لابتوب أو موبايل."
+                  : "Smart 3D Menu, Cloud POS, and automatic 80mm thermal printing with 0% commission — works on any device."}
               </p>
-              <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-                <PwaInstallButton
-                  label={isAr ? "تثبيت التطبيق على جهازك" : "Install App"}
-                  className="!px-3.5 !py-2"
+            </div>
+
+            <div className="w-full lg:w-auto flex flex-col items-center lg:items-stretch gap-3 shrink-0">
+              <button
+                onClick={() => setAuthModal({ open: true, mode: "register", plan: "growth" })}
+                onMouseEnter={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setBtnPos({
+                    x: ((e.clientX - rect.left) / rect.width) * 100,
+                    y: ((e.clientY - rect.top) / rect.height) * 100,
+                  });
+                  setBtnHovered(true);
+                }}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setBtnPos({
+                    x: ((e.clientX - rect.left) / rect.width) * 100,
+                    y: ((e.clientY - rect.top) / rect.height) * 100,
+                  });
+                }}
+                onMouseLeave={() => setBtnHovered(false)}
+                className="relative overflow-hidden w-full lg:w-64 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 px-8 py-4 text-sm sm:text-base font-black text-zinc-950 shadow-[0_14px_35px_rgba(245,158,11,0.35)] transition-shadow duration-500 hover:shadow-[0_18px_45px_rgba(16,185,129,0.4)] cursor-pointer"
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    left: `${btnPos.x}%`,
+                    top: `${btnPos.y}%`,
+                    transform: `translate(-50%, -50%) scale(${btnHovered ? 3.2 : 0})`,
+                  }}
+                  className="pointer-events-none absolute h-40 w-40 rounded-full bg-gradient-to-r from-emerald-400 via-emerald-300 to-amber-200 opacity-95 transition-transform duration-700 ease-out"
                 />
-                <span className="text-[11px] font-semibold text-amber-300/85">
+                <span className="relative z-10">{isAr ? "سجل الآن وابدأ مجاناً" : "Register Now"}</span>
+              </button>
+
+              <div className="w-full lg:w-64 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 flex flex-col items-center gap-1.5 text-center">
+                <PwaInstallButton
+                  alwaysShowLabel
+                  label={isAr ? "تثبيت التطبيق على جهازك" : "Install App"}
+                  className="w-full justify-center !py-2"
+                />
+                <span className="text-[10px] font-semibold text-zinc-400 leading-snug">
                   {isAr
-                    ? "فتح أسهل بضغطة واحدة بدل ما تدخل المتصفح كل يوم"
-                    : "One-click app launch instead of opening the browser every day"}
+                    ? "فتح أسهل بضغطة واحدة بدل المتصفح كل يوم"
+                    : "One-click app launch every day"}
                 </span>
               </div>
             </div>
           </div>
-
-          <button
-            onClick={() => setAuthModal({ open: true, mode: "register", plan: "growth" })}
-            onMouseEnter={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              setBtnPos({
-                x: ((e.clientX - rect.left) / rect.width) * 100,
-                y: ((e.clientY - rect.top) / rect.height) * 100,
-              });
-              setBtnHovered(true);
-            }}
-            onMouseMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              setBtnPos({
-                x: ((e.clientX - rect.left) / rect.width) * 100,
-                y: ((e.clientY - rect.top) / rect.height) * 100,
-              });
-            }}
-            onMouseLeave={() => setBtnHovered(false)}
-            className="relative overflow-hidden shrink-0 w-full md:w-auto rounded-2xl bg-gradient-to-r from-amber-400 to-amber-600 px-10 py-4 text-sm sm:text-base font-black text-zinc-950 shadow-[0_14px_35px_rgba(245,158,11,0.35)] transition-shadow duration-500 hover:shadow-[0_18px_45px_rgba(16,185,129,0.4)]"
-          >
-            <span
-              aria-hidden="true"
-              style={{
-                left: `${btnPos.x}%`,
-                top: `${btnPos.y}%`,
-                transform: `translate(-50%, -50%) scale(${btnHovered ? 3.2 : 0})`,
-              }}
-              className="pointer-events-none absolute h-40 w-40 rounded-full bg-gradient-to-r from-emerald-400 via-emerald-300 to-amber-200 opacity-95 transition-transform duration-700 ease-out"
-            />
-            <span className="relative z-10">{isAr ? "سجل الآن" : "Register Now"}</span>
-          </button>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
+      <footer className="border-t border-white/10 pt-8 pb-24 sm:pb-10 text-center text-xs text-zinc-500">
         <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي.</p>
-          <div className="flex items-center gap-4">
-            <Link href="/m/nile-grill?table=4" className="hover:text-amber-400">المنيو</Link>
-            <Link href="/pos" className="hover:text-amber-400">الكاشير</Link>
-            <Link href="/dashboard" className="hover:text-amber-400">لوحة المدير</Link>
-            <Link href="/kds" className="hover:text-amber-400">المطبخ</Link>
+          <div className="flex flex-wrap items-center justify-center gap-4 font-semibold text-zinc-400">
+            <Link href="/m/nile-grill?table=4" className="hover:text-amber-400 transition-colors">المنيو</Link>
+            <Link href="/pos" className="hover:text-amber-400 transition-colors">الكاشير</Link>
+            <Link href="/dashboard" className="hover:text-amber-400 transition-colors">لوحة المدير</Link>
+            <Link href="/kds" className="hover:text-amber-400 transition-colors">المطبخ</Link>
           </div>
         </div>
       </footer>

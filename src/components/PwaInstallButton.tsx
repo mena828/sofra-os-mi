@@ -22,9 +22,11 @@ declare global {
 export function PwaInstallButton({
   className = "",
   label = "تثبيت التطبيق",
+  alwaysShowLabel = false,
 }: {
   className?: string;
   label?: string;
+  alwaysShowLabel?: boolean;
 }) {
   const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] =
@@ -135,10 +137,10 @@ export function PwaInstallButton({
         onClick={handleClick}
         title="تثبيت الشاشة كتطبيق مستقل — فتح أسهل بضغطة واحدة بدل المتصفح"
         aria-label={label}
-        className={`flex items-center gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-semibold transition-all cursor-pointer shrink-0 ${className}`}
+        className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-semibold transition-all cursor-pointer shrink-0 ${className}`}
       >
-        <Download className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">{label}</span>
+        <Download className="w-3.5 h-3.5 shrink-0" />
+        <span className={alwaysShowLabel ? "inline" : "hidden sm:inline"}>{label}</span>
       </button>
 
       {showHelpModal &&
