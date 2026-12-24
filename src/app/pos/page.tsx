@@ -12,6 +12,7 @@ import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
 import { PosAiMiniWidget } from "@/components/PosAiMiniWidget";
 import { LivePulseDot } from "@/components/LivePulseDot";
+import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { sendSilentEscPos, SerialPortLike } from "@/lib/escpos";
 import {
   Printer,
@@ -434,6 +435,8 @@ function CloudPOSInner() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0C0F16] text-zinc-100 flex flex-col relative">
       <ThermalReceipt80mm order={printOrder} restaurant={restaurant} />
+
+      <ImpersonationBanner restaurantName={restaurant.nameAr} role="pos" />
 
       <div className="no-print relative flex-1 flex flex-col">
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}

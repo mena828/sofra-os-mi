@@ -175,6 +175,11 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
             : "إنستاباي"}
           <br />
           {rc.footerNote}
+          {restaurant.plan === "free" && (
+            <div style={{ marginTop: "4px", fontSize: "9px", fontWeight: 700 }}>
+              مدعوم من سُفرة | SofraOS
+            </div>
+          )}
         </div>
       </div>
 

@@ -1,10 +1,17 @@
 import nodemailer from "nodemailer";
 
+export interface SendMailAttachment {
+  filename: string;
+  content: string; // base64 or data URL
+  encoding?: "base64";
+}
+
 export interface SendMailOptions {
   to: string;
   subject: string;
   html: string;
   senderName?: string;
+  attachments?: SendMailAttachment[];
 }
 
 /**
@@ -18,6 +25,7 @@ export async function sendSofraEmail({
   subject,
   html,
   senderName = "سُفرة | SofraOS",
+  attachments,
 }: SendMailOptions): Promise<boolean> {
   if (!to) return false;
 
@@ -32,11 +40,20 @@ export async function sendSofraEmail({
           pass: gmailPass,
         },
       });
+      const mappedAttachments = (attachments || []).map((att) => {
+        const raw = att.content.includes(",") ? att.content.split(",")[1] : att.content;
+        return {
+          filename: att.filename,
+          content: raw,
+          encoding: "base64" as const,
+        };
+      });
       await transporter.sendMail({
         from: `"${senderName}" <${gmailUser}>`,
         to,
         subject,
         html,
+        attachments: mappedAttachments.length > 0 ? mappedAttachments : undefined,
       });
       return true;
     } catch {

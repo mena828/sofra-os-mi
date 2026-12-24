@@ -8,6 +8,26 @@ import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import {
+  AdminArchiveAuditTab,
+  AdminFinanceTab,
+  AdminPlansTab,
+  AdminSupportGrowthTab,
+} from "@/components/AdminSuperModules";
+import {
+  AffiliateRep,
+  AuditLogEntry,
+  BillingRequest,
+  DEFAULT_KILL_SWITCHES,
+  DEFAULT_LANDING_CMS,
+  DEFAULT_PLATFORM_PLANS,
+  KillSwitches,
+  LandingCmsConfig,
+  PlatformCoupon,
+  PlatformPlansMap,
+  SupportTicket,
+  TenantArchiveEntry,
+} from "@/lib/superAdminTypes";
+import {
   ShieldCheck,
   Lock,
   KeyRound,
@@ -41,9 +61,21 @@ import {
   Megaphone,
   Database,
   Download,
+  Coins,
+  Sliders,
+  MessageSquare,
+  RotateCcw,
 } from "lucide-react";
 
-type AdminTab = "overview" | "restaurants" | "subscriptions" | "settings";
+type AdminTab =
+  | "overview"
+  | "restaurants"
+  | "subscriptions"
+  | "finance"
+  | "plans"
+  | "support"
+  | "archive"
+  | "settings";
 
 interface AdminRestaurantRow {
   slug: string;
@@ -66,12 +98,30 @@ interface AdminRestaurantRow {
   };
   isSuspended?: boolean;
   isOpen: boolean;
+  tableCount?: number;
+  branches?: Array<{ id: string; nameAr: string; city: string; slug?: string }>;
   ordersCount: number;
   gmv: number;
   itemsCount: number;
   staffCount: number;
   rowSizeKb?: number;
   updatedAt: string;
+  atStarterLimit?: boolean;
+  lifecycle?: {
+    inGracePeriod: boolean;
+    graceDaysLeft: number;
+    expiringSoon: boolean;
+    daysRemaining: number | null;
+  };
+  quotaStatus?: {
+    usedImages: number;
+    maxImages: number;
+    usedChat: number;
+    maxChat: number;
+    usedOtp: number;
+    maxOtp: number;
+    at80Percent: boolean;
+  };
 }
 
 interface AdminHealth {
@@ -171,6 +221,27 @@ export default function SuperAdminPage() {
   const [subPlanFilter, setSubPlanFilter] = useState<"all" | PlanTier | "expiring">("all");
   const [customDaysInput, setCustomDaysInput] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<AdminRestaurantRow | null>(null);
+  const [restFilter, setRestFilter] = useState<
+    "all" | "free" | "growth" | "business" | "grace" | "expiring" | "limit" | "suspended"
+  >("all");
+  const [financeData, setFinanceData] = useState({
+    mrr: 0,
+    totalRevenueApproved: 0,
+    pendingBillingCount: 0,
+    expiringSoonCount: 0,
+    inGraceCount: 0,
+  });
+  const [billingRequests, setBillingRequests] = useState<BillingRequest[]>([]);
+  const [coupons, setCoupons] = useState<PlatformCoupon[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [affiliates, setAffiliates] = useState<AffiliateRep[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [archivedTenants, setArchivedTenants] = useState<TenantArchiveEntry[]>([]);
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
+  const [killSwitches, setKillSwitches] = useState<KillSwitches>(DEFAULT_KILL_SWITCHES);
+  const [graceDays, setGraceDays] = useState(3);
+  const [landingCms, setLandingCms] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
+  const [announcementType, setAnnouncementType] = useState<"feature" | "maintenance">("feature");
   const [deleting, setDeleting] = useState(false);
   const [cleaningDb, setCleaningDb] = useState(false);
   const [compressingSlug, setCompressingSlug] = useState<string | null>(null);
@@ -255,6 +326,18 @@ export default function SuperAdminPage() {
         setRestaurants(data.restaurants || []);
         setHealth(data.health || null);
         setSettings(data.adminSettings || null);
+        if (data.finance) setFinanceData(data.finance);
+        if (data.billingRequests) setBillingRequests(data.billingRequests);
+        if (data.coupons) setCoupons(data.coupons);
+        if (data.supportTickets) setSupportTickets(data.supportTickets);
+        if (data.affiliates) setAffiliates(data.affiliates);
+        if (data.auditLogs) setAuditLogs(data.auditLogs);
+        if (data.archivedTenants) setArchivedTenants(data.archivedTenants);
+        if (data.platformPlans) setPlatformPlans(data.platformPlans);
+        if (data.killSwitches) setKillSwitches(data.killSwitches);
+        if (typeof data.graceDays === "number") setGraceDays(data.graceDays);
+        if (data.landingCms) setLandingCms(data.landingCms);
+        if (data.adminSettings?.announcementType) setAnnouncementType(data.adminSettings.announcementType);
         if (data.adminSettings && !silent) {
           setEditUser(data.adminSettings.username || "");
           setEditAvatar(data.adminSettings.ownerAvatarUrl || "");
@@ -582,19 +665,44 @@ export default function SuperAdminPage() {
     setDeleting(true);
     const targetSlug = deleteTarget.slug;
     try {
-      const res = await fetch(`/api/admin?slug=${encodeURIComponent(targetSlug)}`, {
-        method: "DELETE",
-        headers: { "x-admin-user": username, "x-admin-pass": password },
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-user": username,
+          "x-admin-pass": password,
+        },
+        body: JSON.stringify({ action: "soft-delete", slug: targetSlug }),
       });
       if (res.ok) {
         setRestaurants((prev) => prev.filter((r) => r.slug !== targetSlug));
         setDeleteTarget(null);
-        showToast("تم حذف المطعم وكل بياناته وتنظيف الداتابيز نهائياً ✓");
+        showToast("تم نقل المطعم إلى سلة المحذوفات الآمنة (أرشيف 30 يوماً) ✓");
+        fetchDashboard(undefined, undefined, true);
       } else {
-        showToast("تعذر حذف المطعم، حاول مرة أخرى");
+        showToast("تعذر أرشفة المطعم، حاول مرة أخرى");
       }
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const adminPostAction = async (payload: Record<string, unknown>, successMsg: string) => {
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-user": username,
+        "x-admin-pass": password,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      showToast(successMsg);
+      await fetchDashboard(undefined, undefined, true);
+    } else {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || "تعذر تنفيذ العملية");
     }
   };
 
@@ -820,6 +928,14 @@ export default function SuperAdminPage() {
   }).length;
 
   const filteredRestaurants = restaurants.filter((r) => {
+    if (restFilter === "free" && r.plan !== "free") return false;
+    if (restFilter === "growth" && r.plan !== "growth") return false;
+    if (restFilter === "business" && r.plan !== "business") return false;
+    if (restFilter === "grace" && !r.lifecycle?.inGracePeriod) return false;
+    if (restFilter === "expiring" && !r.lifecycle?.expiringSoon) return false;
+    if (restFilter === "limit" && !r.atStarterLimit) return false;
+    if (restFilter === "suspended" && !r.isSuspended) return false;
+
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -1028,7 +1144,11 @@ export default function SuperAdminPage() {
   const navItems: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: "overview", label: "نظرة عامة والأنظمة", shortLabel: "الرئيسية", icon: LayoutDashboard },
     { id: "restaurants", label: `المطاعم المسجلة (${restaurants.length})`, shortLabel: "المطاعم", icon: Store },
-    { id: "subscriptions", label: "الاشتراكات والباقات", shortLabel: "الباقات", icon: Crown },
+    { id: "finance", label: `المالية والتحويلات (${financeData.pendingBillingCount})`, shortLabel: "المالية", icon: Coins },
+    { id: "plans", label: "الباقات والـ Kill Switch", shortLabel: "الباقات", icon: Sliders },
+    { id: "subscriptions", label: "تعديل مدد الاشتراكات", shortLabel: "المدد", icon: Crown },
+    { id: "support", label: `الدعم والبث والمندوبين`, shortLabel: "الدعم", icon: MessageSquare },
+    { id: "archive", label: `الأرشيف والتدقيق (${archivedTenants.length})`, shortLabel: "الأرشيف", icon: RotateCcw },
     { id: "settings", label: "إعدادات المطور والأمان", shortLabel: "الأمان", icon: ShieldCheck },
   ];
 
@@ -1451,6 +1571,35 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
 
+                {/* Quick Filter Pills */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      { id: "all", label: `الكل (${restaurants.length})` },
+                      { id: "free", label: "Starter مجانية" },
+                      { id: "growth", label: "PRO" },
+                      { id: "business", label: "ULTRA" },
+                      { id: "limit", label: "وصل لسقف المجانية" },
+                      { id: "grace", label: "في فترة سماح" },
+                      { id: "expiring", label: "ينتهي قريباً" },
+                      { id: "suspended", label: "معلّقة" },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setRestFilter(f.id)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold border transition ${
+                        restFilter === f.id
+                          ? "border-amber-400 bg-amber-500 text-zinc-950 font-black"
+                          : "border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
                 {filteredRestaurants.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-zinc-400">
                     لا توجد مطاعم مطابقة للبحث.
@@ -1473,9 +1622,22 @@ export default function SuperAdminPage() {
                             <div className="space-y-1.5 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <h3 className="text-base font-black text-white">{r.nameAr}</h3>
-                                <span className="rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-amber-300">
+                                <span
+                                  dir="ltr"
+                                  className="rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-amber-300"
+                                >
                                   /{r.slug}
                                 </span>
+                                {r.atStarterLimit && (
+                                  <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                                    ⚡ سقف المجانية (مرشح لـ PRO)
+                                  </span>
+                                )}
+                                {r.lifecycle?.inGracePeriod && (
+                                  <span className="rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 text-[10px] font-black text-rose-300">
+                                    ⏳ فترة سماح ({r.lifecycle.graceDaysLeft} يوم)
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${planMeta.color}`}>
@@ -1506,21 +1668,21 @@ export default function SuperAdminPage() {
                             </Link>
                           </div>
 
-                          <div className="grid grid-cols-4 gap-2 text-center rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-xs">
+                          <div className="grid grid-cols-4 gap-2 text-center rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-xs">
                             <div>
-                              <p className="text-[10px] text-zinc-400">الأصناف</p>
-                              <p className="font-black text-white mt-0.5">{r.itemsCount}</p>
+                              <p className="text-[10px] font-bold text-zinc-300">الأصناف</p>
+                              <p className="font-black text-white mt-0.5 tabular-nums">{r.itemsCount}</p>
                             </div>
                             <div>
-                              <p className="text-[10px] text-zinc-400">الموظفين</p>
-                              <p className="font-black text-white mt-0.5">{r.staffCount}</p>
+                              <p className="text-[10px] font-bold text-zinc-300">الموظفين</p>
+                              <p className="font-black text-white mt-0.5 tabular-nums">{r.staffCount}</p>
                             </div>
                             <div>
-                              <p className="text-[10px] text-zinc-400">المبيعات</p>
-                              <p className="font-black text-emerald-400 mt-0.5">{r.gmv.toFixed(0)} ج.م</p>
+                              <p className="text-[10px] font-bold text-zinc-300">المبيعات</p>
+                              <p className="font-black text-emerald-400 mt-0.5 tabular-nums">{r.gmv.toFixed(0)} ج.م</p>
                             </div>
                             <div>
-                              <p className="text-[10px] text-zinc-400 flex items-center justify-center gap-1">
+                              <p className="text-[10px] font-bold text-zinc-300 flex items-center justify-center gap-1">
                                 <Database className="h-2.5 w-2.5" /> الحجم
                               </p>
                               <p
@@ -1537,19 +1699,87 @@ export default function SuperAdminPage() {
                             </div>
                           </div>
 
+                          {/* AI/OTP Quota Bar + Top-up + ULTRA Branches */}
+                          {r.quotaStatus && (
+                            <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                              <span className={r.quotaStatus.at80Percent ? "text-amber-300 font-bold" : "text-zinc-300"}>
+                                الحصة: صور AI ({r.quotaStatus.usedImages}/{r.quotaStatus.maxImages}) • شات ({r.quotaStatus.usedChat}/{r.quotaStatus.maxChat}) • OTP ({r.quotaStatus.usedOtp}/{r.quotaStatus.maxOtp})
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    adminPostAction(
+                                      { action: "top-up-quota", slug: r.slug, addImages: 15, addChat: 200, addOtp: 50 },
+                                      `تم شحن رصيد إضافي لمطعم ${r.nameAr} ✓`
+                                    )
+                                  }
+                                  className="rounded-lg border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 font-black text-amber-300 hover:bg-amber-500/25"
+                                >
+                                  + شحن رصيد AI/OTP
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const msg = window.prompt(`رسالة مباشرة إلى ${r.nameAr}:`);
+                                    if (msg && msg.trim()) {
+                                      adminPostAction(
+                                        { action: "send-direct-notice", slug: r.slug, message: msg.trim() },
+                                        `تم إرسال الإشعار لمطعم ${r.nameAr} ✓`
+                                      );
+                                    }
+                                  }}
+                                  className="rounded-lg border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 font-bold text-sky-300 hover:bg-sky-500/25"
+                                >
+                                  إشعار مباشر
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {r.branches && r.branches.length > 0 && (
+                            <details className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[11px]">
+                              <summary className="cursor-pointer font-black text-emerald-300">
+                                فروع السلسلة ({r.branches.length} فرع) — اضغط للعرض
+                              </summary>
+                              <div className="mt-2 space-y-1">
+                                {r.branches.map((br) => (
+                                  <div key={br.id} className="flex items-center justify-between text-zinc-200">
+                                    <span>• {br.nameAr} ({br.city})</span>
+                                    {br.slug && <span dir="ltr" className="font-mono text-zinc-400">/{br.slug}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </details>
+                          )}
+
                           {/* One-Click Impersonation + DB Compress Row */}
                           <div className="grid grid-cols-3 gap-2">
                             <Link
-                              href={`/dashboard?tenant=${encodeURIComponent(r.slug)}`}
+                              href={`/dashboard?tenant=${encodeURIComponent(r.slug)}&impersonate=${encodeURIComponent(r.slug)}`}
                               target="_blank"
+                              onClick={() =>
+                                fetch("/api/admin", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json", "x-admin-user": username, "x-admin-pass": password },
+                                  body: JSON.stringify({ action: "log-impersonation", slug: r.slug, targetScreen: "dashboard" }),
+                                }).catch(() => {})
+                              }
                               className="flex items-center justify-center gap-1 rounded-xl border border-amber-400/35 bg-amber-500/10 py-2 text-[11px] font-black text-amber-300 hover:bg-amber-500/20 transition"
                             >
                               <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
                               <span>لوحة المطعم</span>
                             </Link>
                             <Link
-                              href={`/pos?tenant=${encodeURIComponent(r.slug)}`}
+                              href={`/pos?tenant=${encodeURIComponent(r.slug)}&impersonate=${encodeURIComponent(r.slug)}`}
                               target="_blank"
+                              onClick={() =>
+                                fetch("/api/admin", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json", "x-admin-user": username, "x-admin-pass": password },
+                                  body: JSON.stringify({ action: "log-impersonation", slug: r.slug, targetScreen: "pos" }),
+                                }).catch(() => {})
+                              }
                               className="flex items-center justify-center gap-1 rounded-xl border border-sky-400/35 bg-sky-500/10 py-2 text-[11px] font-black text-sky-300 hover:bg-sky-500/20 transition"
                             >
                               <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -1868,6 +2098,91 @@ export default function SuperAdminPage() {
                   );
                 })()}
               </section>
+            )}
+
+            {activeTab === "finance" && (
+              <AdminFinanceTab
+                finance={financeData}
+                billingRequests={billingRequests}
+                coupons={coupons}
+                onReviewBilling={async (id, approve, rejectReason) => {
+                  await adminPostAction(
+                    { action: approve ? "approve-billing" : "reject-billing", id, rejectReason },
+                    approve
+                      ? "تم اعتماد التحويل وتفعيل الباقة وحذف الصورة المؤقتة ✓"
+                      : "تم رفض الطلب وإخطار المطعم وحذف الصورة المؤقتة"
+                  );
+                }}
+                onSaveCoupons={async (nextCoupons) => {
+                  await adminPostAction({ action: "save-coupons", coupons: nextCoupons }, "تم تحديث الكوبونات ✓");
+                }}
+              />
+            )}
+
+            {activeTab === "plans" && (
+              <AdminPlansTab
+                platformPlans={platformPlans}
+                killSwitches={killSwitches}
+                graceDays={graceDays}
+                onSavePlans={async (plans, gDays) => {
+                  await adminPostAction(
+                    { action: "save-plans", platformPlans: plans, graceDays: gDays },
+                    "تم حفظ حدود الباقات وفترة السماح ✓"
+                  );
+                }}
+                onSaveKillSwitches={async (ks) => {
+                  await adminPostAction(
+                    { action: "save-kill-switches", killSwitches: ks },
+                    "تم تحديث مفاتيح الطوارئ (Kill Switch) ✓"
+                  );
+                }}
+                onRunLifecycleSweep={async () => {
+                  await adminPostAction(
+                    { action: "run-lifecycle-sweep" },
+                    "تم فحص دورة الاشتراكات وحفظ بيانات المنتهية ✓"
+                  );
+                }}
+              />
+            )}
+
+            {activeTab === "support" && (
+              <AdminSupportGrowthTab
+                tickets={supportTickets}
+                affiliates={affiliates}
+                landingCms={landingCms}
+                announcement={broadcastInput}
+                announcementType={announcementType}
+                onReplyTicket={async (id, reply, close) => {
+                  await adminPostAction({ action: "reply-ticket", id, reply, close }, "تم إرسال الرد للتذكرة ✓");
+                }}
+                onSendBroadcast={async (text, type) => {
+                  setBroadcastInput(text);
+                  setAnnouncementType(type);
+                  await adminPostAction(
+                    { action: "broadcast", announcement: text, announcementType: type },
+                    text ? "تم نشر البث العام بنجاح ✓" : "تم مسح البث العام ✓"
+                  );
+                }}
+                onSaveCms={async (cms) => {
+                  await adminPostAction({ action: "save-cms", landingCms: cms }, "تم حفظ محتوى الرئيسية ✓");
+                }}
+                onSaveAffiliates={async (reps) => {
+                  await adminPostAction({ action: "save-affiliates", affiliates: reps }, "تم تحديث قائمة المندوبين ✓");
+                }}
+              />
+            )}
+
+            {activeTab === "archive" && (
+              <AdminArchiveAuditTab
+                archivedTenants={archivedTenants}
+                auditLogs={auditLogs}
+                onRestoreTenant={async (slug) => {
+                  await adminPostAction({ action: "restore-tenant", slug }, "تم استرجاع المطعم من الأرشيف ✓");
+                }}
+                onHardDeleteTenant={async (slug, confirmName) => {
+                  await adminPostAction({ action: "hard-delete", slug, confirmName }, "تم الحذف النهائي من الأرشيف ✓");
+                }}
+              />
             )}
 
             {/* TAB 4: PIN-LOCKED FOUNDER SETTINGS & SECURITY ALERTS */}
@@ -2369,14 +2684,14 @@ export default function SuperAdminPage() {
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-lg font-black text-white">تأكيد حذف المطعم نهائياً</h3>
+                <h3 className="text-lg font-black text-white">نقل المطعم للأرشيف الآمن (30 يوماً)</h3>
                 <p className="text-xs text-zinc-300 leading-relaxed">
-                  هل أنت متأكد من حذف مطعم{" "}
+                  هل تريد أرشفة مطعم{" "}
                   <strong className="text-amber-300">«{deleteTarget.nameAr}»</strong>{" "}
-                  <span className="font-mono text-zinc-400">(/{deleteTarget.slug})</span>؟
+                  <span dir="ltr" className="font-mono text-zinc-400">(/{deleteTarget.slug})</span>؟
                 </p>
-                <p className="text-[11px] text-rose-300/90 bg-rose-500/10 border border-rose-500/25 rounded-xl p-2.5 leading-relaxed">
-                  سيتم مسح جميع بيانات المطعم (المنيو، الأوردرات، الموظفين، والإعدادات) نهائياً من قاعدة البيانات وتنظيف المساحة فوراً.
+                <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded-xl p-2.5 leading-relaxed">
+                  سيُحفظ المطعم في سلة المحذوفات لمدة 30 يوماً ويمكنك استرجاعه بضغطة زر من تبويب «الأرشيف والتدقيق»، ولن يُحذف نهائياً إلا بعد كتابة اسمه يدوياً.
                 </p>
               </div>
 
@@ -2393,9 +2708,9 @@ export default function SuperAdminPage() {
                   type="button"
                   disabled={deleting}
                   onClick={confirmDeleteRestaurant}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-rose-500 to-rose-600 py-3 text-xs font-black text-white shadow-lg shadow-rose-500/25 hover:brightness-110 transition"
+                  className="flex-1 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
                 >
-                  {deleting ? "جاري الحذف والتنظيف..." : "نعم، احذف نهائياً"}
+                  {deleting ? "جاري الأرشفة..." : "نعم، انقل للأرشيف"}
                 </button>
               </div>
             </motion.div>

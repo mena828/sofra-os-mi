@@ -7,6 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
+import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
@@ -672,6 +673,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-zinc-100 pb-24 lg:pb-8">
+      <ImpersonationBanner
+        restaurantName={restaurant.nameAr}
+        role="owner"
+        directNotice={restaurant.directNotice}
+      />
       {/* Executive Glass Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-5 no-print">
         <div className="mx-auto max-w-[1600px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">

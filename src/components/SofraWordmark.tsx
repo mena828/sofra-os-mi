@@ -304,7 +304,7 @@ export function SofraWordmark({
     <span
       dir="rtl"
       aria-label="سُفرة من أسوان"
-      className={`relative inline-block font-black tracking-tight leading-[1.35] select-none ${
+      className={`relative inline-block font-black tracking-tight leading-[1.48] pt-[0.08em] select-none ${
         isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
       } ${className}`}
     >

@@ -110,7 +110,25 @@ export interface RestaurantConfig {
     delivery?: boolean;
     kds?: boolean;
     queue?: boolean;
+    extraTables?: number;
+    extraItems?: number;
+    overrideExpiresAt?: number;
   };
+  usage?: {
+    monthKey: string;
+    aiImagesUsed: number;
+    aiChatUsed: number;
+    otpUsed: number;
+    topUpAiImages?: number;
+    topUpAiChat?: number;
+    topUpOtp?: number;
+  };
+  directNotice?: {
+    message: string;
+    createdAt: number;
+    read?: boolean;
+  };
+  referredByCode?: string;
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
   deliveryPaused?: boolean;

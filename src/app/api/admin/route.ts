@@ -9,6 +9,23 @@ import {
   upsertTenantState,
 } from "@/lib/supabaseRest";
 import { PlanTier, RestaurantConfig } from "@/lib/types";
+import {
+  AbuseLogEntry,
+  AffiliateRep,
+  AuditLogEntry,
+  BillingRequest,
+  DEFAULT_KILL_SWITCHES,
+  DEFAULT_LANDING_CMS,
+  DEFAULT_PLATFORM_PLANS,
+  KillSwitches,
+  LandingCmsConfig,
+  PlatformCoupon,
+  PlatformPlansMap,
+  SupportTicket,
+  TenantArchiveEntry,
+} from "@/lib/superAdminTypes";
+import { evaluateSubscriptionLifecycle, getQuotaStatus } from "@/lib/planLifecycle";
+import { notifyOwnerError } from "@/lib/errorAlert";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 
@@ -34,6 +51,18 @@ interface AdminConfig {
   paymentName?: string;
   allowRegistrations?: boolean;
   platformAnnouncement?: string;
+  announcementType?: "feature" | "maintenance";
+  graceDays?: number;
+  platformPlans?: PlatformPlansMap;
+  killSwitches?: KillSwitches;
+  coupons?: PlatformCoupon[];
+  billingRequests?: BillingRequest[];
+  supportTickets?: SupportTicket[];
+  affiliates?: AffiliateRep[];
+  auditLogs?: AuditLogEntry[];
+  abuseLogs?: AbuseLogEntry[];
+  archivedTenants?: TenantArchiveEntry[];
+  landingCms?: LandingCmsConfig;
   gpsLockEnabled: boolean;
   recoveryLat?: number;
   recoveryLng?: number;
@@ -178,6 +207,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const cfg = await getAdminConfig();
+  const graceDays = typeof cfg.graceDays === "number" ? cfg.graceDays : 3;
+  const platformPlans = cfg.platformPlans || DEFAULT_PLATFORM_PLANS;
+  const killSwitches = { ...DEFAULT_KILL_SWITCHES, ...(cfg.killSwitches || {}) };
   const rows = await fetchAllTenants<TenantPersisted>();
   const restaurants = rows
     .filter((r) => r.slug !== ADMIN_ROW_SLUG && r.state?.restaurant)
@@ -186,6 +218,14 @@ export async function GET(req: Request) {
       const gmv = validOrders.reduce((s, o) => s + (o.total || 0), 0);
       const rowSizeKb =
         Math.round((Buffer.byteLength(JSON.stringify(r.state), "utf8") / 1024) * 10) / 10;
+      const lifecycle = evaluateSubscriptionLifecycle(r.state.restaurant, graceDays);
+      const quotaStatus = getQuotaStatus(r.state.restaurant.plan, r.state.restaurant.usage, platformPlans);
+      const itemsCount = (r.state.menuItems || []).length;
+      const tableCount = r.state.restaurant.tableCount || 0;
+      const starterRule = platformPlans.free;
+      const atStarterLimit =
+        r.state.restaurant.plan === "free" &&
+        (itemsCount >= starterRule.maxItems || tableCount >= starterRule.maxTables);
       return {
         slug: r.slug,
         nameAr: r.state.restaurant.nameAr,
@@ -199,17 +239,61 @@ export async function GET(req: Request) {
         featureOverrides: r.state.restaurant.featureOverrides || {},
         isSuspended: Boolean(r.state.restaurant.isSuspended),
         isOpen: r.state.restaurant.isOpen,
+        tableCount,
+        branches: r.state.restaurant.branches || [],
         ordersCount: validOrders.length,
         gmv,
-        itemsCount: (r.state.menuItems || []).length,
+        itemsCount,
         staffCount: (r.state.staffAccounts || []).length,
         rowSizeKb,
         updatedAt: r.updated_at,
+        lifecycle,
+        quotaStatus,
+        atStarterLimit,
+        directNotice: r.state.restaurant.directNotice || null,
       };
     });
 
+  const mrr = restaurants.reduce((sum, r) => {
+    if (r.isSuspended) return sum;
+    if (r.plan === "growth") return sum + (platformPlans.growth?.monthlyPrice ?? 499);
+    if (r.plan === "business") return sum + (platformPlans.business?.monthlyPrice ?? 1199);
+    return sum;
+  }, 0);
+
+  const billingRequests = (cfg.billingRequests || []).slice(0, 80);
+  const totalRevenueApproved = billingRequests
+    .filter((b) => b.status === "approved")
+    .reduce((s, b) => s + (b.amountEgp || 0), 0);
+
+  const planWeight = { business: 3, growth: 2, free: 1 };
+  const supportTickets = [...(cfg.supportTickets || [])].sort(
+    (a, b) => (planWeight[b.plan] || 1) - (planWeight[a.plan] || 1) || b.createdAt - a.createdAt
+  );
+
+  const nowTs = Date.now();
+  const archivedTenants = (cfg.archivedTenants || []).filter((a) => a.expiresAt > nowTs);
+
   return NextResponse.json({
     restaurants,
+    finance: {
+      mrr,
+      totalRevenueApproved,
+      pendingBillingCount: billingRequests.filter((b) => b.status === "pending").length,
+      expiringSoonCount: restaurants.filter((r) => r.lifecycle.expiringSoon && !r.lifecycle.inGracePeriod).length,
+      inGraceCount: restaurants.filter((r) => r.lifecycle.inGracePeriod).length,
+    },
+    billingRequests,
+    coupons: cfg.coupons || [],
+    supportTickets,
+    affiliates: cfg.affiliates || [],
+    auditLogs: (cfg.auditLogs || []).slice(0, 80),
+    abuseLogs: (cfg.abuseLogs || []).slice(0, 60),
+    archivedTenants,
+    platformPlans,
+    killSwitches,
+    graceDays,
+    landingCms: { ...DEFAULT_LANDING_CMS, ...(cfg.landingCms || {}) },
     adminSettings: {
       username: cfg.username,
       ownerAvatarUrl: cfg.ownerAvatarUrl || "",
@@ -227,13 +311,18 @@ export async function GET(req: Request) {
       paymentName: cfg.paymentName || "مينا عماد",
       allowRegistrations: cfg.allowRegistrations !== false,
       platformAnnouncement: cfg.platformAnnouncement || "",
+      announcementType: cfg.announcementType || "feature",
     },
     health: {
       supabase: isSupabaseConfigured(),
       gemini: Boolean(process.env.GEMINI_API_KEY),
       firebaseOtp: Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
       customRecoveryKeySet: Boolean(process.env.ADMIN_RECOVERY_KEY),
-      emailAlertsConfigured: Boolean(process.env.BREVO_API_KEY || process.env.RESEND_API_KEY),
+      emailAlertsConfigured: Boolean(
+        (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) ||
+          process.env.BREVO_API_KEY ||
+          process.env.RESEND_API_KEY
+      ),
     },
   });
 }
@@ -592,12 +681,420 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
       const nextAnnouncement = typeof body.announcement === "string" ? body.announcement.trim() : "";
+      const nextType = body.announcementType === "maintenance" ? "maintenance" : "feature";
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "broadcast",
+        details: nextAnnouncement ? `بث عام (${nextType}): ${nextAnnouncement}` : "مسح البث العام",
+      };
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
         platformAnnouncement: nextAnnouncement,
+        announcementType: nextType,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
-      return NextResponse.json({ ok: true, platformAnnouncement: nextAnnouncement });
+      return NextResponse.json({ ok: true, platformAnnouncement: nextAnnouncement, announcementType: nextType });
+    }
+
+    if (body.action === "approve-billing" || body.action === "reject-billing") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const reqId = String(body.id || "");
+      const rejectReason = String(body.rejectReason || "").trim();
+      const billingList = [...(cfg.billingRequests || [])];
+      const idx = billingList.findIndex((b) => b.id === reqId);
+      if (idx < 0) return NextResponse.json({ error: "Billing request not found" }, { status: 404 });
+
+      const target = { ...billingList[idx] };
+      const isApprove = body.action === "approve-billing";
+      // CRITICAL POLICY: Purge temporary screenshot immediately after review (Gmail keeps permanent copy)
+      delete target.screenshotTempDataUrl;
+      target.status = isApprove ? "approved" : "rejected";
+      if (!isApprove && rejectReason) target.rejectReason = rejectReason;
+      target.reviewedAt = Date.now();
+      billingList[idx] = target;
+
+      let updatedCoupons = cfg.coupons || [];
+      if (isApprove && target.couponCode) {
+        updatedCoupons = updatedCoupons.map((c) =>
+          c.code.toUpperCase() === target.couponCode?.toUpperCase()
+            ? { ...c, usedCount: (c.usedCount || 0) + 1 }
+            : c
+        );
+      }
+
+      if (isApprove) {
+        const tenant = await fetchTenantState<TenantPersisted>(target.tenantSlug);
+        if (tenant?.state?.restaurant) {
+          const prevRest = tenant.state.restaurant;
+          const base =
+            prevRest.subscriptionEndsAt && prevRest.subscriptionEndsAt > Date.now()
+              ? prevRest.subscriptionEndsAt
+              : Date.now();
+          const addDays = (target.months || 1) * 30;
+          await upsertTenantState(target.tenantSlug, {
+            ...tenant.state,
+            restaurant: {
+              ...prevRest,
+              plan: target.targetPlan,
+              isSuspended: false,
+              subscriptionMonths: (prevRest.subscriptionMonths || 0) + (target.months || 1),
+              subscriptionEndsAt: base + addDays * 86400000,
+              directNotice: {
+                message: `🎉 تم اعتماد تحويلك وتفعيل باقة ${target.targetPlan === "business" ? "سُفرة ULTRA" : "سُفرة PRO"} لمدة ${target.months || 1} شهر بنجاح!`,
+                createdAt: Date.now(),
+              },
+            },
+          });
+        }
+      } else {
+        const tenant = await fetchTenantState<TenantPersisted>(target.tenantSlug);
+        if (tenant?.state?.restaurant) {
+          await upsertTenantState(target.tenantSlug, {
+            ...tenant.state,
+            restaurant: {
+              ...tenant.state.restaurant,
+              directNotice: {
+                message: `⚠️ تعذر اعتماد طلب الترقية (${target.txRef})${rejectReason ? `: ${rejectReason}` : ""}. يرجى التواصل مع الدعم.`,
+                createdAt: Date.now(),
+              },
+            },
+          });
+        }
+      }
+
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: isApprove ? "approve_billing" : "reject_billing",
+        targetSlug: target.tenantSlug,
+        details: `${isApprove ? "اعتماد" : "رفض"} تحويل ${target.amountEgp} ج.م (${target.txRef}) — تم حذف الصورة المؤقتة من القاعدة`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        billingRequests: billingList,
+        coupons: updatedCoupons,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "save-plans") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "save_plans",
+        details: `تحديث حدود/أسعار الباقات (فترة السماح: ${body.graceDays ?? cfg.graceDays ?? 3} أيام)`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        platformPlans: body.platformPlans || cfg.platformPlans || DEFAULT_PLATFORM_PLANS,
+        graceDays: typeof body.graceDays === "number" ? Math.max(0, body.graceDays) : cfg.graceDays ?? 3,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "save-kill-switches") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "kill_switches",
+        details: `تحديث مفاتيح الطوارئ (Kill Switch)`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        killSwitches: { ...DEFAULT_KILL_SWITCHES, ...(body.killSwitches || {}) },
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "save-coupons") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "save_coupons",
+        details: `تحديث كوبونات خصم المنصة (${Array.isArray(body.coupons) ? body.coupons.length : 0} كوبون)`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        coupons: Array.isArray(body.coupons) ? body.coupons : cfg.coupons || [],
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "save-cms") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "save_cms",
+        details: `تحديث محتوى الصفحة الرئيسية (Landing CMS)`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        landingCms: { ...DEFAULT_LANDING_CMS, ...(body.landingCms || {}) },
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "save-affiliates") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        affiliates: Array.isArray(body.affiliates) ? body.affiliates : cfg.affiliates || [],
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "top-up-quota") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const slug = String(body.slug || "");
+      const tenant = await fetchTenantState<TenantPersisted>(slug);
+      if (!tenant?.state?.restaurant) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      const monthKey = new Date().toISOString().slice(0, 7);
+      const prevUsage = tenant.state.restaurant.usage || {
+        monthKey,
+        aiImagesUsed: 0,
+        aiChatUsed: 0,
+        otpUsed: 0,
+      };
+      const addImages = Number(body.addImages || 0);
+      const addChat = Number(body.addChat || 0);
+      const addOtp = Number(body.addOtp || 0);
+      await upsertTenantState(slug, {
+        ...tenant.state,
+        restaurant: {
+          ...tenant.state.restaurant,
+          usage: {
+            ...prevUsage,
+            topUpAiImages: (prevUsage.topUpAiImages || 0) + addImages,
+            topUpAiChat: (prevUsage.topUpAiChat || 0) + addChat,
+            topUpOtp: (prevUsage.topUpOtp || 0) + addOtp,
+          },
+        },
+      });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "top_up_quota",
+        targetSlug: slug,
+        details: `إضافة رصيد إضافي (+${addImages} صور AI / +${addChat} شات / +${addOtp} OTP)`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "reply-ticket") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const tktId = String(body.id || "");
+      const replyText = String(body.reply || "").trim();
+      const tickets = (cfg.supportTickets || []).map((t) =>
+        t.id === tktId
+          ? { ...t, status: (body.close ? "closed" : "replied") as SupportTicket["status"], adminReply: replyText, repliedAt: Date.now() }
+          : t
+      );
+      const targetTkt = tickets.find((t) => t.id === tktId);
+      if (targetTkt && replyText) {
+        const tenant = await fetchTenantState<TenantPersisted>(targetTkt.tenantSlug);
+        if (tenant?.state?.restaurant) {
+          await upsertTenantState(targetTkt.tenantSlug, {
+            ...tenant.state,
+            restaurant: {
+              ...tenant.state.restaurant,
+              directNotice: {
+                message: `💬 رد الدعم الفني على «${targetTkt.subject}»: ${replyText}`,
+                createdAt: Date.now(),
+              },
+            },
+          });
+        }
+      }
+      await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, supportTickets: tickets, updatedAt: Date.now() });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "send-direct-notice") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const slug = String(body.slug || "");
+      const message = String(body.message || "").trim();
+      if (!slug || !message) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+      const tenant = await fetchTenantState<TenantPersisted>(slug);
+      if (!tenant?.state?.restaurant) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      await upsertTenantState(slug, {
+        ...tenant.state,
+        restaurant: {
+          ...tenant.state.restaurant,
+          directNotice: { message, createdAt: Date.now() },
+        },
+      });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "direct_notice",
+        targetSlug: slug,
+        details: `إشعار مباشر للمطعم: ${message}`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "soft-delete") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const slug = String(body.slug || "");
+      if (!slug || slug === ADMIN_ROW_SLUG) return NextResponse.json({ error: "Invalid slug" }, { status: 400 });
+      const existing = await fetchTenantState<TenantPersisted>(slug);
+      if (!existing?.state?.restaurant) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+      const archiveItem: TenantArchiveEntry = {
+        slug,
+        nameAr: existing.state.restaurant.nameAr,
+        plan: existing.state.restaurant.plan,
+        state: existing.state as unknown as Record<string, unknown>,
+        deletedAt: Date.now(),
+        expiresAt: Date.now() + 30 * 86400000,
+        deletedBy: cfg.username,
+      };
+      await deleteTenantState(slug);
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "soft_delete",
+        targetSlug: slug,
+        details: `أرشفة المطعم لمدة 30 يوماً: ${existing.state.restaurant.nameAr}`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        archivedTenants: [archiveItem, ...(cfg.archivedTenants || []).filter((a) => a.slug !== slug)].slice(0, 50),
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "restore-tenant") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const slug = String(body.slug || "");
+      const found = (cfg.archivedTenants || []).find((a) => a.slug === slug);
+      if (!found) return NextResponse.json({ error: "Archive entry not found" }, { status: 404 });
+      await upsertTenantState(slug, found.state);
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "restore_tenant",
+        targetSlug: slug,
+        details: `استرجاع المطعم من الأرشيف: ${found.nameAr}`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        archivedTenants: (cfg.archivedTenants || []).filter((a) => a.slug !== slug),
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "hard-delete") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const slug = String(body.slug || "");
+      const confirmName = String(body.confirmName || "").trim();
+      const found = (cfg.archivedTenants || []).find((a) => a.slug === slug);
+      if (!found) return NextResponse.json({ error: "Not in archive" }, { status: 404 });
+      if (confirmName !== found.nameAr && confirmName !== slug) {
+        return NextResponse.json({ error: "اسم التأكيد غير مطابق" }, { status: 400 });
+      }
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "hard_delete",
+        targetSlug: slug,
+        details: `حذف نهائي من الأرشيف: ${found.nameAr}`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        archivedTenants: (cfg.archivedTenants || []).filter((a) => a.slug !== slug),
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "run-lifecycle-sweep") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const grace = typeof cfg.graceDays === "number" ? cfg.graceDays : 3;
+      const all = await fetchAllTenants<TenantPersisted>();
+      let downgraded = 0;
+      for (const r of all) {
+        if (r.slug === ADMIN_ROW_SLUG || !r.state?.restaurant) continue;
+        const life = evaluateSubscriptionLifecycle(r.state.restaurant, grace);
+        if (life.isExpiredDowngraded && r.state.restaurant.plan !== "free") {
+          // Zero-Data-Loss Downgrade: keep ALL menuItems, categories, tables, promos, settings intact!
+          await upsertTenantState(r.slug, {
+            ...r.state,
+            restaurant: {
+              ...r.state.restaurant,
+              plan: "free",
+              directNotice: {
+                message:
+                  "انتهت مدة الاشتراك وفترة السماح — تم تحويل الباقة مؤقتاً إلى Starter المجانية مع حفظ جميع أصنافك وبياناتك بالكامل. فور التجديد تعود كل المميزات تلقائياً.",
+                createdAt: Date.now(),
+              },
+            },
+          });
+          downgraded++;
+        }
+      }
+      return NextResponse.json({ ok: true, downgraded });
+    }
+
+    if (body.action === "log-impersonation") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "impersonate",
+        targetSlug: String(body.slug || ""),
+        details: `دخول وضع الدعم الفني (${body.targetScreen || "dashboard"}) لمطعم /${body.slug}`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+      });
+      return NextResponse.json({ ok: true });
     }
 
     if (body.action === "cleanup-db") {
@@ -609,7 +1106,13 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
-  } catch {
+  } catch (err) {
+    await notifyOwnerError({
+      errorKey: "admin_post_crash",
+      area: "لوحة المطور (/api/admin)",
+      message: "خطأ غير متوقع في معالجة طلب لوحة المطور",
+      details: err instanceof Error ? err.message : String(err),
+    });
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
