@@ -300,6 +300,7 @@ export async function POST(req: Request) {
       const ownerEmails = new Set(
         [
           "minaemad4p@gmail.com",
+          "minaemad4b@gmail.com",
           (process.env.ADMIN_OWNER_EMAIL || "").trim().toLowerCase(),
           (cfg.alertEmail || "").trim().toLowerCase(),
         ].filter(Boolean)

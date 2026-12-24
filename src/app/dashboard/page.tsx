@@ -137,7 +137,7 @@ export default function OwnerDashboardPage() {
     orders,
     shift,
     staffAccounts,
-    updateRestaurant,
+    updateRestaurant: commitRestaurantUpdate,
     addStaffAccount,
     updateStaffAccount,
     deleteStaffAccount,
@@ -151,6 +151,25 @@ export default function OwnerDashboardPage() {
   } = useSofra();
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
+
+  const isTabLocked = (tab: TabId): boolean => {
+    const ov = restaurant.featureOverrides?.[tab as "receipt" | "promos" | "delivery"];
+    if (typeof ov === "boolean") return !ov;
+    const rp = TAB_REQUIRED_PLAN[tab];
+    return rp ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[rp] : false;
+  };
+
+  const updateRestaurant = (patch: Parameters<typeof commitRestaurantUpdate>[0]) => {
+    if (isTabLocked(activeTab)) {
+      setPreviewNotice(
+        "👀 وضع المعاينة فقط: الميزة دي مش هتتطبق أو تتحفظ في المنيو والكاشير غير بعد ترقية باقتك!"
+      );
+      setTimeout(() => setPreviewNotice(null), 4000);
+      return;
+    }
+    commitRestaurantUpdate(patch);
+  };
 
   // New Menu Item State
   const [newName, setNewName] = useState("");
@@ -400,10 +419,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       let rawText = importRawText;
       let imageBase64 = "";
       let mimeType = "image/jpeg";
+      const isImgFile =
+        file &&
+        (file.type.startsWith("image/") ||
+          /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name));
 
       if (file) {
-        if (file.type.startsWith("image/")) {
-          mimeType = "image/jpeg";
+        if (isImgFile) {
+          mimeType = file.type && file.type.startsWith("image/") ? file.type : "image/jpeg";
           imageBase64 = await new Promise<string>((resolve) => {
             const reader = new FileReader();
             reader.onload = () => {
@@ -418,6 +441,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 const ctx = canvas.getContext("2d");
                 if (ctx) {
                   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                  mimeType = "image/jpeg";
                   resolve(canvas.toDataURL("image/jpeg", 0.82));
                 } else {
                   resolve(dataUrl);
@@ -426,13 +450,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               img.onerror = () => resolve(dataUrl);
               img.src = dataUrl;
             };
+            reader.onerror = () => resolve("");
             reader.readAsDataURL(file);
           });
-        } else if (file.type === "application/pdf") {
-          mimeType = file.type;
+        } else if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+          mimeType = "application/pdf";
           imageBase64 = await new Promise<string>((resolve) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => resolve("");
             reader.readAsDataURL(file);
           });
         } else {
@@ -447,10 +473,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         body: JSON.stringify({ rawText, imageBase64, mimeType }),
       });
       const data = await res.json();
+      if (!res.ok) {
+        setImportNotice(data.message || "تعذر تحليل الملف — جرب صورة أوضح أو الصق النص من Gemini");
+        return;
+      }
       if (data.message) setImportNotice(data.message);
       if (Array.isArray(data.items)) {
         setImportedPreview(data.items);
+        if (data.items.length === 0 && !data.message) {
+          setImportNotice("لم يتم العثور على أصناف واضحة — تأكد من وضوح الصورة أو استخدم برومبت Gemini");
+        }
       }
+    } catch {
+      setImportNotice("حدث خطأ أثناء رفع الصورة — تأكد من اتصال الإنترنت وحاول مرة أخرى");
     } finally {
       setImportLoading(false);
     }
@@ -710,15 +745,22 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </p>
             </div>
           )}
+          {previewNotice && (
+            <div className="sticky top-20 z-30 rounded-2xl border border-amber-400/50 bg-[#141824]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-amber-200 shadow-2xl flex items-center justify-between gap-3">
+              <span>{previewNotice}</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab("plans")}
+                className="shrink-0 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-black text-zinc-950"
+              >
+                ترقية الباقة
+              </button>
+            </div>
+          )}
+
           {(() => {
             const reqPlan = TAB_REQUIRED_PLAN[activeTab];
-            const override = restaurant.featureOverrides?.[activeTab as "receipt" | "promos" | "delivery"];
-            const isLocked =
-              typeof override === "boolean"
-                ? !override
-                : reqPlan
-                  ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[reqPlan]
-                  : false;
+            const isLocked = isTabLocked(activeTab);
             if (!isLocked) return null;
             const displayPlan = reqPlan ? PLAN_DISPLAY[reqPlan] : "PRO";
             return (
@@ -729,11 +771,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
                   <div className="space-y-1">
                     <h3 className="text-sm sm:text-base font-black text-white">
-                      🔒 الميزة دي مقفولة في باقتك الحالية ({PLAN_DISPLAY[restaurant.plan || "free"]})
+                      👀 وضع المعاينة — القسم ده تبع باقة {displayPlan} (باقتك الحالية: {PLAN_DISPLAY[restaurant.plan || "free"]})
                     </h3>
                     <p className="text-xs text-zinc-200 leading-relaxed">
-                      عشان تفتح القسم ده وتستخدمه بالكامل، لازم تشترك في باقة{" "}
-                      <strong className="text-amber-300">سُفرة {displayPlan}</strong> يا هندسة! بمجرد الترقية من إدارة المنصة هتتفتحلك لحظياً في نفس الثانية.
+                      تقدر تتفرج على القسم ده وتشوف كل إمكانياته براحتك، لكن أي تعديل أو حفظ هنا{" "}
+                      <strong className="text-amber-300">للمعاينة فقط</strong> ومش هيتطبق في المنيو أو الكاشير غير بعد الترقية لباقة{" "}
+                      <strong className="text-amber-300">سُفرة {displayPlan}</strong>.
                     </p>
                   </div>
                 </div>
@@ -753,13 +796,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               restaurant.isSuspended ||
               (restaurant.plan !== "free" &&
                 typeof restaurant.subscriptionEndsAt === "number" &&
-                restaurant.subscriptionEndsAt <= Date.now()) ||
-              (() => {
-                const ov = restaurant.featureOverrides?.[activeTab as "receipt" | "promos" | "delivery"];
-                if (typeof ov === "boolean") return !ov;
-                const rp = TAB_REQUIRED_PLAN[activeTab];
-                return rp ? PLAN_ORDER[restaurant.plan || "free"] < PLAN_ORDER[rp] : false;
-              })()
+                restaurant.subscriptionEndsAt <= Date.now())
                 ? "pointer-events-none select-none opacity-30 blur-[2px] transition space-y-6"
                 : "space-y-6"
             }
@@ -3822,9 +3859,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <button
                 type="button"
                 onClick={() => {
-                  const aiPrompt = `استخرج كل الأصناف من صور المنيو المرفقة بصيغة JSON array فقط بدون أي كلام زيادة، بحيث كل عنصر يحتوي على:
-[{"nameAr": "اسم الصنف", "descAr": "وصف مختصر للمكونات", "price": 150, "categoryId": "grills", "image": ""}]
-ملاحظة: اختر categoryId المناسب من (grills, sandwiches, appetizers, drinks, desserts).`;
+                  const aiPrompt = `أنت خبير إدخال بيانات منيوهات مطاعم. اقرأ كل الأصناف والأسعار من صور المنيو المرفقة بدقة 100% وحوّلها إلى JSON array صالح فقط بدون أي شرح أو مقدمات أو markdown.
+الشكل المطلوب لكل صنف:
+[{"nameAr":"اسم الصنف بالعربي (ولو فيه أحجام زي وسط/كبير اكتبها في الاسم)","descAr":"وصف قصير شهي للمكونات في 5-8 كلمات","price":150,"categoryId":"grills","image":""}]
+قواعد مهمة:
+1. "price" يكون رقم فقط بدون كلمة ج.م أو EGP.
+2. اختار "categoryId" من القيم دي فقط: "grills" للمشويات والطواجن، "sandwiches" للسندوتشات والبرجر والبيتزا، "appetizers" للمقبلات والسلطات والبطاطس، "drinks" للمشروبات والعصائر، "desserts" للحلويات.
+3. سيب "image" فاضي "" تماماً.`;
                   navigator.clipboard?.writeText(aiPrompt);
                   setCopiedPrompt(true);
                   setTimeout(() => setCopiedPrompt(false), 2500);
