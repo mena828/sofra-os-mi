@@ -35,7 +35,13 @@ function SofraRouteTransitionInner() {
   const [dockTarget, setDockTarget] = useState<{ x: number; y: number }>({ x: 120, y: -260 });
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/gps-sync")) {
+    if (
+      !pathname ||
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/gps-sync") ||
+      pathname.startsWith("/privacy") ||
+      pathname.startsWith("/terms")
+    ) {
       prevPathRef.current = pathname;
       return;
     }
