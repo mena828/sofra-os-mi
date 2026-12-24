@@ -98,6 +98,7 @@ export interface RestaurantConfig {
   plan: PlanTier;
   subscriptionMonths?: number;
   subscriptionEndsAt?: number;
+  ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
   ownerPassword?: string;

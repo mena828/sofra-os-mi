@@ -463,7 +463,12 @@ function CloudPOSInner() {
                   )}
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-                  <span>الكاشير: {shift.cashierName}</span>
+                  <span>
+                    الكاشير:{" "}
+                    {shift.cashierName === "المدير" && restaurant.ownerName
+                      ? restaurant.ownerName
+                      : shift.cashierName}
+                  </span>
                   <span>•</span>
                   <span>
                     مبيعات الوردية:{" "}
@@ -1459,6 +1464,36 @@ function CloudPOSInner() {
           </form>
         </div>
       )}
+      {/* Bottom Manager Info & Quick Contact Strip */}
+      <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-2.5">
+        <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-black text-amber-300">
+              المدير: {restaurant.ownerName || "إدارة المطعم"}
+            </span>
+            {restaurant.ownerPhone && (
+              <span className="font-mono text-zinc-300" dir="ltr">
+                📱 {restaurant.ownerPhone}
+              </span>
+            )}
+            {restaurant.ownerEmail && (
+              <span className="font-mono text-zinc-400 hidden sm:inline" dir="ltr">
+                • ✉️ {restaurant.ownerEmail}
+              </span>
+            )}
+          </div>
+          {restaurant.ownerPhone && (
+            <a
+              href={`https://wa.me/${restaurant.ownerPhone.replace(/\D/g, "").replace(/^0/, "20")}`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 font-bold text-emerald-300 hover:bg-emerald-500/25 transition"
+            >
+              تواصل مع المدير واتساب
+            </a>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

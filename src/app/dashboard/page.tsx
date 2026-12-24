@@ -710,6 +710,33 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               تواصل مع المطور واتساب
             </button>
           </div>
+
+          {/* Manager / Owner Quick Info Card (Desktop Sidebar Bottom) */}
+          <div className="hidden lg:block rounded-2xl border border-white/10 bg-[#0E1117] p-3.5 space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-black text-white">👤 بيانات المدير</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab("branding")}
+                className="text-[10px] font-bold text-amber-400 hover:underline"
+              >
+                تعديل
+              </button>
+            </div>
+            <p className="text-zinc-200 font-bold truncate">
+              {restaurant.ownerName || "أضف اسم المدير من الهوية"}
+            </p>
+            {restaurant.ownerPhone && (
+              <p className="text-zinc-400 font-mono" dir="ltr">
+                📱 {restaurant.ownerPhone}
+              </p>
+            )}
+            {restaurant.ownerEmail && (
+              <p className="text-zinc-500 font-mono truncate" dir="ltr">
+                ✉️ {restaurant.ownerEmail}
+              </p>
+            )}
+          </div>
         </aside>
 
         {/* Main Content Area */}
@@ -1123,6 +1150,55 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           }}
                         />
                       </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Manager / Owner Identity & Contact Details */}
+                <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-black text-white">
+                      👤 بيانات المدير / المالك (تظهر في شاشة الكاشير ولوحة الإدارة)
+                    </h3>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        اسم المدير
+                      </label>
+                      <input
+                        type="text"
+                        value={restaurant.ownerName || ""}
+                        onChange={(e) => updateRestaurant({ ownerName: e.target.value })}
+                        placeholder="مثلاً: أ/ محمد أحمد"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        رقم موبايل المدير (واتساب)
+                      </label>
+                      <input
+                        type="tel"
+                        dir="ltr"
+                        value={restaurant.ownerPhone || ""}
+                        onChange={(e) => updateRestaurant({ ownerPhone: e.target.value })}
+                        placeholder="01000000000"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        البريد الإلكتروني
+                      </label>
+                      <input
+                        type="email"
+                        dir="ltr"
+                        value={restaurant.ownerEmail || ""}
+                        onChange={(e) => updateRestaurant({ ownerEmail: e.target.value })}
+                        placeholder="owner@gmail.com"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-white"
+                      />
                     </div>
                   </div>
                 </div>

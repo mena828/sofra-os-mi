@@ -52,6 +52,7 @@ interface AdminRestaurantRow {
   plan: PlanTier;
   subscriptionMonths?: number;
   subscriptionEndsAt?: number | null;
+  ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
   featureOverrides?: {
@@ -1717,9 +1718,11 @@ export default function SuperAdminPage() {
                                   {planMeta.label}
                                 </span>
                               </div>
-                              {(r.ownerEmail || r.ownerPhone) && (
+                              {(r.ownerName || r.ownerEmail || r.ownerPhone) && (
                                 <p className="text-[11px] text-zinc-400 font-mono" dir="ltr">
-                                  {r.ownerPhone ? `📱 ${r.ownerPhone}` : ""} {r.ownerEmail ? `• ✉️ ${r.ownerEmail}` : ""}
+                                  {r.ownerName ? `👤 ${r.ownerName} • ` : ""}
+                                  {r.ownerPhone ? `📱 ${r.ownerPhone}` : ""}{" "}
+                                  {r.ownerEmail ? `• ✉️ ${r.ownerEmail}` : ""}
                                 </p>
                               )}
                               <div className="flex items-center gap-2 text-xs">
