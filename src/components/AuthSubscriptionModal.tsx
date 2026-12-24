@@ -1136,20 +1136,11 @@ export function AuthSubscriptionModal({
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                       <div>
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <label className="block text-xs font-bold text-zinc-300">
-                            البريد الإلكتروني
-                          </label>
-                          {mode === "register" &&
-                            googleSession?.email &&
-                            email.trim().toLowerCase() === googleSession.email.toLowerCase() && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[10px] font-black text-emerald-300">
-                                <Check className="h-3 w-3" /> موثق عبر Google (بدون OTP)
-                              </span>
-                            )}
-                        </div>
+                        <label className="block text-xs font-bold text-zinc-300 mb-1.5">
+                          البريد الإلكتروني
+                        </label>
                         <div className="relative">
                           <input
                             type="email"
@@ -1176,8 +1167,10 @@ export function AuthSubscriptionModal({
                           )}
                         </div>
                         {mode === "register" && googleSession?.email ? (
-                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
-                            <span className="text-zinc-400">مربوط بحساب Google المفتوح</span>
+                          <div className="mt-2 flex items-center justify-between gap-1.5 text-[10px]">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 font-black text-emerald-300 whitespace-nowrap">
+                              <Check className="h-2.5 w-2.5" /> موثق عبر Google
+                            </span>
                             <button
                               type="button"
                               onClick={() => {
@@ -1192,7 +1185,7 @@ export function AuthSubscriptionModal({
                                 setEmail("");
                                 setDupField(null);
                               }}
-                              className="font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                              className="font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2 whitespace-nowrap"
                             >
                               تغيير الحساب / خروج
                             </button>
@@ -1202,17 +1195,17 @@ export function AuthSubscriptionModal({
                             <button
                               type="button"
                               onClick={startGoogleRegisterOAuth}
-                              className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                              className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
                             >
                               <span className="font-black text-amber-400">G</span>
-                              <span>توثيق فوري بحساب Google (بدون كود OTP)</span>
+                              <span>توثيق فوري بحساب Google (بدون OTP)</span>
                             </button>
                           )
                         )}
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-zinc-300 mb-1">
+                        <label className="block text-xs font-bold text-zinc-300 mb-1.5">
                           كلمة المرور
                         </label>
                         <input
@@ -1229,15 +1222,15 @@ export function AuthSubscriptionModal({
                           }`}
                         />
                         {mode === "register" && (
-                          <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          <div className="mt-2 flex items-center justify-between gap-1 text-[9.5px] font-bold whitespace-nowrap">
                             <span className={hasMinLen ? "text-emerald-400" : "text-zinc-500"}>
                               {hasMinLen ? "✓" : "•"} 8+ أحرف
                             </span>
                             <span className={hasUpper ? "text-emerald-400" : "text-zinc-500"}>
-                              {hasUpper ? "✓" : "•"} حرف كبير (A-Z)
+                              {hasUpper ? "✓" : "•"} كبير A-Z
                             </span>
                             <span className={hasLower ? "text-emerald-400" : "text-zinc-500"}>
-                              {hasLower ? "✓" : "•"} حرف صغير (a-z)
+                              {hasLower ? "✓" : "•"} صغير a-z
                             </span>
                             <span className={hasDigit ? "text-emerald-400" : "text-zinc-500"}>
                               {hasDigit ? "✓" : "•"} رقم
