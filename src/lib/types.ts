@@ -168,6 +168,7 @@ export interface RestaurantConfig {
   screenPins?: ScreenPins;
   branches?: Array<{
     id: string;
+    slug?: string;
     nameAr: string;
     city: string;
     address?: string;

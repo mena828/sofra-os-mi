@@ -55,6 +55,7 @@ import {
   Bike,
   Lock,
   Crown,
+  X,
 } from "lucide-react";
 
 type TabId =
@@ -142,9 +143,12 @@ export default function OwnerDashboardPage() {
     categories,
     menuItems,
     orders,
+    waiterCalls,
     shift,
     staffAccounts,
     updateRestaurant,
+    createNewRestaurant,
+    switchRestaurantState,
     addStaffAccount,
     updateStaffAccount,
     deleteStaffAccount,
@@ -162,9 +166,146 @@ export default function OwnerDashboardPage() {
   const [previewFont, setPreviewFont] = useState<FontFamilyKey | null>(null);
   const [brandingError, setBrandingError] = useState<string | null>(null);
   const [floatingToast, setFloatingToast] = useState<string | null>(null);
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [branchModalOpen, setBranchModalOpen] = useState(false);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [newBranchCity, setNewBranchCity] = useState("الإسكندرية");
+  const [branchSwitching, setBranchSwitching] = useState(false);
   const [previewReceipt, setPreviewReceipt] = useState<RestaurantConfig["receiptConfig"] | null>(null);
   const [previewReceiptLogo, setPreviewReceiptLogo] = useState<string | null>(null);
   const isStarterPlan = (restaurant.plan || "free") === "free";
+
+  const linkedBranches =
+    restaurant.branches && restaurant.branches.length > 0
+      ? restaurant.branches.map((b) => ({
+          ...b,
+          slug: b.slug || restaurant.slug,
+        }))
+      : [{ id: "main", slug: restaurant.slug, nameAr: restaurant.nameAr, city: restaurant.city }];
+
+  const handleSwitchBranch = async (targetSlug: string) => {
+    setBranchMenuOpen(false);
+    if (!targetSlug || targetSlug === restaurant.slug) return;
+    setBranchSwitching(true);
+    try {
+      // Cache current branch locally before switching
+      const currentSnapshot = {
+        restaurant,
+        categories,
+        menuItems,
+        orders,
+        waiterCalls,
+        shift,
+        staffAccounts,
+        nextOrderNumber: 101,
+      };
+      try {
+        localStorage.setItem(`sofra_branch_cache_${restaurant.slug}`, JSON.stringify(currentSnapshot));
+      } catch {
+        // ignore
+      }
+
+      const res = await fetch(`/api/tenant-sync?slug=${encodeURIComponent(targetSlug)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (data?.found && data?.state?.restaurant) {
+        switchRestaurantState(data.state);
+        showFloatingToast(`تم الانتقال إلى ${data.state.restaurant.nameAr} ✓`);
+        return;
+      }
+
+      const cachedRaw = localStorage.getItem(`sofra_branch_cache_${targetSlug}`);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached?.restaurant) {
+          switchRestaurantState(cached);
+          showFloatingToast(`تم الانتقال إلى ${cached.restaurant.nameAr} ✓`);
+          return;
+        }
+      }
+      showFloatingToast("تعذر تحميل بيانات الفرع — حاول مرة أخرى");
+    } catch {
+      showFloatingToast("تعذر الاتصال بالسيرفر لتبديل الفرع");
+    } finally {
+      setBranchSwitching(false);
+    }
+  };
+
+  const handleCreateBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (restaurant.plan !== "business") {
+      setBranchModalOpen(false);
+      showFloatingToast("إضافة فروع مستقلة متاح في باقة ULTRA فقط 🔒");
+      return;
+    }
+    const cleanName = newBranchName.trim();
+    const cleanCity = newBranchCity.trim() || "الإسكندرية";
+    if (!cleanName) return;
+
+    const baseSlug = restaurant.slug.replace(/-b[a-z0-9]+$/, "");
+    const newSlug = `${baseSlug}-b${Date.now().toString(36).slice(-4)}`;
+    const updatedBranches = [
+      ...linkedBranches,
+      {
+        id: `br-${Date.now().toString(36)}`,
+        slug: newSlug,
+        nameAr: cleanName,
+        city: cleanCity,
+        active: true,
+      },
+    ];
+
+    // Save current branch with updated branch list first
+    const currentWithBranches = {
+      restaurant: { ...restaurant, branches: updatedBranches },
+      categories,
+      menuItems,
+      orders,
+      waiterCalls,
+      shift,
+      staffAccounts,
+      nextOrderNumber: 101,
+    };
+    try {
+      localStorage.setItem(
+        `sofra_branch_cache_${restaurant.slug}`,
+        JSON.stringify(currentWithBranches)
+      );
+    } catch {
+      // ignore
+    }
+    if (restaurant.slug !== "nile-grill") {
+      fetch("/api/tenant-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: restaurant.slug, state: currentWithBranches }),
+      }).catch(() => {});
+    }
+
+    // Create the new independent branch workspace
+    createNewRestaurant({
+      nameAr: cleanName,
+      slug: newSlug,
+      city: cleanCity,
+      plan: "business",
+      ownerEmail: restaurant.ownerEmail,
+      ownerPhone: restaurant.ownerPhone,
+      ownerPassword: restaurant.ownerPassword,
+    });
+    // Ensure new branch inherits ownerName, branches list, and activeBranchId
+    setTimeout(() => {
+      updateRestaurant({
+        ownerName: restaurant.ownerName,
+        branches: updatedBranches,
+        activeBranchId: updatedBranches[updatedBranches.length - 1].id,
+      });
+    }, 60);
+
+    setNewBranchName("");
+    setBranchModalOpen(false);
+    showFloatingToast(`تم إنشاء ${cleanName} بلوحة تحكم ومنيو مستقل ✓`);
+  };
 
   const showFloatingToast = (msg: string) => {
     setFloatingToast(msg);
@@ -573,6 +714,75 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap xl:flex-nowrap shrink-0">
+            {/* Header Branch Switcher right next to Menu Link */}
+            <div className="relative">
+              <button
+                type="button"
+                disabled={branchSwitching}
+                onClick={() => setBranchMenuOpen((v) => !v)}
+                className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-2.5 py-2 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 transition whitespace-nowrap"
+              >
+                <MapPin className="h-3.5 w-3.5 text-sky-300" />
+                <span className="max-w-[110px] truncate">
+                  {branchSwitching ? "جاري التحويل..." : restaurant.nameAr}
+                </span>
+                <span className="text-[9px] opacity-80">▼</span>
+              </button>
+
+              {branchMenuOpen && (
+                <div className="absolute left-0 sm:right-0 mt-2 z-50 w-64 rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
+                  <p className="px-2.5 py-1 text-[10px] font-black text-zinc-400">
+                    اختر الفرع لإدارة إعداداته ومنيوه:
+                  </p>
+                  {linkedBranches.map((br) => {
+                    const isCurrent = (br.slug || restaurant.slug) === restaurant.slug;
+                    return (
+                      <button
+                        key={br.id}
+                        type="button"
+                        onClick={() => handleSwitchBranch(br.slug || restaurant.slug)}
+                        className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-right text-xs transition ${
+                          isCurrent
+                            ? "bg-amber-500/20 border border-amber-400/40 text-amber-300 font-black"
+                            : "text-zinc-200 hover:bg-white/[0.06] border border-transparent font-bold"
+                        }`}
+                      >
+                        <span className="truncate">{br.nameAr}</span>
+                        <span className="text-[10px] text-zinc-400 shrink-0">{br.city}</span>
+                      </button>
+                    );
+                  })}
+                  <div className="border-t border-white/10 pt-1.5 mt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchMenuOpen(false);
+                        if (restaurant.plan !== "business") {
+                          showFloatingToast("إضافة فروع مستقلة متاح في باقة ULTRA 🔒");
+                          setActiveTab("plans");
+                          return;
+                        }
+                        setBranchModalOpen(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-amber-400/15 border border-amber-400/40 py-2 text-[11px] font-black text-amber-300 hover:bg-amber-400/25 transition"
+                    >
+                      {restaurant.plan !== "business" ? (
+                        <>
+                          <Lock className="h-3 w-3" />
+                          <span>+ إضافة فرع جديد (ULTRA)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>+ إضافة فرع جديد مستقل</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -3636,59 +3846,40 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          {(restaurant.branches && restaurant.branches.length > 0
-                            ? restaurant.branches
-                            : [{ id: "main", nameAr: `الفرع الرئيسي — ${restaurant.city}`, city: restaurant.city }]
-                          ).map((br) => {
-                            const isCurrent = (restaurant.activeBranchId || "main") === br.id;
+                          {linkedBranches.map((br) => {
+                            const isCurrent = (br.slug || restaurant.slug) === restaurant.slug;
                             return (
                               <button
                                 key={br.id}
                                 type="button"
-                                onClick={() => updateRestaurant({ activeBranchId: br.id })}
+                                onClick={() => handleSwitchBranch(br.slug || restaurant.slug)}
                                 className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                                   isCurrent
                                     ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
                                     : "border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25"
                                 }`}
                               >
-                                {br.nameAr}
+                                {br.nameAr} ({br.city})
                               </button>
                             );
                           })}
                           <button
                             type="button"
-                            disabled={restaurant.plan !== "business"}
                             onClick={() => {
-                              const nextIdx = (restaurant.branches?.length || 1) + 1;
-                              const baseBranches =
-                                restaurant.branches && restaurant.branches.length > 0
-                                  ? restaurant.branches
-                                  : [
-                                      {
-                                        id: "main",
-                                        nameAr: `الفرع الرئيسي — ${restaurant.city}`,
-                                        city: restaurant.city,
-                                      },
-                                    ];
-                              const newBranch = {
-                                id: `br-${Date.now().toString(36)}`,
-                                nameAr: `فرع ${nextIdx} — الإسكندرية`,
-                                city: "الإسكندرية",
-                                active: true,
-                              };
-                              updateRestaurant({
-                                branches: [...baseBranches, newBranch],
-                                activeBranchId: newBranch.id,
-                              });
+                              if (restaurant.plan !== "business") {
+                                showFloatingToast("إضافة فروع مستقلة متاح في باقة ULTRA 🔒");
+                                setActiveTab("plans");
+                                return;
+                              }
+                              setBranchModalOpen(true);
                             }}
                             className={`rounded-xl border px-3 py-1.5 text-xs font-black transition ${
                               restaurant.plan !== "business"
-                                ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-60"
+                                ? "border-white/10 bg-zinc-900 text-zinc-500 opacity-75 hover:opacity-100"
                                 : "border-amber-400/40 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25"
                             }`}
                           >
-                            {restaurant.plan !== "business" ? "+ إضافة فرع جديد (ULTRA 🔒)" : "+ إضافة فرع جديد"}
+                            {restaurant.plan !== "business" ? "+ إضافة فرع جديد (ULTRA 🔒)" : "+ إضافة فرع جديد مستقل"}
                           </button>
                         </div>
                       </div>
@@ -4986,6 +5177,65 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Add Independent Branch Modal (ULTRA) */}
+      {branchModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setBranchModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateBranch}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0F1219] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-sky-400" />
+                إنشاء فرع جديد مستقل
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBranchModalOpen(false)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              سيتم إنشاء لوحة تحكم كاملة، رابط منيو خاص، إعدادات بون، ومناطق توصيل مستقلة لهذا الفرع.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1">اسم الفرع</label>
+              <input
+                type="text"
+                required
+                value={newBranchName}
+                onChange={(e) => setNewBranchName(e.target.value)}
+                placeholder="مثلاً: مطعم سُفرة — فرع الإسكندرية"
+                className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1">المدينة / المحافظة</label>
+              <input
+                type="text"
+                required
+                value={newBranchCity}
+                onChange={(e) => setNewBranchCity(e.target.value)}
+                placeholder="الإسكندرية"
+                className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+            >
+              إنشاء الفرع وفتح لوحة التحكم ✓
+            </button>
+          </form>
+        </div>
+      )}
+
       <MelorAiWidget
         orbBottomClass="bottom-20 lg:bottom-6"
         windowBottomClass="bottom-40 lg:bottom-28"
