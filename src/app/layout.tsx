@@ -58,7 +58,7 @@ export default function RootLayout({
     >
       <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">
         <Script id="pwa-prompt-capture" strategy="beforeInteractive">
-          {`window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); });`}
+          {`window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); }); if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('/sw.js').catch(function(){}); }); }`}
         </Script>
         <SofraProvider>
           <SofraRouteTransition />

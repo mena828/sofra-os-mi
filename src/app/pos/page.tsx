@@ -9,6 +9,7 @@ import { ThermalReceipt80mm } from "@/components/ThermalReceipt80mm";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
 import { sendSilentEscPos, SerialPortLike } from "@/lib/escpos";
 import {
   Printer,
@@ -37,6 +38,7 @@ import {
   Copy,
   Download,
   Users,
+  Zap,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -50,6 +52,7 @@ export default function CloudPOSPage() {
 function CloudPOSInner() {
   const {
     restaurant,
+    categories,
     menuItems,
     orders,
     waiterCalls,
@@ -62,6 +65,8 @@ function CloudPOSInner() {
     resolveWaiterCall,
     toggleShift,
   } = useSofra();
+
+  const [quickOrderOpen, setQuickOrderOpen] = useState(false);
 
   const [filter, setFilter] = useState<"all" | "pending" | "active" | "ready">("all");
   const [channelFilter, setChannelFilter] = useState<"all" | "dine-in" | "delivery">("all");
@@ -103,13 +108,23 @@ function CloudPOSInner() {
       const pending = Boolean((ev as CustomEvent<{ pending?: boolean }>).detail?.pending);
       setPendingOfflineSync(pending);
     };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "F2") {
+        ev.preventDefault();
+        setQuickOrderOpen((prev) => !prev);
+      } else if (ev.key === "Escape") {
+        setQuickOrderOpen(false);
+      }
+    };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     window.addEventListener("sofra:offline-sync", onSyncEvent);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("sofra:offline-sync", onSyncEvent);
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
 
@@ -483,6 +498,18 @@ function CloudPOSInner() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickOrderOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 active:scale-[0.98]"
+                title="إنشاء أوردر سريع من شاشة الكاشير (F2) — يعمل أوفلاين وأونلاين"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span>طلب سريع</span>
+                <span className="hidden md:inline rounded bg-black/15 px-1 py-0.5 text-[10px] font-mono">
+                  F2
+                </span>
+              </button>
               <PwaInstallButton />
               <button
                 type="button"
@@ -1611,6 +1638,31 @@ function CloudPOSInner() {
           </form>
         </div>
       )}
+      <PosQuickOrderModal
+        open={quickOrderOpen}
+        onClose={() => setQuickOrderOpen(false)}
+        restaurant={restaurant}
+        categories={categories}
+        menuItems={menuItems}
+        isOnline={isOnline}
+        isPrinterReady={
+          (printerConnType === "silent-usb" && Boolean(serialPort)) ||
+          printerConnType === "kiosk-browser"
+        }
+        onOpenPrinterModal={() => setPrinterModalOpen(true)}
+        onSubmitOrder={async (orderInput, shouldPrint) => {
+          skipNextAutoPrintRef.current = true;
+          const created = placeOrder(orderInput);
+          setSelectedOrderId(created.id);
+          if (shouldPrint) {
+            await triggerPrint(created);
+          } else {
+            setPrintToast(`✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ`);
+            setTimeout(() => setPrintToast(null), 3000);
+          }
+        }}
+      />
+
       {/* Bottom Manager Info & Quick Contact Strip */}
       <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-2.5">
         <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
