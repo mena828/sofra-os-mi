@@ -277,7 +277,79 @@ export default function SuperAdminPage() {
     [username, password]
   );
 
+  const submitAdminGoogleToken = useCallback(
+    async (accessToken: string) => {
+      setAuthError(null);
+      setLoading(true);
+      try {
+        const res = await fetch("/api/admin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "google-login", accessToken }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.token || !data.username) {
+          setAuthError(data.error || "هذا الحساب غير مصرح له بدخول لوحة المطور");
+          return;
+        }
+        setUsername(data.username);
+        setPassword(data.token);
+        sessionStorage.setItem(
+          "sofra_super_admin_creds",
+          JSON.stringify({ u: data.username, p: data.token })
+        );
+        await fetchDashboard(data.username, data.token);
+      } catch {
+        setAuthError("تعذر التحقق من حساب Google");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchDashboard]
+  );
+
+  const handleGoogleAdminLogin = () => {
+    const existingToken = localStorage.getItem("sofra_google_access_token") || "";
+    if (existingToken) {
+      submitAdminGoogleToken(existingToken);
+      return;
+    }
+    const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supaUrl) {
+      setAuthError("خدمة Google OAuth غير مهيأة حالياً");
+      return;
+    }
+    try {
+      sessionStorage.setItem("sofra_admin_google_pending", "1");
+    } catch {
+      // ignore
+    }
+    const redirectTo = window.location.origin + "/admin";
+    window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+      redirectTo
+    )}`;
+  };
+
   useEffect(() => {
+    const hash = window.location.hash;
+    if (hash && hash.includes("access_token=")) {
+      const token = new URLSearchParams(hash.replace(/^#/, "")).get("access_token");
+      if (token) {
+        try {
+          localStorage.setItem("sofra_google_access_token", token);
+        } catch {
+          // ignore
+        }
+        const pending = sessionStorage.getItem("sofra_admin_google_pending");
+        sessionStorage.removeItem("sofra_admin_google_pending");
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        if (pending) {
+          submitAdminGoogleToken(token);
+          return;
+        }
+      }
+    }
+
     const saved = sessionStorage.getItem("sofra_super_admin_creds");
     if (saved) {
       try {
@@ -291,7 +363,7 @@ export default function SuperAdminPage() {
         // ignore
       }
     }
-  }, [fetchDashboard]);
+  }, [fetchDashboard, submitAdminGoogleToken]);
 
   useEffect(() => {
     if (!authed || !username || !password) return;
@@ -847,6 +919,21 @@ export default function SuperAdminPage() {
               >
                 <Lock className="h-4 w-4" />
                 <span>{loading ? "جاري التحقق..." : "دخول المطور الآمن"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleGoogleAdminLogin}
+                className="w-full rounded-xl border border-white/15 bg-white text-zinc-950 py-3 text-xs font-black hover:bg-zinc-100 transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+              >
+                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                </svg>
+                <span>الدخول بحساب Google (المالك فقط)</span>
               </button>
 
               <button

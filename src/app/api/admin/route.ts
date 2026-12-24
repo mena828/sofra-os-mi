@@ -190,6 +190,8 @@ async function getAdminConfig(): Promise<AdminConfig> {
     password: process.env.ADMIN_DEFAULT_PASS || "Sofa_Mina2026",
     gpsLockEnabled: false,
     recoveryRadiusMeters: 150,
+    alertEmail: process.env.ADMIN_OWNER_EMAIL || "minaemad4p@gmail.com",
+    notifyOnLogin: true,
     updatedAt: Date.now(),
   };
   const remote = await fetchTenantState<AdminConfig>(ADMIN_ROW_SLUG);
@@ -278,6 +280,94 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const cfg = await getAdminConfig();
+
+    if (body.action === "google-login") {
+      const accessToken = String(body.accessToken || "").trim();
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!accessToken || !supabaseUrl || !supabaseKey) {
+        return NextResponse.json({ ok: false, error: "جلسة Google غير صالحة" }, { status: 400 });
+      }
+      const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      });
+      if (!userRes.ok) {
+        return NextResponse.json({ ok: false, error: "انتهت جلسة Google — أعد المحاولة" }, { status: 401 });
+      }
+      const supaUser = (await userRes.json()) as { email?: string };
+      const verifiedEmail = (supaUser.email || "").trim().toLowerCase();
+      const ownerEmails = new Set(
+        [
+          "minaemad4p@gmail.com",
+          (process.env.ADMIN_OWNER_EMAIL || "").trim().toLowerCase(),
+          (cfg.alertEmail || "").trim().toLowerCase(),
+        ].filter(Boolean)
+      );
+
+      if (!verifiedEmail || !ownerEmails.has(verifiedEmail)) {
+        const now = Date.now();
+        const nextLogs = pruneSecurityLogs([
+          ...(cfg.securityLogs || []),
+          {
+            id: `sec-${now}`,
+            type: "failed_login",
+            createdAt: now,
+            message: `محاولة دخول بلوحة المطور عبر Google غير مصرح به: ${verifiedEmail || "unknown"}`,
+          },
+        ]);
+        await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs });
+        if (cfg.alertEmail) {
+          await sendSecurityEmail(
+            cfg.alertEmail,
+            "🚨 تنبيه أمني: محاولة دخول عبر Google غير مصرح بها | SofraOS",
+            buildSecurityEmailHtml({
+              badge: "تحذير أمني • UNAUTHORIZED GOOGLE",
+              badgeColor: "#f43f5e",
+              title: "محاولة دخول مرفوضة عبر حساب Google غير مالك",
+              summary: `تم رصد محاولة دخول للوحة المطور باستخدام حساب Google غير مصرح به (${verifiedEmail || "غير معروف"}) وتم رفضها تلقائياً.`,
+              details: [
+                { label: "الحساب المستخدم", value: verifiedEmail || "غير معروف" },
+                { label: "الإجراء", value: "رفض الدخول فوراً" },
+                { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+              ],
+            })
+          );
+        }
+        return NextResponse.json(
+          { ok: false, error: `الحساب (${verifiedEmail}) غير مصرح له بدخول لوحة المطور` },
+          { status: 403 }
+        );
+      }
+
+      const nextLogs = pruneSecurityLogs([
+        ...(cfg.securityLogs || []),
+        {
+          id: `sec-${Date.now()}`,
+          type: "login",
+          createdAt: Date.now(),
+          message: `دخول المطور بنجاح عبر Google (${verifiedEmail})`,
+        },
+      ]);
+      await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs });
+      if (cfg.notifyOnLogin && cfg.alertEmail) {
+        await sendSecurityEmail(
+          cfg.alertEmail,
+          "🔓 تم تسجيل الدخول عبر Google — لوحة تحكم المطور | SofraOS",
+          buildSecurityEmailHtml({
+            badge: "دخول موثق • GOOGLE OWNER",
+            badgeColor: "#10b981",
+            title: "تم تسجيل الدخول للوحة المطور بحساب Google المالك",
+            summary: `أهلاً <b>Mena Emad</b>، تم الدخول بنجاح إلى لوحة تحكم المطور عبر حسابك الموثق (${verifiedEmail}).`,
+            details: [
+              { label: "الحساب", value: verifiedEmail },
+              { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+            ],
+          })
+        );
+      }
+      return NextResponse.json({ ok: true, username: cfg.username, token: cfg.password });
+    }
 
     if (body.action === "login") {
       if (body.username === cfg.username && body.password === cfg.password) {
