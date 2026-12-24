@@ -147,10 +147,14 @@ export default function OwnerDashboardPage() {
     addCategory,
     toggleCategory,
     deleteCategory,
+    reorderCategories,
     resetDemoData,
   } = useSofra();
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [previewFont, setPreviewFont] = useState<FontFamilyKey | null>(null);
+  const [brandingError, setBrandingError] = useState<string | null>(null);
+  const isStarterPlan = (restaurant.plan || "free") === "free";
 
   const isFeatureLocked = (feature: "receipt" | "promos" | "delivery"): boolean => {
     const ov = restaurant.featureOverrides?.[feature];
@@ -1146,7 +1150,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       }`}
                     >
                       <span className="text-xs font-bold">
-                        حالة المطعم: {restaurant.isOpen ? "مفتوح الآن" : "مغلق مؤقتاً"}
+                        حالة المطعم الذكية: {restaurant.isOpen ? "مفتوح الآن" : "مغلق مؤقتاً"}
+                        {restaurant.workingHoursEnabled ? " (مربوط بساعات العمل)" : ""}
                       </span>
                       <span
                         className={`h-3 w-3 rounded-full ${
@@ -1157,30 +1162,51 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
                 </div>
 
-                {/* 4 Arabic Fonts */}
+                {/* 4 Arabic Fonts (Starter: 2 fonts, PRO+: all 4 fonts; Starter can preview 3 & 4) */}
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-2">
-                    الخط العربي للمنيو (4 خطوط فخمة)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="block text-xs font-bold text-zinc-400">
+                      الخط العربي للمنيو (4 خطوط فخمة)
+                    </label>
+                    {isStarterPlan && (
+                      <span className="text-[10px] font-bold text-amber-300">
+                        متاح خطين مجاناً • والخطوط الأخرى للمعاينة (PRO 🔒)
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
-                      { id: "cairo", label: "Cairo" },
-                      { id: "tajawal", label: "Tajawal" },
-                      { id: "ibm", label: "IBM Plex" },
-                      { id: "readex", label: "Readex Pro" },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        onClick={() => updateRestaurant({ fontFamily: f.id as FontFamilyKey })}
-                        className={`rounded-xl border p-2.5 text-xs font-bold transition ${
-                          restaurant.fontFamily === f.id
-                            ? "border-amber-500 bg-amber-500/15 text-amber-400"
-                            : "border-white/10 bg-white/5 text-zinc-300"
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
+                      { id: "cairo", label: "Cairo", pro: false },
+                      { id: "tajawal", label: "Tajawal", pro: false },
+                      { id: "ibm", label: "IBM Plex", pro: true },
+                      { id: "readex", label: "Readex Pro", pro: true },
+                    ].map((f) => {
+                      const activeFont = previewFont || restaurant.fontFamily;
+                      const isLockedFont = isStarterPlan && f.pro;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            setBrandingError(null);
+                            if (isLockedFont) {
+                              setPreviewFont(f.id as FontFamilyKey);
+                            } else {
+                              setPreviewFont(null);
+                              updateRestaurant({ fontFamily: f.id as FontFamilyKey });
+                            }
+                          }}
+                          className={`rounded-xl border p-2.5 text-xs font-bold transition flex items-center justify-center gap-1 ${
+                            activeFont === f.id
+                              ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                              : "border-white/10 bg-white/5 text-zinc-300"
+                          }`}
+                        >
+                          <span>{f.label}</span>
+                          {isLockedFont && <Lock className="h-3 w-3 text-amber-300 shrink-0" />}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1257,6 +1283,39 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </label>
                   </div>
                 </div>
+
+                {brandingError && (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 p-3 text-xs font-bold text-rose-200">
+                    {brandingError}
+                  </div>
+                )}
+
+                <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-3 flex-wrap">
+                  <p className="text-[11px] text-zinc-400">
+                    {previewFont
+                      ? `بتعاين خط ${previewFont} (مقفول في Starter 🔒)`
+                      : "كل التغييرات متزامنة مع المنيو"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isStarterPlan && previewFont) {
+                        setBrandingError(
+                          `مينفعش تحفظ خط (${previewFont}) لأنه تبع باقة PRO 🔒 — اختار Cairo أو Tajawal أو رقّي باقتك!`
+                        );
+                        return;
+                      }
+                      setBrandingError(null);
+                      updateRestaurant({});
+                      setSaveToast(true);
+                      setTimeout(() => setSaveToast(false), 2500);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 px-5 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                  >
+                    <Check className="h-4 w-4" />
+                    <span>{saveToast ? "تم الحفظ ✓" : "حفظ إعدادات الهوية"}</span>
+                  </button>
+                </div>
               </div>
 
               {/* LIVE GLOWING & FLOATING 3D PHONE PREVIEW */}
@@ -1284,7 +1343,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </div>
 
                     <div
-                      className={`relative no-scrollbar font-${restaurant.fontFamily} h-[575px] overflow-y-auto rounded-[34px] border border-white/10 transition-colors duration-300 flex flex-col justify-between ${
+                      className={`relative no-scrollbar font-${previewFont || restaurant.fontFamily} h-[575px] overflow-y-auto rounded-[34px] border border-white/10 transition-colors duration-300 flex flex-col justify-between ${
                         restaurant.template === "classic-light"
                           ? "bg-[#ECE8E0] text-stone-900"
                           : "bg-[#09090B] text-zinc-100"
@@ -1506,8 +1565,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </button>
                 </div>
 
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-zinc-400">
+                    ترتيب الأقسام في المنيو (من اليمين لليسار)
+                  </span>
+                  {isStarterPlan && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                      <Lock className="h-2.5 w-2.5" /> إعادة الترتيب متاح في PRO
+                    </span>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap gap-2">
-                  {categories.map((cat) => {
+                  {categories.map((cat, idx) => {
                     const isActive = cat.active !== false;
                     return (
                       <div
@@ -1518,6 +1588,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             : "border-white/10 bg-white/5 text-zinc-500 opacity-60"
                         }`}
                       >
+                        <div className="flex items-center gap-0.5 border-l border-white/10 pl-1.5">
+                          <button
+                            type="button"
+                            disabled={isStarterPlan || idx === 0}
+                            onClick={() => reorderCategories(idx, idx - 1)}
+                            title={isStarterPlan ? "ترتيب الأقسام متاح في باقة PRO" : "تقديم القسم"}
+                            className="text-zinc-400 hover:text-amber-300 disabled:opacity-30 text-[10px] px-0.5"
+                          >
+                            →
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isStarterPlan || idx === categories.length - 1}
+                            onClick={() => reorderCategories(idx, idx + 1)}
+                            title={isStarterPlan ? "ترتيب الأقسام متاح في باقة PRO" : "تأخير القسم"}
+                            className="text-zinc-400 hover:text-amber-300 disabled:opacity-30 text-[10px] px-0.5"
+                          >
+                            ←
+                          </button>
+                        </div>
                         <span>{cat.icon}</span>
                         <span>{cat.nameAr}</span>
                         <button
@@ -1749,14 +1839,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {activeTab === "operations" && (
             <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-6 space-y-6">
               <div>
-                <h2 className="text-lg font-extrabold text-white">وضع المطبخ والطباعة</h2>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-lg font-extrabold text-white">وضع المطبخ والطباعة</h2>
+                  {isStarterPlan && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                      <Lock className="h-3 w-3" /> متاح في باقة PRO / ULTRA
+                    </span>
+                  )}
+                </div>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
                   اختر طريقة تشغيل المطبخ المناسبة لمطعمك: طابعة حرارية فقط أو شاشة مطبخ KDS
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2 mt-3">
                   <button
-                    onClick={() => updateRestaurant({ kitchenMode: "printer-only" })}
-                    className={`rounded-2xl border p-4 text-right ${
+                    type="button"
+                    onClick={() => {
+                      if (!isStarterPlan) updateRestaurant({ kitchenMode: "printer-only" });
+                    }}
+                    className={`rounded-2xl border p-4 text-right transition ${
+                      isStarterPlan ? "opacity-60 cursor-not-allowed " : ""
+                    }${
                       restaurant.kitchenMode === "printer-only"
                         ? "border-amber-500 bg-amber-500/15"
                         : "border-white/10 bg-white/5"
@@ -1766,7 +1868,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       <Link
                         href="/admin"
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center justify-center rounded-lg p-1 text-amber-400 hover:bg-amber-500/20 transition cursor-pointer"
+                        className="pointer-events-auto inline-flex items-center justify-center rounded-lg p-1 text-amber-400 hover:bg-amber-500/20 transition cursor-pointer"
                       >
                         <Printer className="h-4 w-4" />
                       </Link>
@@ -1777,8 +1879,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </p>
                   </button>
                   <button
-                    onClick={() => updateRestaurant({ kitchenMode: "kds" })}
-                    className={`rounded-2xl border p-4 text-right ${
+                    type="button"
+                    onClick={() => {
+                      if (!isStarterPlan) updateRestaurant({ kitchenMode: "kds" });
+                    }}
+                    className={`rounded-2xl border p-4 text-right transition ${
+                      isStarterPlan ? "opacity-60 cursor-not-allowed " : ""
+                    }${
                       restaurant.kitchenMode === "kds"
                         ? "border-amber-500 bg-amber-500/15"
                         : "border-white/10 bg-white/5"
@@ -1984,14 +2091,21 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
               {/* Payment Settings (Cash / InstaPay / WhatsApp Receipt) */}
               <div className="space-y-3 border-t border-white/10 pt-5 text-sm">
-                <div>
-                  <h3 className="font-bold text-white flex items-center gap-2">
-                    <Wallet className="h-4 w-4 text-emerald-400" />
-                    طرق الدفع والتحويل (كاش / إنستاباي / واتساب السكرينات)
-                  </h3>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    أضف رقم الكاش وحساب إنستاباي ورقم الواتساب اللي العميل هيبعت عليه سكرين الدفع بعد تأكيد الطلب
-                  </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h3 className="font-bold text-white flex items-center gap-2">
+                      <Wallet className="h-4 w-4 text-emerald-400" />
+                      طرق الدفع والتحويل (كاش / إنستاباي / واتساب السكرينات)
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      أضف رقم الكاش وحساب إنستاباي ورقم الواتساب اللي العميل هيبعت عليه سكرين الدفع بعد تأكيد الطلب
+                    </p>
+                  </div>
+                  {isStarterPlan && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                      <Lock className="h-3 w-3" /> التفعيل متاح في باقة PRO (المعاينة متاحة)
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2 text-xs">
@@ -2043,25 +2157,31 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="flex flex-wrap gap-2 text-xs">
                   <button
                     type="button"
+                    disabled={isStarterPlan}
                     onClick={() => updateRestaurant({ acceptCash: restaurant.acceptCash === false })}
                     className={`rounded-xl border px-3.5 py-2 font-bold transition ${
-                      restaurant.acceptCash !== false
+                      isStarterPlan
+                        ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-60"
+                        : restaurant.acceptCash !== false
                         ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                         : "border-white/10 bg-white/5 text-zinc-400"
                     }`}
                   >
-                    💵 الدفع كاش {restaurant.acceptCash !== false ? "(مفعل ✓)" : "(معطل)"}
+                    💵 الدفع كاش {isStarterPlan ? "(PRO 🔒)" : restaurant.acceptCash !== false ? "(مفعل ✓)" : "(معطل)"}
                   </button>
                   <button
                     type="button"
+                    disabled={isStarterPlan}
                     onClick={() => updateRestaurant({ acceptInstapay: restaurant.acceptInstapay === false })}
                     className={`rounded-xl border px-3.5 py-2 font-bold transition ${
-                      restaurant.acceptInstapay !== false
+                      isStarterPlan
+                        ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-60"
+                        : restaurant.acceptInstapay !== false
                         ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
                         : "border-white/10 bg-white/5 text-zinc-400"
                     }`}
                   >
-                    ⚡ الدفع إنستاباي {restaurant.acceptInstapay !== false ? "(مفعل ✓)" : "(معطل)"}
+                    ⚡ الدفع إنستاباي {isStarterPlan ? "(PRO 🔒)" : restaurant.acceptInstapay !== false ? "(مفعل ✓)" : "(معطل)"}
                   </button>
                 </div>
               </div>
@@ -2074,24 +2194,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <div>
                       <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
                         <Clock className="h-4 w-4 text-amber-400" />
-                        مواعيد العمل الرسمية
+                        مواعيد العمل الذكية بالـ AI
                       </h3>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
-                        لو عميل حاول يطلب بره المواعيد هتظهرله رسالة «معلش إحنا حالياً مش شغالين»
+                        السيستم بيحدد لوحده وقت الفتح والإغلاق عشان مفيش عميل يطلب والمطعم مقفول
                       </p>
                     </div>
                     <button
                       type="button"
+                      disabled={isStarterPlan}
                       onClick={() =>
                         updateRestaurant({ workingHoursEnabled: restaurant.workingHoursEnabled === false })
                       }
                       className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
-                        restaurant.workingHoursEnabled !== false
+                        isStarterPlan
+                          ? "bg-amber-500/15 text-amber-300 border border-amber-400/40 cursor-not-allowed"
+                          : restaurant.workingHoursEnabled !== false
                           ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                           : "bg-zinc-800 text-zinc-400 border border-white/10"
                       }`}
                     >
-                      {restaurant.workingHoursEnabled !== false ? "مفعل ✓" : "معطل"}
+                      {isStarterPlan ? "PRO 🔒" : restaurant.workingHoursEnabled !== false ? "مفعل ✓" : "معطل"}
                     </button>
                   </div>
 
@@ -2132,18 +2255,23 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </button>
                     <button
                       type="button"
+                      disabled={isStarterPlan}
                       onClick={() =>
                         updateRestaurant({
                           allowCashierStoreToggle: restaurant.allowCashierStoreToggle === false,
                         })
                       }
                       className={`rounded-xl border py-2 px-2.5 text-[11px] font-bold transition ${
-                        restaurant.allowCashierStoreToggle !== false
+                        isStarterPlan
+                          ? "border-amber-400/30 bg-amber-500/10 text-amber-300 opacity-65 cursor-not-allowed"
+                          : restaurant.allowCashierStoreToggle !== false
                           ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
                           : "border-white/10 bg-white/5 text-zinc-400"
                       }`}
                     >
-                      {restaurant.allowCashierStoreToggle !== false
+                      {isStarterPlan
+                        ? "إذن الكاشير (PRO 🔒)"
+                        : restaurant.allowCashierStoreToggle !== false
                         ? "إذن الكاشير للفتح/الإغلاق ✓"
                         : "الإغلاق للمدير فقط 🔒"}
                     </button>
@@ -2151,19 +2279,28 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
                   <button
                     type="button"
+                    disabled={isStarterPlan}
                     onClick={() =>
                       updateRestaurant({
                         autoCloseWhenShiftClosed: restaurant.autoCloseWhenShiftClosed === false,
                       })
                     }
                     className={`w-full rounded-xl border py-2 px-3 text-[11px] font-bold transition flex items-center justify-between ${
-                      restaurant.autoCloseWhenShiftClosed !== false
+                      isStarterPlan
+                        ? "border-amber-400/30 bg-amber-500/10 text-amber-300 opacity-65 cursor-not-allowed"
+                        : restaurant.autoCloseWhenShiftClosed !== false
                         ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
                         : "border-white/10 bg-white/5 text-zinc-400"
                     }`}
                   >
                     <span>قفل تلقائي للمنيو عند إغلاق وردية الكاشير</span>
-                    <span>{restaurant.autoCloseWhenShiftClosed !== false ? "مفعل ✓" : "معطل"}</span>
+                    <span>
+                      {isStarterPlan
+                        ? "PRO 🔒"
+                        : restaurant.autoCloseWhenShiftClosed !== false
+                        ? "مفعل ✓"
+                        : "معطل"}
+                    </span>
                   </button>
 
                   <div className="pt-2 border-t border-white/10">
@@ -2192,16 +2329,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </div>
                     <button
                       type="button"
+                      disabled={isStarterPlan}
                       onClick={() =>
                         updateRestaurant({ freeGiftEnabled: restaurant.freeGiftEnabled === false })
                       }
                       className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
-                        restaurant.freeGiftEnabled !== false
+                        isStarterPlan
+                          ? "bg-amber-500/15 text-amber-300 border border-amber-400/40 cursor-not-allowed"
+                          : restaurant.freeGiftEnabled !== false
                           ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
                           : "bg-zinc-800 text-zinc-400 border border-white/10"
                       }`}
                     >
-                      {restaurant.freeGiftEnabled !== false ? "مفعل ✓" : "ملغي"}
+                      {isStarterPlan ? "PRO 🔒" : restaurant.freeGiftEnabled !== false ? "مفعل ✓" : "ملغي"}
                     </button>
                   </div>
 
@@ -2308,37 +2448,52 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     key: "geofencingEnabled",
                     label: `التحقق من الموقع الجغرافي للصالة (Geofencing ${restaurant.geofenceRadiusMeters}m)`,
                     hint: `يرفض أي أوردر صالة لو العميل بره المطعم بأكتر من ${restaurant.geofenceRadiusMeters} متر.`,
+                    proOnly: false,
                   },
                   {
                     key: "autoPrintDineIn",
                     label: "طباعة أوردرات الصالة تلقائياً بعد التحقق",
                     hint: "أوردرات الصالة المحمية تطبع فوراً، أما الدليفري مبيطبعش غير بموافقة الكاشير.",
+                    proOnly: false,
                   },
                   {
                     key: "deliveryOtpRequired",
                     label: "تأكيد رقم الموبايل (OTP) لأوردرات الدليفري",
                     hint: "يبعت كود تأكيد لموبايل العميل في أول طلب دليفري أونلاين.",
+                    proOnly: true,
                   },
                   {
                     key: "wifiWhitelistEnabled",
                     label: "قصر أوردرات الصالة على واي فاي المطعم (اختياري)",
                     hint: "اختياري: لو فعلته، مش هيطلب صالة غير اللي شابك على واي فاي المكان (غير مفضل لو العملاء فاتحين باقة 4G).",
+                    proOnly: true,
                   },
                 ].map((toggle) => {
                   const val = restaurant[toggle.key as keyof typeof restaurant] as boolean;
+                  const isLockedToggle = isStarterPlan && toggle.proOnly;
                   return (
                     <button
                       key={toggle.key}
                       type="button"
+                      disabled={isLockedToggle}
                       onClick={() => updateRestaurant({ [toggle.key]: !val })}
                       className={`w-full flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-right transition ${
-                        val
+                        isLockedToggle
+                          ? "border-white/10 bg-white/[0.02] opacity-60 cursor-not-allowed"
+                          : val
                           ? "border-sky-500/40 bg-sky-500/[0.08] shadow-[0_0_20px_rgba(14,165,233,0.12)]"
                           : "border-white/10 bg-white/[0.02]"
                       }`}
                     >
                       <div>
-                        <span className="block text-xs font-bold text-zinc-100">{toggle.label}</span>
+                        <span className="block text-xs font-bold text-zinc-100 flex items-center gap-2">
+                          <span>{toggle.label}</span>
+                          {isLockedToggle && (
+                            <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                              PRO 🔒
+                            </span>
+                          )}
+                        </span>
                         <span className="block text-[10px] text-zinc-400 mt-0.5">{toggle.hint}</span>
                       </div>
                       <span
@@ -2402,6 +2557,64 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </button>
                   )}
                 </div>
+
+                {isFeatureLocked("receipt") && (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-xs font-black text-emerald-300">
+                        🧾 البون الأساسي (شغال مجاناً في باقة Starter)
+                      </p>
+                      <span className="text-[10px] font-bold text-zinc-400">
+                        يطبع مقاس الورق + اسم المطعم + رسالة أعلى البون (بدون لوجو أو QR أو فوتر مخصص)
+                      </span>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-zinc-300 mb-1">مقاس الورق</label>
+                        <select
+                          value={restaurant.receiptConfig?.paperWidth || "80mm"}
+                          onChange={(e) =>
+                            updateRestaurant({
+                              receiptConfig: {
+                                ...restaurant.receiptConfig,
+                                paperWidth: e.target.value as "80mm" | "76mm" | "58mm" | "a4",
+                                headerNote: restaurant.receiptConfig?.headerNote || restaurant.nameAr,
+                                footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                                printKitchenCopy: false,
+                                showPricesOnCustomerCopy: true,
+                              },
+                            })
+                          }
+                          className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                        >
+                          <option value="80mm">80mm قياسي</option>
+                          <option value="58mm">58mm بلوتوث</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-zinc-300 mb-1">رسالة أعلى البون</label>
+                        <input
+                          type="text"
+                          value={restaurant.receiptConfig?.headerNote || ""}
+                          onChange={(e) =>
+                            updateRestaurant({
+                              receiptConfig: {
+                                ...restaurant.receiptConfig,
+                                paperWidth: restaurant.receiptConfig?.paperWidth || "80mm",
+                                headerNote: e.target.value,
+                                footerNote: restaurant.receiptConfig?.footerNote || "شكراً لزيارتكم",
+                                printKitchenCopy: false,
+                                showPricesOnCustomerCopy: true,
+                              },
+                            })
+                          }
+                          placeholder={restaurant.nameAr}
+                          className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className={isFeatureLocked("receipt") ? "space-y-5 opacity-55 pointer-events-none select-none" : "space-y-5"}>
 
@@ -2610,6 +2823,25 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     );
                   })}
                 </div>
+                <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-3 flex-wrap">
+                  <p className="text-[11px] text-zinc-400">
+                    {isFeatureLocked("receipt")
+                      ? "تم اعتماد البون الأساسي — التخصيص المتقدم متاح في PRO"
+                      : "البون المخصص متزامن مع طابعة الكاشير"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateRestaurant({});
+                      setSaveToast(true);
+                      setTimeout(() => setSaveToast(false), 2500);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 px-5 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                  >
+                    <Check className="h-4 w-4" />
+                    <span>{saveToast ? "تم اعتماد البون ✓" : "حفظ واعتماد البون"}</span>
+                  </button>
+                </div>
               </div>
               </div>
 
@@ -2751,18 +2983,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-center space-y-2.5">
                             <p className="text-xs font-black text-amber-300 flex items-center justify-center gap-1.5">
                               <Lock className="h-3.5 w-3.5" />
-                              مقفولة في باقتك الحالية
+                              لأ يا باشا! الشاشة دي مش في باقتك
                             </p>
                             <p className="text-[11px] text-zinc-300 leading-relaxed">
-                              شاشة {scr.key === "kds" ? "المطبخ KDS" : "انتظار العملاء TV"} متاحة في باقة{" "}
-                              <strong className="text-amber-300">ULTRA</strong>.
+                              شاشة {scr.key === "kds" ? "المطبخ التفاعلية KDS" : "انتظار العملاء TV"} بتشتغل في باقة{" "}
+                              <strong className="text-amber-300">سُفرة ULTRA</strong> بس يا نجم.
                             </p>
                             <button
                               type="button"
                               onClick={() => setActiveTab("plans")}
                               className="w-full rounded-xl bg-amber-400 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
                             >
-                              متاح في ULTRA — ترقية الباقة
+                              رقّي لـ ULTRA وافتحها فوراً 🚀
                             </button>
                           </div>
                         ) : (
@@ -3000,8 +3232,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                                 </button>
                               </div>
                             ) : (
-                              <p className="text-[11px] text-zinc-400 font-mono">
-                                Password: <strong className="text-zinc-200">{st.password}</strong>
+                              <p className="text-[11px] text-zinc-400 font-mono" dir="ltr">
+                                كلمة السر: <strong className="text-zinc-200">{st.password || "1234"}</strong>
                               </p>
                             )}
                           </div>
@@ -3009,6 +3241,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
+                              title="حالة استلام الوردية حالياً (هل الموظف فاتح شيفت؟)"
                               onClick={() =>
                                 updateStaffAccount(st.id, { isOnline: st.isOnline === false })
                               }
@@ -3018,7 +3251,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                                   : "border-white/10 bg-white/5 text-zinc-400"
                               }`}
                             >
-                              {st.isOnline !== false ? "متصل بالشيفت ✓" : "خارج الشيفت"}
+                              {st.isOnline !== false ? "في الوردية الآن ✓" : "خارج الوردية"}
                             </button>
                             <button
                               type="button"
@@ -3029,18 +3262,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                               className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:border-amber-400/50"
                             >
                               <Edit3 className="h-3 w-3 text-amber-400" />
-                              <span>تعديل</span>
+                              <span>تعديل الباسورد</span>
                             </button>
                             <button
                               type="button"
+                              title="تفعيل أو إيقاف قدرة الحساب على تسجيل الدخول"
                               onClick={() => updateStaffAccount(st.id, { active: !st.active })}
-                              className={`rounded-lg px-3 py-1.5 font-bold ${
+                              className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${
                                 st.active
                                   ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
                                   : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
                               }`}
                             >
-                              {st.active ? "مُفعّل" : "موقوف"}
+                              {st.active ? "الحساب نشط ✓" : "الحساب موقوف"}
                             </button>
                             <button
                               type="button"
@@ -3052,16 +3286,30 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           </div>
                         </div>
 
-                        {/* Granular Permissions Bar */}
+                        {/* Role-Focused Permissions Bar */}
                         <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-zinc-400 ml-1">الصلاحيات:</span>
+                          <span className="text-[10px] font-bold text-zinc-400 ml-1">
+                            {st.role === "kitchen"
+                              ? "صلاحيات المطبخ:"
+                              : st.role === "manager"
+                              ? "صلاحيات المدير:"
+                              : "صلاحيات الكاشير:"}
+                          </span>
                           {[
                             { key: "canOpenCloseStore", label: "فتح/إغلاق المطعم أونلاين" },
                             { key: "canAcceptRejectOrders", label: "قبول وطباعة الأوردرات" },
                             { key: "canRefundOrCancel", label: "إلغاء/تعديل حالة الأوردر" },
                             { key: "canViewZReport", label: "عرض تقرير الوردية Z-Report" },
                             { key: "canEditMenuAvailability", label: "إخفاء/إظهار الأصناف" },
-                          ].map((perm) => {
+                          ]
+                            .filter((perm) =>
+                              st.role === "kitchen"
+                                ? perm.key === "canAcceptRejectOrders" ||
+                                  perm.key === "canRefundOrCancel" ||
+                                  perm.key === "canEditMenuAvailability"
+                                : true
+                            )
+                            .map((perm) => {
                             const hasPerm = Boolean(perms[perm.key as keyof typeof perms]);
                             return (
                               <button
@@ -3115,33 +3363,139 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </button>
                 </div>
 
-                {/* Add / Remove Tables Controls */}
-                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => updateRestaurant({ tableCount: tableCount + 1 })}
-                    className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>إضافة ترابيزة رقم {tableCount + 1}</span>
-                  </button>
+                {/* Add / Remove Tables Controls with Tier Limits (Starter: 3, PRO: 12, ULTRA: Unlimited) */}
+                {(() => {
+                  const maxTables =
+                    restaurant.plan === "business" ? 100 : restaurant.plan === "growth" ? 12 : 3;
+                  const atTableLimit = tableCount >= maxTables;
+                  return (
+                    <div className="space-y-3 pt-3 border-t border-white/10">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={atTableLimit}
+                          onClick={() => updateRestaurant({ tableCount: Math.min(maxTables, tableCount + 1) })}
+                          className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition ${
+                            atTableLimit
+                              ? "bg-zinc-800 text-zinc-400 border border-white/10 cursor-not-allowed"
+                              : "bg-emerald-500 text-zinc-950 hover:brightness-110"
+                          }`}
+                        >
+                          {atTableLimit ? <Lock className="h-3.5 w-3.5 text-amber-300" /> : <Plus className="h-4 w-4" />}
+                          <span>
+                            {atTableLimit
+                              ? `وصلت للحد الأقصى (${maxTables} ترابيزات)`
+                              : `إضافة ترابيزة رقم ${tableCount + 1}`}
+                          </span>
+                        </button>
 
-                  {tableCount > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => updateRestaurant({ tableCount: tableCount - 1 })}
-                      className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>حذف آخر ترابيزة ({tableCount})</span>
-                    </button>
-                  )}
+                        {tableCount > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => updateRestaurant({ tableCount: tableCount - 1 })}
+                            className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>حذف آخر ترابيزة ({tableCount})</span>
+                          </button>
+                        )}
 
-                  <div className="flex items-center gap-2 mr-auto">
+                        <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-zinc-300">
+                          الحد المسموح لباقتك:{" "}
+                          <strong className="text-amber-300">
+                            {restaurant.plan === "business" ? "لا محدود ∞" : `${maxTables} ترابيزات`}
+                          </strong>
+                        </span>
+                      </div>
+
+                      {/* Multi-Branch Management (ULTRA Feature, Previewable in Starter/PRO) */}
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+                              <MapPin className="h-3.5 w-3.5 text-emerald-400" />
+                              إدارة الفروع المتعددة (أسوان / القاهرة / الإسكندرية)
+                            </h3>
+                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                              أضف فروع مطعمك وتنقل بينها لمتابعة منيو وترابيزات كل فرع.
+                            </p>
+                          </div>
+                          {restaurant.plan !== "business" && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab("plans")}
+                              className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300"
+                            >
+                              <Lock className="h-3 w-3" /> متاح في ULTRA
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(restaurant.branches && restaurant.branches.length > 0
+                            ? restaurant.branches
+                            : [{ id: "main", nameAr: `الفرع الرئيسي — ${restaurant.city}`, city: restaurant.city }]
+                          ).map((br) => {
+                            const isCurrent = (restaurant.activeBranchId || "main") === br.id;
+                            return (
+                              <button
+                                key={br.id}
+                                type="button"
+                                onClick={() => updateRestaurant({ activeBranchId: br.id })}
+                                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                  isCurrent
+                                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
+                                    : "border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25"
+                                }`}
+                              >
+                                {br.nameAr}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            disabled={restaurant.plan !== "business"}
+                            onClick={() => {
+                              const nextIdx = (restaurant.branches?.length || 1) + 1;
+                              const baseBranches =
+                                restaurant.branches && restaurant.branches.length > 0
+                                  ? restaurant.branches
+                                  : [
+                                      {
+                                        id: "main",
+                                        nameAr: `الفرع الرئيسي — ${restaurant.city}`,
+                                        city: restaurant.city,
+                                      },
+                                    ];
+                              const newBranch = {
+                                id: `br-${Date.now().toString(36)}`,
+                                nameAr: `فرع ${nextIdx} — الإسكندرية`,
+                                city: "الإسكندرية",
+                                active: true,
+                              };
+                              updateRestaurant({
+                                branches: [...baseBranches, newBranch],
+                                activeBranchId: newBranch.id,
+                              });
+                            }}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-black transition ${
+                              restaurant.plan !== "business"
+                                ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-60"
+                                : "border-amber-400/40 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25"
+                            }`}
+                          >
+                            {restaurant.plan !== "business" ? "+ إضافة فرع جديد (ULTRA 🔒)" : "+ إضافة فرع جديد"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="flex items-center gap-2">
                     <input
                       type="number"
                       min={1}
-                      max={100}
+                      max={restaurant.plan === "business" ? 100 : restaurant.plan === "growth" ? 12 : 3}
                       value={customTableNum}
                       onChange={(e) => setCustomTableNum(e.target.value)}
                       placeholder="عدد الترابيزات"
@@ -3150,9 +3504,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <button
                       type="button"
                       onClick={() => {
+                        const cap = restaurant.plan === "business" ? 100 : restaurant.plan === "growth" ? 12 : 3;
                         const n = Number(customTableNum);
-                        if (n >= 1 && n <= 100) {
-                          updateRestaurant({ tableCount: n });
+                        if (n >= 1) {
+                          updateRestaurant({ tableCount: Math.min(cap, n) });
                           setCustomTableNum("");
                         }
                       }}
@@ -3161,7 +3516,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       تطبيق
                     </button>
                   </div>
-                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
@@ -3826,20 +4180,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 rounded-xl border border-dashed border-amber-500/60 bg-amber-500/15 px-4 py-2.5 text-xs font-black text-amber-300 cursor-pointer hover:bg-amber-500/20 transition">
-                <Upload className="h-4 w-4" />
-                <span>رفع صورة المنيو للتحليل المباشر بالـ AI (أو PDF / CSV)</span>
-                <input
-                  type="file"
-                  accept=".csv,.txt,.json,.pdf,image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleImportAnalyze(f);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+              {isStarterPlan ? (
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 opacity-75">
+                  <Lock className="h-4 w-4 shrink-0" />
+                  <span>رفع صورة المنيو للتحليل المباشر مقفول في Starter — متاح في PRO (استخدم نسخ برومبت Gemini / ChatGPT باليمين)</span>
+                </div>
+              ) : (
+                <label className="flex items-center gap-2 rounded-xl border border-dashed border-amber-500/60 bg-amber-500/15 px-4 py-2.5 text-xs font-black text-amber-300 cursor-pointer hover:bg-amber-500/20 transition">
+                  <Upload className="h-4 w-4" />
+                  <span>رفع صورة المنيو للتحليل المباشر بالـ AI (أو PDF / CSV)</span>
+                  <input
+                    type="file"
+                    accept=".csv,.txt,.json,.pdf,image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleImportAnalyze(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
 
               <button
                 type="button"
@@ -4233,18 +4594,32 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
 
             <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  updateMenuItem(editingItem.id, editingItem);
-                  setEditingItem(null);
-                  setSaveToast(true);
-                  setTimeout(() => setSaveToast(false), 2500);
-                }}
-                className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition"
-              >
-                حفظ تعديلات الصنف ✓
-              </button>
+              {isStarterPlan ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setActiveTab("plans");
+                  }}
+                  className="flex-1 rounded-xl border border-amber-400/50 bg-amber-500/15 py-3 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition flex items-center justify-center gap-1.5"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>وضع المعاينة فقط — تعديل الأصناف متاح في باقة PRO (اضغط للترقية)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateMenuItem(editingItem.id, editingItem);
+                    setEditingItem(null);
+                    setSaveToast(true);
+                    setTimeout(() => setSaveToast(false), 2500);
+                  }}
+                  className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  حفظ تعديلات الصنف ✓
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}

@@ -162,6 +162,15 @@ export interface RestaurantConfig {
   deliveryZones: DeliveryZone[];
   promoCodes: PromoCode[];
   screenPins?: ScreenPins;
+  branches?: Array<{
+    id: string;
+    nameAr: string;
+    city: string;
+    address?: string;
+    phone?: string;
+    active?: boolean;
+  }>;
+  activeBranchId?: string;
 }
 
 export interface OrderItem {

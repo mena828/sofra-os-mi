@@ -55,6 +55,7 @@ interface SofraContextValue extends PersistedState {
   addCategory: (cat: MenuCategory) => void;
   toggleCategory: (id: string) => void;
   deleteCategory: (id: string) => void;
+  reorderCategories: (fromIdx: number, toIdx: number) => void;
   placeOrder: (order: Omit<Order, "id" | "orderNumber" | "createdAt">) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   rateOrder: (orderId: string, rating: number, feedbackText?: string) => void;
@@ -560,6 +561,27 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     [commitState]
   );
 
+  const reorderCategories = useCallback(
+    (fromIdx: number, toIdx: number) => {
+      commitState((prev) => {
+        if (
+          fromIdx < 0 ||
+          toIdx < 0 ||
+          fromIdx >= prev.categories.length ||
+          toIdx >= prev.categories.length ||
+          fromIdx === toIdx
+        ) {
+          return prev;
+        }
+        const nextCats = [...prev.categories];
+        const [moved] = nextCats.splice(fromIdx, 1);
+        nextCats.splice(toIdx, 0, moved);
+        return { ...prev, categories: nextCats };
+      });
+    },
+    [commitState]
+  );
+
   const placeOrder = useCallback(
     (orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">): Order => {
       let createdOrder!: Order;
@@ -730,6 +752,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         addCategory,
         toggleCategory,
         deleteCategory,
+        reorderCategories,
         placeOrder,
         updateOrderStatus,
         rateOrder,
