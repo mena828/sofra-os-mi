@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { sendSofraEmail } from "@/lib/mailer";
 
 function getOtpSecret(): string {
   return (
@@ -73,58 +74,16 @@ export async function POST(req: Request) {
       const expiresAt = Date.now() + 10 * 60 * 1000;
       const token = signOtp(cleanEmail, code, expiresAt);
 
-      const brevoKey = process.env.BREVO_API_KEY;
-      if (brevoKey) {
-        const senderEmail = process.env.BREVO_SENDER_EMAIL || "minaemad4p@gmail.com";
-        const brevoRes = await fetch("https://api.brevo.com/v3/smtp/email", {
-          method: "POST",
-          headers: {
-            "api-key": brevoKey,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            sender: { name: "سُفرة | SofraOS", email: senderEmail },
-            to: [{ email: cleanEmail }],
-            subject: `🔐 كود تفعيل حسابك في سُفرة: ${code}`,
-            htmlContent: buildOtpEmailHtml(code, body.restaurantName || "مطعمك"),
-          }),
-        });
-        if (brevoRes.ok) {
-          return NextResponse.json({ ok: true, token, expiresAt });
-        }
-      }
-
-      const apiKey = process.env.RESEND_API_KEY;
-      if (apiKey) {
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: process.env.RESEND_FROM_EMAIL || "SofraOS <onboarding@resend.dev>",
-            to: [cleanEmail],
-            subject: `🔐 كود تفعيل حسابك في سُفرة: ${code}`,
-            html: buildOtpEmailHtml(code, body.restaurantName || "مطعمك"),
-          }),
-        });
-        if (!res.ok) {
-          // Resend free tier without a verified custom domain only delivers to the account owner email.
-          // Fall back gracefully with demoCode so new restaurants aren't blocked from registering.
-          return NextResponse.json({
-            ok: true,
-            token,
-            expiresAt,
-            demoCode: code,
-            fallbackReason: "resend_sandbox",
-          });
-        }
+      const sent = await sendSofraEmail({
+        to: cleanEmail,
+        subject: `🔐 كود تفعيل حسابك في سُفرة: ${code}`,
+        html: buildOtpEmailHtml(code, body.restaurantName || "مطعمك"),
+      });
+      if (sent) {
         return NextResponse.json({ ok: true, token, expiresAt });
       }
 
-      // Local fallback only when RESEND_API_KEY is not configured
+      // Fallback when no email provider is configured yet
       return NextResponse.json({ ok: true, token, expiresAt, demoCode: code });
     }
 

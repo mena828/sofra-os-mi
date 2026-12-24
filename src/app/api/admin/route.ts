@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sendSofraEmail } from "@/lib/mailer";
 import {
   deleteTenantState,
   fetchAllTenants,
@@ -115,51 +116,12 @@ function buildSecurityEmailHtml(opts: {
 }
 
 async function sendSecurityEmail(to: string, subject: string, html: string) {
-  if (!to) return false;
-  const brevoKey = process.env.BREVO_API_KEY;
-  if (brevoKey) {
-    try {
-      const senderEmail = process.env.BREVO_SENDER_EMAIL || "minaemad4p@gmail.com";
-      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          "api-key": brevoKey,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          sender: { name: "SofraOS Security | سُفرة", email: senderEmail },
-          to: [{ email: to }],
-          subject,
-          htmlContent: html,
-        }),
-      });
-      if (res.ok) return true;
-    } catch {
-      // fall through to Resend if configured
-    }
-  }
-
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return false;
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: process.env.RESEND_FROM_EMAIL || "SofraOS Security <onboarding@resend.dev>",
-        to: [to],
-        subject,
-        html,
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return sendSofraEmail({
+    to,
+    subject,
+    html,
+    senderName: "SofraOS Security | سُفرة",
+  });
 }
 
 interface TenantPersisted {

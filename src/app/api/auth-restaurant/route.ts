@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { sendSofraEmail } from "@/lib/mailer";
 import { checkDuplicateOwner, findTenantByEmailOrSlug, upsertTenantState } from "@/lib/supabaseRest";
 import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword } from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
@@ -121,50 +122,20 @@ export async function POST(req: Request) {
         <div style="display:inline-block;padding:12px 24px;border:1px solid #fbbf24;border-radius:12px;font-size:26px;font-weight:bold;letter-spacing:8px;color:#fbbf24;background:#05070b">${code}</div>
       </div>`;
 
-      const brevoKey = process.env.BREVO_API_KEY;
-      if (brevoKey) {
-        const senderEmail = process.env.BREVO_SENDER_EMAIL || "minaemad4p@gmail.com";
-        const brevoRes = await fetch("https://api.brevo.com/v3/smtp/email", {
-          method: "POST",
-          headers: {
-            "api-key": brevoKey,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            sender: { name: "سُفرة | SofraOS", email: senderEmail },
-            to: [{ email: cleanEmail }],
-            subject: `🔐 كود استرداد كلمة المرور في سُفرة: ${code}`,
-            htmlContent: html,
-          }),
-        });
-        if (brevoRes.ok) {
-          return NextResponse.json({ ok: true, token, expiresAt });
-        }
-      }
-
-      const resendKey = process.env.RESEND_API_KEY;
-      if (resendKey) {
-        const rRes = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: process.env.RESEND_FROM_EMAIL || "SofraOS <onboarding@resend.dev>",
-            to: [cleanEmail],
-            subject: `🔐 كود استرداد كلمة المرور في سُفرة: ${code}`,
-            html,
-          }),
-        });
-        if (rRes.ok) {
-          return NextResponse.json({ ok: true, token, expiresAt });
-        }
+      const sent = await sendSofraEmail({
+        to: cleanEmail,
+        subject: `🔐 كود استرداد كلمة المرور في سُفرة: ${code}`,
+        html,
+      });
+      if (sent) {
+        return NextResponse.json({ ok: true, token, expiresAt });
       }
 
       if (process.env.NODE_ENV !== "production") {
         return NextResponse.json({ ok: true, token, expiresAt, demoCode: code });
       }
       return NextResponse.json(
-        { ok: false, error: "تعذر إرسال كود الاسترداد — تأكد من إعداد BREVO_API_KEY في الخادم" },
+        { ok: false, error: "تعذر إرسال كود الاسترداد — تأكد من إعداد GMAIL_APP_PASSWORD في الخادم" },
         { status: 500 }
       );
     }
