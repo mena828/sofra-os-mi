@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, X, Sparkles, Loader2, LogOut } from "lucide-react";
+import { Send, X, Sparkles, LogOut } from "lucide-react";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { AiTypingDots } from "@/components/AiTypingDots";
 
 interface ChatMsg {
   id: string;
@@ -26,9 +27,22 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 export function MelorAiWidget({
   orbBottomClass = "bottom-6",
   windowBottomClass = "bottom-28",
+  context = "melor",
+  activeSection,
+  restaurantSnapshot,
 }: {
   orbBottomClass?: string;
   windowBottomClass?: string;
+  context?: "melor" | "dashboard";
+  activeSection?: string;
+  restaurantSnapshot?: {
+    name?: string;
+    plan?: string;
+    itemsCount?: number;
+    ordersCount?: number;
+    isOpen?: boolean;
+    deliveryPaused?: boolean;
+  };
 }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -156,6 +170,9 @@ export function MelorAiWidget({
           message: query,
           memory,
           history: messages,
+          context,
+          activeSection,
+          restaurantSnapshot,
         }),
       });
       const data = await res.json();
@@ -361,10 +378,7 @@ export function MelorAiWidget({
               ))}
               {loading && (
                 <div className="flex justify-end">
-                  <div className="flex items-center gap-1.5 rounded-2xl bg-white/[0.06] px-3 py-2 text-[11px] text-zinc-400">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>ميلور بيكتب...</span>
-                  </div>
+                  <AiTypingDots label={context === "dashboard" ? "سُفرة يكتب" : "ميلور يكتب"} />
                 </div>
               )}
             </div>

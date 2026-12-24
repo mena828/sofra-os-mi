@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { LivePulseDot } from "@/components/LivePulseDot";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
 import { compressImageFile } from "@/lib/imageUtils";
@@ -692,10 +693,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </h1>
               <div className="flex items-center gap-2 flex-wrap mt-0.5">
                 <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 whitespace-nowrap">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                  </span>
+                  <LivePulseDot />
                   تحديثات لحظية • مباشر
                 </p>
                 <button
@@ -5239,6 +5237,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       <MelorAiWidget
         orbBottomClass="bottom-20 lg:bottom-6"
         windowBottomClass="bottom-40 lg:bottom-28"
+        context="dashboard"
+        activeSection={activeTab}
+        restaurantSnapshot={{
+          name: restaurant.nameAr,
+          plan: restaurant.plan,
+          itemsCount: menuItems.length,
+          ordersCount: orders.length,
+          isOpen: restaurant.isOpen,
+          deliveryPaused: Boolean(restaurant.deliveryPaused),
+        }}
       />
     </div>
   );

@@ -9,6 +9,7 @@ import {
   SofraBrandLogo,
 } from "@/components/SofraWordmark";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
+import { LivePulseDot } from "@/components/LivePulseDot";
 import { PwaInstallButton, PwaEntryRedirect } from "@/components/PwaInstallButton";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
@@ -515,8 +516,8 @@ export default function LandingPage() {
                   : "Test All 5 Live-Synced Screens Now"}
               </h2>
             </div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-1.5 text-xs font-bold text-emerald-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+            <span className="w-fit self-start sm:self-auto inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-3.5 py-1.5 text-xs font-bold text-emerald-300 shrink-0">
+              <LivePulseDot />
               {isAr ? "تزامن فوري عبر التابات" : "Real-time Cross-Tab Sync"}
             </span>
           </div>

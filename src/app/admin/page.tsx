@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { PlanTier } from "@/lib/types";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
+import { LivePulseDot } from "@/components/LivePulseDot";
 import {
   ShieldCheck,
   Lock,
@@ -1105,11 +1106,8 @@ export default function SuperAdminPage() {
                   <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap leading-none">
                     لوحة تحكم المطور
                   </h1>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300 whitespace-nowrap">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
-                    </span>
+                  <span className="w-fit inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-300 whitespace-nowrap">
+                    <LivePulseDot size="sm" />
                     مباشر
                   </span>
                 </div>
@@ -1288,8 +1286,8 @@ export default function SuperAdminPage() {
                         <RefreshCw className={`h-3 w-3 ${cleaningDb ? "animate-spin" : ""}`} />
                         <span>{cleaningDb ? "جاري التنظيف..." : "تنظيف وضغط الداتابيز"}</span>
                       </button>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 text-[10px] font-black text-emerald-300">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="w-fit inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 text-[10px] font-black text-emerald-300">
+                        <LivePulseDot size="sm" />
                         مراقبة حية • مباشر
                       </span>
                     </div>
@@ -2315,8 +2313,13 @@ export default function SuperAdminPage() {
               ))}
               {aiLoading && (
                 <div className="flex justify-end">
-                  <div className="rounded-2xl bg-white/[0.09] border border-white/20 px-3.5 py-2 text-[11px] text-amber-300">
-                    جاري تحليل بيانات المنصة...
+                  <div className="inline-flex items-center gap-2 rounded-2xl bg-white/[0.09] border border-white/20 px-3.5 py-2 text-[11px] font-bold text-amber-300">
+                    <span>المستشار يكتب</span>
+                    <span className="inline-flex items-center gap-1" aria-hidden="true">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:0ms]" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:150ms]" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:300ms]" />
+                    </span>
                   </div>
                 </div>
               )}

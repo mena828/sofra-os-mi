@@ -3,8 +3,9 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MenuItem } from "@/lib/types";
-import { Send, X, Plus, Sparkles, Loader2 } from "lucide-react";
+import { Send, X, Plus, Sparkles } from "lucide-react";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { AiTypingDots } from "@/components/AiTypingDots";
 
 interface Props {
   restaurantName: string;
@@ -191,10 +192,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
               ))}
               {loading && (
                 <div className="flex justify-end">
-                  <div className="flex items-center gap-1.5 rounded-2xl bg-white/[0.06] px-3 py-2 text-[11px] text-zinc-400">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>بيفكر في أحلى ترشيح...</span>
-                  </div>
+                  <AiTypingDots label="سُفرة يكتب" />
                 </div>
               )}
             </div>

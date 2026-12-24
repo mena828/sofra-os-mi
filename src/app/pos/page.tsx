@@ -11,6 +11,7 @@ import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
 import { PosAiMiniWidget } from "@/components/PosAiMiniWidget";
+import { LivePulseDot } from "@/components/LivePulseDot";
 import { sendSilentEscPos, SerialPortLike } from "@/lib/escpos";
 import {
   Printer,
@@ -431,23 +432,12 @@ function CloudPOSInner() {
   const pendingCount = orders.filter((o) => o.status === "pending").length;
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#050609] text-zinc-100 flex flex-col relative">
-      {/* Subtle dark architectural grid & ambient corner glow (zero distraction for cashier) */}
-      <div
-        className="pointer-events-none fixed inset-0 opacity-[0.025]"
-        style={{
-          backgroundImage:
-            "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
-          backgroundSize: "44px 44px",
-        }}
-      />
-      <div className="pointer-events-none fixed -top-40 right-1/4 h-80 w-80 rounded-full bg-amber-500/[0.04] blur-[150px]" />
-
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0C0F16] text-zinc-100 flex flex-col relative">
       <ThermalReceipt80mm order={printOrder} restaurant={restaurant} />
 
       <div className="no-print relative flex-1 flex flex-col">
-        {/* Compact Enterprise POS Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-4 py-2.5">
+        {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
+        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-4 py-2.5">
           <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Link
@@ -476,8 +466,8 @@ function CloudPOSInner() {
                       جاري مزامنة الأوردرات...
                     </span>
                   ) : (
-                    <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <LivePulseDot size="sm" />
                       متصل لحظياً
                     </span>
                   )}
@@ -1667,6 +1657,15 @@ function CloudPOSInner() {
       <PosAiMiniWidget
         restaurantSlug={restaurant.slug}
         restaurantName={restaurant.nameAr}
+        posSnapshot={{
+          pendingCount,
+          isOnline,
+          isPrinterReady:
+            (printerConnType === "silent-usb" && Boolean(serialPort)) ||
+            printerConnType === "kiosk-browser",
+          deliveryPaused: Boolean(restaurant.deliveryPaused),
+          isOpen: restaurant.isOpen,
+        }}
       />
 
       {/* Bottom Manager Info & Quick Contact Strip */}

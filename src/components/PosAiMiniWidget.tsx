@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Sparkles, Send, X, ShieldAlert } from "lucide-react";
+import { AiTypingDots } from "@/components/AiTypingDots";
 
 const MAX_MESSAGES = 10;
 const WINDOW_MS = 30 * 60 * 1000; // 30 minutes
@@ -9,9 +10,20 @@ const WINDOW_MS = 30 * 60 * 1000; // 30 minutes
 interface PosAiMiniWidgetProps {
   restaurantSlug: string;
   restaurantName: string;
+  posSnapshot?: {
+    pendingCount: number;
+    isOnline: boolean;
+    isPrinterReady: boolean;
+    deliveryPaused: boolean;
+    isOpen: boolean;
+  };
 }
 
-export function PosAiMiniWidget({ restaurantSlug, restaurantName }: PosAiMiniWidgetProps) {
+export function PosAiMiniWidget({
+  restaurantSlug,
+  restaurantName,
+  posSnapshot,
+}: PosAiMiniWidgetProps) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -86,6 +98,10 @@ export function PosAiMiniWidget({ restaurantSlug, restaurantName }: PosAiMiniWid
           message: q,
           context: "pos",
           restaurantName,
+          restaurantSnapshot: {
+            name: restaurantName,
+            ...posSnapshot,
+          },
           history: messages.slice(-4),
         }),
       });
@@ -180,7 +196,9 @@ export function PosAiMiniWidget({ restaurantSlug, restaurantName }: PosAiMiniWid
               </div>
             ))}
             {loading && (
-              <div className="text-[11px] text-zinc-400 px-2">جاري الرد...</div>
+              <div className="flex justify-end">
+                <AiTypingDots label="يكتب الآن" />
+              </div>
             )}
           </div>
 
