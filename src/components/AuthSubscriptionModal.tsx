@@ -150,7 +150,7 @@ export function AuthSubscriptionModal({
   const { restaurant, staffAccounts, createNewRestaurant, switchRestaurantState, toggleShift } = useSofra();
 
   const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
-  const [step, setStep] = useState<"form" | "otp" | "payment">("form");
+  const [step, setStep] = useState<"form" | "otp" | "payment" | "forgot">("form");
   const [plan, setPlan] = useState<PlanTier>(initialPlan);
   const [billing, setBilling] = useState<"monthly" | "yearly">(initialBilling);
 
@@ -183,6 +183,16 @@ export function AuthSubscriptionModal({
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [verifiedSlug, setVerifiedSlug] = useState("");
+
+  // Forgot Password State
+  const [forgotToken, setForgotToken] = useState("");
+  const [forgotExpiresAt, setForgotExpiresAt] = useState(0);
+  const [forgotCode, setForgotCode] = useState("");
+  const [forgotNewPass, setForgotNewPass] = useState("");
+  const [forgotDemoHint, setForgotDemoHint] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
+  const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
+  const [forgotSending, setForgotSending] = useState(false);
 
   // Payment Step State
   const [payMethod, setPayMethod] = useState<"instapay" | "wallet">("instapay");
@@ -688,6 +698,68 @@ export function AuthSubscriptionModal({
     }
   };
 
+  const handleForgotSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError(null);
+    setForgotSuccess(null);
+    setForgotSending(true);
+    try {
+      const res = await fetch("/api/auth-restaurant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "forgot-send", email: email.trim().toLowerCase() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setForgotError(data.error || "تعذر إرسال كود الاسترداد");
+        return;
+      }
+      setForgotToken(data.token);
+      setForgotExpiresAt(data.expiresAt);
+      setForgotDemoHint(data.demoCode || null);
+      setForgotCode("");
+      setForgotNewPass("");
+    } catch {
+      setForgotError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
+    } finally {
+      setForgotSending(false);
+    }
+  };
+
+  const handleForgotReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError(null);
+    setForgotSending(true);
+    try {
+      const res = await fetch("/api/auth-restaurant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "forgot-reset",
+          email: email.trim().toLowerCase(),
+          code: forgotCode.trim(),
+          token: forgotToken,
+          expiresAt: forgotExpiresAt,
+          newPassword: forgotNewPass,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setForgotError(data.error || "تعذر تحديث كلمة المرور");
+        return;
+      }
+      setPassword(forgotNewPass);
+      setForgotToken("");
+      setForgotSuccess("تم تحديث كلمة المرور بنجاح ✓ يمكنك تسجيل الدخول الآن");
+      setMode("login");
+      setStep("form");
+    } catch {
+      setForgotError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
+    } finally {
+      setForgotSending(false);
+    }
+  };
+
   const handleConfirmPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (txRef.trim().length < 4) {
@@ -749,6 +821,8 @@ export function AuthSubscriptionModal({
                     ? "تأكيد الدفع وتفعيل الاشتراك"
                     : step === "otp"
                     ? "تأكيد البريد الإلكتروني (OTP)"
+                    : step === "forgot"
+                    ? "استرداد كلمة المرور"
                     : mode === "register"
                     ? "إنشاء حساب مطعم جديد"
                     : "تسجيل الدخول للوحة التحكم"}
@@ -1144,10 +1218,34 @@ export function AuthSubscriptionModal({
                     </div>
                   )}
 
+                  {forgotSuccess && mode === "login" && (
+                    <p className="text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-xl p-2.5">
+                      {forgotSuccess}
+                    </p>
+                  )}
+
                   {formError && (
                     <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 rounded-xl p-2.5">
                       {formError}
                     </p>
+                  )}
+
+                  {mode === "login" && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotError(null);
+                          setForgotSuccess(null);
+                          setForgotToken("");
+                          setForgotDemoHint(null);
+                          setStep("forgot");
+                        }}
+                        className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition"
+                      >
+                        نسيت كلمة السر؟
+                      </button>
+                    </div>
                   )}
 
                   <button
@@ -1221,6 +1319,105 @@ export function AuthSubscriptionModal({
                   )}
                 </form>
               </>
+            ) : step === "forgot" ? (
+              /* STEP: FORGOT PASSWORD & RESET IN SAME MODAL */
+              <form
+                onSubmit={forgotToken ? handleForgotReset : handleForgotSend}
+                className="space-y-4"
+              >
+                <div className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3.5 text-xs text-zinc-200 leading-relaxed">
+                  {forgotToken
+                    ? `تم إرسال كود استرداد مكون من 6 أرقام إلى (${email.trim().toLowerCase()}) — أدخل الكود وكلمة المرور الجديدة.`
+                    : "أدخل بريدك الإلكتروني المسجل وسنرسل لك كوداً لإعادة تعيين كلمة المرور مباشرة."}
+                </div>
+
+                {forgotDemoHint && (
+                  <p className="text-[11px] font-mono text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl p-2 text-center" dir="ltr">
+                    Dev Code: {forgotDemoHint}
+                  </p>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
+                    البريد الإلكتروني المسجل
+                  </label>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    required
+                    readOnly={Boolean(forgotToken)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="owner@gmail.com"
+                    className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                {forgotToken && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-300 mb-1">
+                        كود الاسترداد (6 أرقام)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        dir="ltr"
+                        required
+                        value={forgotCode}
+                        onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="••••••"
+                        className="w-full rounded-xl border border-white/15 bg-black/60 px-4 py-2.5 text-center font-mono text-xl font-black tracking-[0.4em] text-amber-400 focus:border-amber-400 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-300 mb-1">
+                        كلمة المرور الجديدة (8+ أحرف، حرف كبير + صغير + رقم)
+                      </label>
+                      <input
+                        type="password"
+                        dir="ltr"
+                        required
+                        value={forgotNewPass}
+                        onChange={(e) => setForgotNewPass(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {forgotError && (
+                  <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 rounded-xl p-2.5">
+                    {forgotError}
+                  </p>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={forgotSending}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition disabled:opacity-60"
+                  >
+                    {forgotSending
+                      ? "جاري التنفيذ..."
+                      : forgotToken
+                      ? "حفظ كلمة المرور الجديدة ✓"
+                      : "إرسال كود الاسترداد"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep("form");
+                      setMode("login");
+                    }}
+                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-xs font-bold text-zinc-300 hover:text-white"
+                  >
+                    رجوع
+                  </button>
+                </div>
+              </form>
             ) : step === "otp" ? (
               /* STEP 1.5: EMAIL OTP VERIFICATION */
               <form onSubmit={handleVerifyOtp} className="space-y-4">

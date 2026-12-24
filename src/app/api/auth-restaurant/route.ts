@@ -1,7 +1,24 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { checkDuplicateOwner, findTenantByEmailOrSlug } from "@/lib/supabaseRest";
+import { checkDuplicateOwner, findTenantByEmailOrSlug, upsertTenantState } from "@/lib/supabaseRest";
 import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword } from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
+
+function getResetSecret(): string {
+  return (
+    process.env.ADMIN_RECOVERY_KEY ||
+    process.env.BREVO_API_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "sofra-reset-fallback-secret"
+  );
+}
+
+function signResetOtp(email: string, code: string, expiresAt: number): string {
+  return crypto
+    .createHmac("sha256", getResetSecret())
+    .update(`${email.trim().toLowerCase()}|${code.trim()}|${expiresAt}`)
+    .digest("hex");
+}
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 
@@ -18,7 +35,129 @@ export async function POST(req: Request) {
       phone?: string;
       password?: string;
       accessToken?: string;
+      code?: string;
+      token?: string;
+      expiresAt?: number;
+      newPassword?: string;
     };
+
+    if (body.action === "forgot-send") {
+      const cleanEmail = (body.email || "").trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return NextResponse.json({ ok: false, error: "يرجى إدخال بريد إلكتروني صحيح" }, { status: 400 });
+      }
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(cleanEmail);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json(
+          { ok: false, error: "لا يوجد مطعم مسجل بهذا البريد الإلكتروني" },
+          { status: 404 }
+        );
+      }
+
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+      const token = signResetOtp(cleanEmail, code, expiresAt);
+      const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#0b0e15;color:#fff;padding:24px;border-radius:16px">
+        <h2 style="color:#fbbf24;margin:0 0 8px">استرداد كلمة المرور — سُفرة | SofraOS</h2>
+        <p>مرحباً، تم طلب إعادة تعيين كلمة المرور لحساب مطعم <b>${match.state.restaurant.nameAr}</b>. أدخل الكود التالي (صالح لمدة 10 دقائق):</p>
+        <div style="display:inline-block;padding:12px 24px;border:1px solid #fbbf24;border-radius:12px;font-size:26px;font-weight:bold;letter-spacing:8px;color:#fbbf24;background:#05070b">${code}</div>
+      </div>`;
+
+      const brevoKey = process.env.BREVO_API_KEY;
+      if (brevoKey) {
+        const senderEmail = process.env.BREVO_SENDER_EMAIL || "minaemad4p@gmail.com";
+        const brevoRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+          method: "POST",
+          headers: {
+            "api-key": brevoKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            sender: { name: "سُفرة | SofraOS", email: senderEmail },
+            to: [{ email: cleanEmail }],
+            subject: `🔐 كود استرداد كلمة المرور في سُفرة: ${code}`,
+            htmlContent: html,
+          }),
+        });
+        if (brevoRes.ok) {
+          return NextResponse.json({ ok: true, token, expiresAt });
+        }
+      }
+
+      const resendKey = process.env.RESEND_API_KEY;
+      if (resendKey) {
+        const rRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: process.env.RESEND_FROM_EMAIL || "SofraOS <onboarding@resend.dev>",
+            to: [cleanEmail],
+            subject: `🔐 كود استرداد كلمة المرور في سُفرة: ${code}`,
+            html,
+          }),
+        });
+        if (rRes.ok) {
+          return NextResponse.json({ ok: true, token, expiresAt });
+        }
+      }
+
+      if (process.env.NODE_ENV !== "production") {
+        return NextResponse.json({ ok: true, token, expiresAt, demoCode: code });
+      }
+      return NextResponse.json(
+        { ok: false, error: "تعذر إرسال كود الاسترداد — تأكد من إعداد BREVO_API_KEY في الخادم" },
+        { status: 500 }
+      );
+    }
+
+    if (body.action === "forgot-reset") {
+      const cleanEmail = (body.email || "").trim().toLowerCase();
+      const code = (body.code || "").trim();
+      const token = (body.token || "").trim();
+      const expiresAt = Number(body.expiresAt || 0);
+      const newPassword = body.newPassword || "";
+
+      if (!cleanEmail || !code || !token || !expiresAt) {
+        return NextResponse.json({ ok: false, error: "بيانات الاسترداد غير مكتملة" }, { status: 400 });
+      }
+      if (Date.now() > expiresAt) {
+        return NextResponse.json({ ok: false, error: "انتهت صلاحية الكود — اطلب كوداً جديداً" }, { status: 400 });
+      }
+      const expected = signResetOtp(cleanEmail, code, expiresAt);
+      if (expected !== token) {
+        return NextResponse.json({ ok: false, error: "كود الاسترداد غير صحيح" }, { status: 401 });
+      }
+      if (
+        newPassword.length < 8 ||
+        !/[A-Z]/.test(newPassword) ||
+        !/[a-z]/.test(newPassword) ||
+        !/[0-9]/.test(newPassword)
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "كلمة المرور الجديدة يجب أن تحتوي على 8 أحرف (حرف كبير + صغير + رقم)" },
+          { status: 400 }
+        );
+      }
+
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(cleanEmail);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "الحساب غير موجود" }, { status: 404 });
+      }
+
+      const updatedState: TenantPersisted = {
+        ...match.state,
+        restaurant: {
+          ...match.state.restaurant,
+          ownerPassword: hashPassword(newPassword),
+        },
+      };
+      const saved = await upsertTenantState(match.slug, updatedState);
+      if (!saved) {
+        return NextResponse.json({ ok: false, error: "تعذر حفظ كلمة المرور الجديدة" }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
 
     if (body.action === "google-login") {
       const accessToken = (body.accessToken || "").trim();
