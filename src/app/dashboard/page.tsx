@@ -2645,9 +2645,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               fontSize: "md" as const,
             };
             const effectiveReceipt = receiptLocked ? (previewReceipt || baseReceipt) : baseReceipt;
-            const effectiveLogo = receiptLocked
-              ? previewReceiptLogo || restaurant.logoUrl
-              : restaurant.logoUrl;
+            const effectiveLogo = previewReceiptLogo || restaurant.logoUrl;
 
             const updateReceiptDesigner = (
               patch: Partial<NonNullable<RestaurantConfig["receiptConfig"]>>
@@ -2773,12 +2771,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         const f = e.target.files?.[0];
                         if (!f) return;
                         const compressed = await compressImageFile(f, 320, 0.82);
-                        if (receiptLocked) {
-                          setPreviewReceiptLogo(compressed);
-                          showFloatingToast("بتعاين اللوجو دلوقتي — اشترك في PRO عشان يتحفظ على البون!");
-                        } else {
-                          updateRestaurant({ logoUrl: compressed });
-                        }
+                        setPreviewReceiptLogo(compressed);
+                        showFloatingToast("تم عرض اللوجو على المعاينة مؤقتاً (لا يُحفظ في قاعدة البيانات لتوفير المساحة)");
                       }}
                     />
                   </label>
