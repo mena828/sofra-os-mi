@@ -688,12 +688,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       ownerPhone?: string;
       ownerPassword?: string;
     }) => {
-      try {
-        localStorage.setItem("sofra_active_slug", patch.slug);
-      } catch {
-        // ignore
-      }
-      commitState(() => ({
+      const createdState: PersistedState = {
         restaurant: {
           ...DEFAULT_RESTAURANT,
           nameAr: patch.nameAr,
@@ -720,7 +715,15 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         },
         staffAccounts: DEFAULT_STAFF,
         nextOrderNumber: 101,
-      }));
+      };
+      try {
+        localStorage.setItem("sofra_active_slug", patch.slug);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(createdState));
+      } catch {
+        // ignore
+      }
+      lastLocalWriteAtRef.current = Date.now();
+      commitState(() => createdState);
     },
     [commitState]
   );

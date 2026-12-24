@@ -452,7 +452,12 @@ export function AuthSubscriptionModal({
         }
         switchRestaurantState(data.state);
         onClose();
-        router.push("/dashboard");
+        router.replace("/dashboard");
+        setTimeout(() => {
+          if (typeof window !== "undefined" && window.location.pathname !== "/dashboard") {
+            window.location.assign("/dashboard");
+          }
+        }, 120);
       } catch {
         setFormError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
       } finally {
@@ -564,7 +569,12 @@ export function AuthSubscriptionModal({
           ownerPassword: password,
         });
         onClose();
-        router.push("/dashboard");
+        router.replace("/dashboard");
+        setTimeout(() => {
+          if (typeof window !== "undefined" && window.location.pathname !== "/dashboard") {
+            window.location.assign("/dashboard");
+          }
+        }, 120);
       } else {
         setStep("payment");
       }
@@ -662,7 +672,12 @@ export function AuthSubscriptionModal({
           ownerPassword: password,
         });
         onClose();
-        router.push("/dashboard");
+        router.replace("/dashboard");
+        setTimeout(() => {
+          if (typeof window !== "undefined" && window.location.pathname !== "/dashboard") {
+            window.location.assign("/dashboard");
+          }
+        }, 120);
       } else {
         setStep("payment");
       }
