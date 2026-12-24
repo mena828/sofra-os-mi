@@ -112,6 +112,48 @@ function CloudPOSInner() {
   const prevOrderCountRef = useRef(orders.length);
   const prevWaiterCountRef = useRef(waiterCalls.filter((w) => !w.resolved).length);
   const skipNextAutoPrintRef = useRef(false);
+  const alertedDelayedIdsRef = useRef<Set<string>>(new Set());
+  const delayLimitMins = restaurant.orderDelayAlertMinutes ?? 15;
+
+  // Gentle chime once per delayed order in kitchen
+  useEffect(() => {
+    if (now <= 0) return;
+    const delayedNow = orders.filter(
+      (o) =>
+        (o.status === "accepted" || o.status === "preparing") &&
+        Math.floor((now - o.createdAt) / 60000) >= delayLimitMins
+    );
+    let shouldChime = false;
+    delayedNow.forEach((o) => {
+      if (!alertedDelayedIdsRef.current.has(o.id)) {
+        alertedDelayedIdsRef.current.add(o.id);
+        shouldChime = true;
+      }
+    });
+    if (shouldChime && soundEnabled && typeof window !== "undefined") {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+          osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.06, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.42);
+        }
+      } catch {
+        // ignore audio errors
+      }
+    }
+  }, [orders, now, delayLimitMins, soundEnabled]);
 
   // Restore saved printer connection prefs & auto-reconnect previously paired USB/Bluetooth printer
   useEffect(() => {
@@ -521,6 +563,34 @@ function CloudPOSInner() {
                 );
               })()}
 
+              {/* Rush Hour Pause Delivery Toggle */}
+              <div className="relative group">
+                <button
+                  type="button"
+                  disabled={restaurant.allowCashierDeliveryToggle === false}
+                  onClick={() => updateRestaurant({ deliveryPaused: !restaurant.deliveryPaused })}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                    restaurant.allowCashierDeliveryToggle === false
+                      ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-70"
+                      : restaurant.deliveryPaused
+                      ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                      : "border-sky-500/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25"
+                  }`}
+                >
+                  <Bike className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {restaurant.allowCashierDeliveryToggle === false
+                      ? "الدليفري (للمدير 🔒)"
+                      : restaurant.deliveryPaused
+                      ? "الدليفري متوقف (ذروة)"
+                      : "الدليفري متاح"}
+                  </span>
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
+                  إيقاف الدليفري مؤقتاً وقت ضغط المطبخ مع إبقاء الصالة شغالة — يظهر إشعار فوري في سلة العميل.
+                </div>
+              </div>
+
               {/* Store Open/Closed Online Toggle (if permitted by Owner) */}
               {restaurant.allowCashierStoreToggle !== false && (
                 <div className="relative group">
@@ -782,6 +852,10 @@ function CloudPOSInner() {
                   const isSelected = selectedOrder?.id === order.id;
                   const minsAgo =
                     now > 0 ? Math.max(1, Math.floor((now - order.createdAt) / 60000)) : 1;
+                  const isDelayed =
+                    (order.status === "accepted" || order.status === "preparing") &&
+                    now > 0 &&
+                    minsAgo >= delayLimitMins;
 
                   return (
                     <div
@@ -789,7 +863,11 @@ function CloudPOSInner() {
                       onClick={() => setSelectedOrderId(order.id)}
                       className={`rounded-2xl border p-3 sm:p-4 cursor-pointer transition flex items-center justify-between gap-2.5 sm:gap-4 ${
                         isSelected
-                          ? "border-amber-500 bg-amber-500/[0.08] shadow-lg"
+                          ? isDelayed
+                            ? "border-rose-500 bg-rose-500/15 shadow-lg"
+                            : "border-amber-500 bg-amber-500/[0.08] shadow-lg"
+                          : isDelayed
+                          ? "border-rose-500/75 bg-rose-950/25 hover:border-rose-400"
                           : order.status === "pending"
                           ? "border-amber-500/40 bg-[#111318] hover:border-amber-500/70"
                           : "border-white/10 bg-[#111318] hover:border-white/25"
@@ -826,14 +904,18 @@ function CloudPOSInner() {
 
                             <span
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                order.status === "pending"
+                                isDelayed
+                                  ? "bg-rose-500/25 text-rose-200 border border-rose-500/40"
+                                  : order.status === "pending"
                                   ? "bg-amber-500/20 text-amber-300"
                                   : order.status === "ready"
                                   ? "bg-emerald-500/20 text-emerald-300"
                                   : "bg-sky-500/20 text-sky-300"
                               }`}
                             >
-                              {order.status === "pending"
+                              {isDelayed
+                                ? `⚠️ متأخر ${minsAgo} د`
+                                : order.status === "pending"
                                 ? "بانتظار القبول"
                                 : order.status === "ready"
                                 ? "جاهز للتسليم"

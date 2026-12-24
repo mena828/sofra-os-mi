@@ -112,6 +112,9 @@ export interface RestaurantConfig {
   };
   isOpen: boolean;
   allowCashierStoreToggle?: boolean;
+  deliveryPaused?: boolean;
+  allowCashierDeliveryToggle?: boolean;
+  orderDelayAlertMinutes?: number;
   autoCloseWhenShiftClosed?: boolean;
   managerPasscode?: string;
   vatRate: number; // e.g., 14

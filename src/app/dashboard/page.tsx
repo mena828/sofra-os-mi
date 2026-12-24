@@ -1719,12 +1719,23 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       }}
                     />
                   </label>
-                  <button
-                    type="submit"
-                    className="w-full sm:w-auto shrink-0 rounded-xl bg-amber-500 px-5 py-3 sm:py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                  >
-                    إضافة للمنيو
-                  </button>
+                  {isStarterPlan && menuItems.length >= 15 ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans")}
+                      className="w-full sm:w-auto shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-3 sm:py-2.5 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition flex items-center justify-center gap-1.5"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>وصلت للحد (15 صنف) — ترقية لـ PRO</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="w-full sm:w-auto shrink-0 rounded-xl bg-amber-500 px-5 py-3 sm:py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      إضافة للمنيو
+                    </button>
+                  )}
                 </div>
                 {newImage && (
                   <div className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
@@ -1742,11 +1753,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </form>
 
               <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
-                <div>
-                  <h3 className="font-bold text-white">الأصناف الحالية ({menuItems.length})</h3>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    عدّل اسم وسعر وصورة ووصف وإضافات أي صنف بالكامل، أو اتحكم في إتاحته فوراً
-                  </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h3 className="font-bold text-white">
+                      الأصناف الحالية ({menuItems.length}{isStarterPlan ? " / 15 في Starter" : ""})
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      عدّل اسم وسعر وصورة ووصف وإضافات أي صنف بالكامل، أو اتحكم في إتاحته فوراً
+                    </p>
+                  </div>
                 </div>
                 <div className="space-y-2.5">
                   {menuItems.map((item) => (
@@ -2303,18 +2318,84 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </span>
                   </button>
 
-                  <div className="pt-2 border-t border-white/10">
-                    <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-                      باسورد دخول المدير من شاشة الكاشير (أكثر من 4 أرقام/حروف)
-                    </label>
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={restaurant.managerPasscode || "202600"}
-                      onChange={(e) => updateRestaurant({ managerPasscode: e.target.value })}
-                      placeholder="202600"
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-xs font-bold text-amber-400"
-                    />
+                  <div className="pt-2 border-t border-white/10 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold text-zinc-300">
+                        🛵 إيقاف الدليفري وقت الذروة (ضغط المطبخ)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRestaurant({
+                            allowCashierDeliveryToggle: restaurant.allowCashierDeliveryToggle === false,
+                          })
+                        }
+                        className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition ${
+                          restaurant.allowCashierDeliveryToggle !== false
+                            ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                            : "border-white/10 bg-white/5 text-zinc-400"
+                        }`}
+                      >
+                        {restaurant.allowCashierDeliveryToggle !== false
+                          ? "إذن الكاشير لإيقاف الدليفري ✓"
+                          : "إيقاف الدليفري للمدير فقط 🔒"}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => updateRestaurant({ deliveryPaused: !restaurant.deliveryPaused })}
+                      className={`w-full rounded-xl border py-2 px-3 text-[11px] font-bold transition flex items-center justify-between ${
+                        restaurant.deliveryPaused
+                          ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                          : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                      }`}
+                    >
+                      <span>
+                        {restaurant.deliveryPaused
+                          ? "⏸️ الدليفري متوقف مؤقتاً الآن (الصالة شغالة)"
+                          : "🛵 الدليفري شغال ويستقبل طلبات"}
+                      </span>
+                      <span className="text-[10px] opacity-80">اضغط للتبديل</span>
+                    </button>
+
+                    <div className="pt-1">
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        ⏱️ تنبيه تأخر الأوردر في المطبخ والكاشير (بالدقائق)
+                      </label>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[15, 20, 30, 40].map((mins) => {
+                          const cur = restaurant.orderDelayAlertMinutes ?? 15;
+                          return (
+                            <button
+                              key={mins}
+                              type="button"
+                              onClick={() => updateRestaurant({ orderDelayAlertMinutes: mins })}
+                              className={`rounded-lg py-1.5 text-[11px] font-bold border transition ${
+                                cur === mins
+                                  ? "border-amber-500 bg-amber-500/20 text-amber-300"
+                                  : "border-white/10 bg-zinc-950 text-zinc-400 hover:text-white"
+                              }`}
+                            >
+                              {mins} د
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-400 mb-1">
+                        باسورد دخول المدير من شاشة الكاشير (أكثر من 4 أرقام/حروف)
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={restaurant.managerPasscode || "202600"}
+                        onChange={(e) => updateRestaurant({ managerPasscode: e.target.value })}
+                        placeholder="202600"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-xs font-bold text-amber-400"
+                      />
+                    </div>
                   </div>
                 </div>
 

@@ -45,8 +45,9 @@ function KDSInner() {
     return Array.from(map.entries());
   }, [kitchenOrders]);
 
+  const delayLimitMins = restaurant.orderDelayAlertMinutes ?? 15;
   const lateCount = kitchenOrders.filter(
-    (o) => now > 0 && Math.floor((now - o.createdAt) / 60000) >= 15
+    (o) => now > 0 && Math.floor((now - o.createdAt) / 60000) >= delayLimitMins
   ).length;
 
   return (
@@ -123,8 +124,9 @@ function KDSInner() {
           <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {kitchenOrders.map((order) => {
               const mins = now > 0 ? Math.max(0, Math.floor((now - order.createdAt) / 60000)) : 0;
-              const isLate = mins >= 15;
-              const isWarn = mins >= 10 && mins < 15;
+              const isLate = mins >= delayLimitMins;
+              const warnAt = Math.max(5, Math.floor(delayLimitMins * 0.65));
+              const isWarn = mins >= warnAt && mins < delayLimitMins;
 
               const headerBg = isLate
                 ? "bg-rose-600 text-white"

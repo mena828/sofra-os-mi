@@ -1344,7 +1344,7 @@ function CustomerMenuPage() {
               animate={{ x: 0 }}
               exit={{ x: isAr ? -300 : 300 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-[#111115] border-r border-white/10 text-zinc-100 h-full flex flex-col"
+              className="relative w-full max-w-md bg-[#111115] border-r border-white/10 text-zinc-100 h-full flex flex-col overflow-hidden"
             >
               <div className="flex items-center justify-between p-4 border-b border-white/10">
                 <h3 className="text-lg font-extrabold flex items-center gap-2">
@@ -1355,6 +1355,46 @@ function CustomerMenuPage() {
                   <X className="h-5 w-5 text-zinc-400" />
                 </button>
               </div>
+
+              {restaurant.deliveryPaused && orderType === "delivery" && (
+                <div className="absolute inset-x-0 bottom-0 top-[65px] z-30 flex items-center justify-center p-5 bg-black/55 backdrop-blur-[3px]">
+                  <motion.div
+                    initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    className="w-full rounded-3xl border border-amber-400/45 border-t-amber-300/70 bg-gradient-to-br from-[#1A1D26]/95 via-[#11131B]/95 to-rose-950/50 backdrop-blur-2xl p-6 text-center space-y-4 shadow-[0_30px_70px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.25)]"
+                  >
+                    <div className="mx-auto h-14 w-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-2xl shadow-[0_0_24px_rgba(245,158,11,0.3)]">
+                      🛵
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="text-base font-black text-white">
+                        المطبخ مضغوط شوية دلوقتي يا نجم! 🔥
+                      </h4>
+                      <p className="text-xs text-zinc-300 leading-relaxed">
+                        أوردرات <strong className="text-amber-300">الدليفري متوقفة مؤقتاً</strong> في ساعات الذروة عشان نضمنلك الأكل يوصلك سخن وبأعلى جودة. تقدر تطلب من الصالة أو تجرب بعد شوية!
+                      </p>
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderType("dine-in");
+                        }}
+                        className="flex-1 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                      >
+                        اطلب صالة بدلاً من ذلك
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsCartOpen(false)}
+                        className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                      >
+                        إغلاق
+                      </button>
+                    </div>
+                  </motion.div>
+                </div>
+              )}
 
               <div className="flex-1 overflow-y-auto p-4 space-y-5">
                 {cart.length === 0 ? (
