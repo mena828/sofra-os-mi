@@ -2880,7 +2880,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </div>
 
               {/* LIVE 3D THERMAL RECEIPT PREVIEW + PRINTER CONNECTION UNDERNEATH */}
-              <div className="xl:col-span-5 flex flex-col items-center justify-center sticky top-24 space-y-6">
+              <div className="xl:col-span-5 flex flex-col items-center justify-center sticky top-24 space-y-5">
+                {receiptLocked && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-400/15 px-3.5 py-1 text-[11px] font-black text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.2)]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>ده شكل البون الاحترافي لما تشترك في باقة PRO ✨</span>
+                  </div>
+                )}
                 <div className="relative">
                   <div className="pointer-events-none absolute -inset-8 rounded-full bg-amber-500/15 blur-2xl" />
                   <motion.div
@@ -2992,7 +2998,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
                     >
                       <option value="80mm">80mm قياسي</option>
+                      <option value="76mm">76mm متوسط</option>
                       <option value="58mm">58mm بلوتوث</option>
+                      <option value="a4">A4 فاتورة / طابعة ورق عادية</option>
                     </select>
                   </div>
                   <div>
