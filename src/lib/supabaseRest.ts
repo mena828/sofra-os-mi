@@ -229,3 +229,48 @@ export async function fetchGpsPairFromSupabase(
     return null;
   }
 }
+
+export async function upsertOrdersBatch(
+  tenantSlug: string,
+  orders: Array<{
+    id: string;
+    orderNumber: number;
+    type: string;
+    status: string;
+    total: number;
+    paymentMethod: string;
+    tableNumber?: number;
+    customerName?: string;
+    customerPhone?: string;
+    createdAt: number;
+  }>
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !tenantSlug || !Array.isArray(orders) || orders.length === 0) {
+    return false;
+  }
+  try {
+    const rows = orders.slice(0, 50).map((o) => ({
+      id: `${tenantSlug}__${o.id}`,
+      tenant_slug: tenantSlug,
+      order_number: Number(o.orderNumber) || 0,
+      order_type: String(o.type || "dine-in"),
+      status: String(o.status || "pending"),
+      total: Number(o.total) || 0,
+      payment_method: String(o.paymentMethod || "cash"),
+      table_number: typeof o.tableNumber === "number" ? o.tableNumber : null,
+      customer_name: o.customerName ? String(o.customerName) : null,
+      customer_phone: o.customerPhone ? String(o.customerPhone) : null,
+      payload: o,
+      created_at: new Date(o.createdAt || Date.now()).toISOString(),
+      updated_at: new Date().toISOString(),
+    }));
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_orders`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify(rows),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

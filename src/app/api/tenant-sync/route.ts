@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { fetchTenantState, isSupabaseConfigured, upsertTenantState } from "@/lib/supabaseRest";
+import {
+  fetchTenantState,
+  isSupabaseConfigured,
+  upsertOrdersBatch,
+  upsertTenantState,
+} from "@/lib/supabaseRest";
 import { sanitizeTenantState } from "@/lib/security";
 
 export async function GET(req: Request) {
@@ -47,6 +52,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: false, ok: false });
     }
     const ok = await upsertTenantState(slug, state);
+    if (ok && typeof state === "object" && state !== null && Array.isArray((state as { orders?: unknown[] }).orders)) {
+      const orders = (state as { orders: Parameters<typeof upsertOrdersBatch>[1] }).orders;
+      upsertOrdersBatch(slug, orders).catch(() => {});
+    }
     return NextResponse.json({ configured: true, ok });
   } catch {
     return NextResponse.json({ error: "Failed to sync tenant state" }, { status: 500 });
