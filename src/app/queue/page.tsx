@@ -322,9 +322,7 @@ function QueueInner() {
           <span>
             {restaurant.receiptConfig?.headerNote || `أهلاً بكم في ${restaurant.nameAr}`} • يرجى التوجّه إلى كاونتر الاستلام فور ظهور رقم طلبك في خانة «جاهز للاستلام الآن»
           </span>
-          <span className="md:hidden">
-            <VersionBadge inline />
-          </span>
+          <VersionBadge inline />
         </footer>
       </div>
     </div>
