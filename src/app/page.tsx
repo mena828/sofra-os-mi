@@ -408,7 +408,10 @@ export default function LandingPage() {
                     <span className="block overflow-visible">النظام السحابي</span>
                     <span className="block overflow-visible">
                       <span className="text-white">المتكامل</span>{" "}
-                      <span className="inline-block overflow-visible align-baseline pt-[0.36em] pb-[0.18em] px-[0.22em] -mt-[0.24em] -mb-[0.12em] bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span
+                        className="inline-block overflow-visible align-baseline pt-[0.45em] pb-[0.2em] px-[0.35em] -mt-[0.33em] -mb-[0.14em] bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent"
+                        style={{ backgroundOrigin: "border-box", backgroundSize: "100% 100%" }}
+                      >
                         لإدارة مطعمك
                       </span>
                     </span>
