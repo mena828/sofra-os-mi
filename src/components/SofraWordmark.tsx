@@ -20,7 +20,7 @@ export function SofraGlassCrest({ className = "h-11 w-11" }: { className?: strin
         viewBox="0 0 120 120"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="relative h-full w-full translate-y-[2px] drop-shadow-[0_4px_12px_rgba(245,158,11,0.35)]"
+        className="relative h-full w-full translate-y-[2.5px] drop-shadow-[0_4px_12px_rgba(245,158,11,0.35)]"
         aria-hidden="true"
       >
         <defs>
@@ -279,6 +279,83 @@ export function SofraBrandLogo({
   );
 }
 
+// @LOCKED-TEMPLATE: سُفرة من أسوان (Approved Wave 7V/7W — DO NOT modify internal offsets, sizes, scaleY, or split into separate words)
+function SofraArabicLockup({
+  isDesign2,
+  className = "",
+}: {
+  isDesign2: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      dir="rtl"
+      aria-label="سُفرة من أسوان"
+      className={`inline-block leading-none overflow-visible shrink-0 select-none whitespace-nowrap ${
+        isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
+      } ${className}`}
+    >
+      <span className="relative inline-block font-black tracking-tight leading-[1.6] pt-[0.18em]">
+        {/* Main "سُفرة" wordmark */}
+        <span
+          className={
+            isDesign2
+              ? "block bg-gradient-to-b from-[#FFF3C4] via-[#E5B85B] to-[#A6701A] bg-clip-text text-transparent"
+              : "block bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent"
+          }
+        >
+          سُفرة
+        </span>
+
+        {/* Integrated "أسوان": single unsplit Arabic word so hamza & ligatures render crisply at 1x and 2x */}
+        <span
+          aria-hidden="true"
+          style={{ right: "2%", width: "54%", bottom: "0em" }}
+          className="pointer-events-none absolute flex items-end justify-start leading-none"
+        >
+          <span
+            style={{ fontSize: "0.26em", lineHeight: 1.65 }}
+            className={
+              isDesign2
+                ? "inline-block pb-[0.12em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+                : "inline-block pb-[0.12em] font-black text-white whitespace-nowrap tracking-normal"
+            }
+          >
+            <span
+              className={
+                isDesign2
+                  ? "inline-block origin-bottom scale-y-[0.83] bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+                  : "inline-block origin-bottom scale-y-[0.83]"
+              }
+            >
+              أ
+            </span>
+            ســـوان
+          </span>
+        </span>
+
+        {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
+        <span
+          aria-hidden="true"
+          style={{ left: "0%", width: "21%", bottom: "0.02em" }}
+          className="pointer-events-none absolute flex items-end justify-center leading-none"
+        >
+          <span
+            style={{ fontSize: "0.25em", lineHeight: 1.65 }}
+            className={
+              isDesign2
+                ? "inline-block pb-[0.12em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+                : "inline-block pb-[0.12em] font-black text-amber-200 whitespace-nowrap"
+            }
+          >
+            مــن
+          </span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
 interface SofraWordmarkProps {
   className?: string;
   variant?: 1 | 2 | 3 | "classic";
@@ -300,69 +377,5 @@ export function SofraWordmark({
 
   const isDesign2 = variant === 2 || variant === 3;
 
-  return (
-    <span
-      dir="rtl"
-      aria-label="سُفرة من أسوان"
-      className={`relative inline-block font-black tracking-tight leading-[1.6] pt-[0.18em] select-none ${
-        isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
-      } ${className}`}
-    >
-      {/* Main "سُفرة" wordmark */}
-      <span
-        className={
-          isDesign2
-            ? "block bg-gradient-to-b from-[#FFF3C4] via-[#E5B85B] to-[#A6701A] bg-clip-text text-transparent"
-            : "block bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent"
-        }
-      >
-        سُفرة
-      </span>
-
-      {/* Integrated "أسوان": single unsplit Arabic word so hamza & ligatures render crisply at 1x and 2x */}
-      <span
-        aria-hidden="true"
-        style={{ right: "2%", width: "54%", bottom: "0em" }}
-        className="pointer-events-none absolute flex items-end justify-start leading-none"
-      >
-        <span
-          style={{ fontSize: "0.26em", lineHeight: 1.65 }}
-          className={
-            isDesign2
-              ? "inline-block pb-[0.12em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pb-[0.12em] font-black text-white whitespace-nowrap tracking-normal"
-          }
-        >
-          <span
-            className={
-              isDesign2
-                ? "inline-block origin-bottom scale-y-[0.83] bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-                : "inline-block origin-bottom scale-y-[0.83]"
-            }
-          >
-            أ
-          </span>
-          ســـوان
-        </span>
-      </span>
-
-      {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
-      <span
-        aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "0.02em" }}
-        className="pointer-events-none absolute flex items-end justify-center leading-none"
-      >
-        <span
-          style={{ fontSize: "0.25em", lineHeight: 1.65 }}
-          className={
-            isDesign2
-              ? "inline-block pb-[0.12em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pb-[0.12em] font-black text-amber-200 whitespace-nowrap"
-          }
-        >
-          مــن
-        </span>
-      </span>
-    </span>
-  );
+  return <SofraArabicLockup isDesign2={isDesign2} className={`-translate-y-[0.22em] ${className}`} />;
 }
