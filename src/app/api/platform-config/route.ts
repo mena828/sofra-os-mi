@@ -7,11 +7,13 @@ import {
   DEFAULT_KILL_SWITCHES,
   DEFAULT_LANDING_CMS,
   DEFAULT_PLATFORM_PLANS,
+  DEFAULT_VERSION_CONTROL,
   KillSwitches,
   LandingCmsConfig,
   PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
+  VersionControlConfig,
 } from "@/lib/superAdminTypes";
 import { extractRequestTelemetry } from "@/lib/requestTelemetry";
 
@@ -34,6 +36,7 @@ interface AdminPlatformRow {
   landingCms?: LandingCmsConfig;
   coupons?: PlatformCoupon[];
   affiliates?: AffiliateRep[];
+  versionControl?: VersionControlConfig;
 }
 
 function filterActiveBroadcasts(list?: PlatformBroadcast[]): PlatformBroadcast[] {
@@ -77,6 +80,10 @@ export async function GET() {
       platformPlans: mergedPlans,
       killSwitches,
       landingCms: { ...DEFAULT_LANDING_CMS, ...(s?.landingCms || {}) },
+      versionControl: {
+        ...DEFAULT_VERSION_CONTROL,
+        ...(s?.versionControl || {}),
+      },
     },
     { headers: { "Cache-Control": "no-store" } }
   );

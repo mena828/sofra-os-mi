@@ -4,6 +4,8 @@ import { sendSofraEmail } from "@/lib/mailer";
 import { checkDuplicateOwner, findTenantByEmailOrSlug, insertSecurityEvent, upsertTenantState } from "@/lib/supabaseRest";
 import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword, verifySessionToken } from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
+import { checkMultiWindowRateLimit } from "@/lib/rateLimit";
+import { extractRequestTelemetry } from "@/lib/requestTelemetry";
 
 function getResetSecret(): string {
   return (
@@ -30,6 +32,21 @@ interface TenantPersisted {
 
 export async function POST(req: Request) {
   try {
+    const ip = extractRequestTelemetry(req).ip || "unknown";
+    const ipBurst = checkMultiWindowRateLimit([
+      { key: `auth:ip:min:${ip}`, windowMs: 60_000, maxRequests: 15 },
+    ]);
+    if (!ipBurst.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          rateLimited: true,
+          error: `تم تجاوز الحد المسموح لمحاولات الدخول — يرجى الانتظار ${ipBurst.retryAfterSec} ثانية`,
+        },
+        { status: 429, headers: { "Retry-After": String(ipBurst.retryAfterSec) } }
+      );
+    }
+
     const body = (await req.json()) as {
       action?: string;
       email?: string;
@@ -111,6 +128,21 @@ export async function POST(req: Request) {
       const cleanEmail = (body.email || "").trim().toLowerCase();
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return NextResponse.json({ ok: false, error: "يرجى إدخال بريد إلكتروني صحيح" }, { status: 400 });
+      }
+      const otpRl = checkMultiWindowRateLimit([
+        { key: `forgot:ip:hr:${ip}`, windowMs: 3_600_000, maxRequests: 15 },
+        { key: `forgot:email:min:${cleanEmail}`, windowMs: 60_000, maxRequests: 2 },
+        { key: `forgot:email:hr:${cleanEmail}`, windowMs: 3_600_000, maxRequests: 6 },
+      ]);
+      if (!otpRl.allowed) {
+        return NextResponse.json(
+          {
+            ok: false,
+            rateLimited: true,
+            error: `تم تجاوز الحد المسموح لإرسال كود الاسترداد — انتظر ${otpRl.retryAfterSec} ثانية`,
+          },
+          { status: 429, headers: { "Retry-After": String(otpRl.retryAfterSec) } }
+        );
       }
       const match = await findTenantByEmailOrSlug<TenantPersisted>(cleanEmail);
       if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {

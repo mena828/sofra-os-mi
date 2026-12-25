@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MenuItem } from "@/lib/types";
 import { runAiWithFailover } from "@/lib/aiRouter";
+import { enforceServerPlanLimit } from "@/lib/planLimits";
 
 interface AiRequestBody {
   message: string;
   restaurantName: string;
+  tenantSlug?: string;
   menuItems: MenuItem[];
   history?: { role: "user" | "bot"; text: string }[];
 }
@@ -125,7 +127,21 @@ function localFallbackReply(message: string, menuItems: MenuItem[]) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as AiRequestBody;
-    const { message, restaurantName, menuItems, history = [] } = body;
+    const { message, restaurantName, tenantSlug, menuItems, history = [] } = body;
+
+    if (tenantSlug) {
+      const limitCheck = await enforceServerPlanLimit({
+        slug: tenantSlug,
+        feature: "aiAssistant",
+        quotaType: "aiChat",
+      });
+      if (!limitCheck.allowed) {
+        return NextResponse.json(
+          { reply: limitCheck.error, planLimitExceeded: true, recommendedIds: [] },
+          { status: 403 }
+        );
+      }
+    }
 
     const availableItems = menuItems.filter((m) => m.available);
     const unavailableItems = menuItems.filter((m) => !m.available);

@@ -6,6 +6,7 @@ import {
   uploadImageToCloudinary,
 } from "@/lib/cloudinary";
 import { getRequestAuthContext } from "@/lib/adminAuth";
+import { enforceServerPlanLimit } from "@/lib/planLimits";
 
 // In-memory rate limit for unauthenticated pre-session billing proof uploads (per IP)
 const proofUploadHits = new Map<string, { count: number; resetAt: number }>();
@@ -118,6 +119,19 @@ export async function POST(req: Request) {
         return NextResponse.json(
           { ok: false, reason: "rate_limited", error: "تم تجاوز الحد المسموح لرفع إثباتات الدفع، حاول لاحقاً" },
           { status: 429 }
+        );
+      }
+    }
+
+    if (!isAdmin && sessionSlug && folder !== "sofra/billing") {
+      const limitCheck = await enforceServerPlanLimit({
+        slug: sessionSlug,
+        quotaType: "aiImages",
+      });
+      if (!limitCheck.allowed) {
+        return NextResponse.json(
+          { ok: false, reason: "plan_limit", planLimitExceeded: true, error: limitCheck.error },
+          { status: 403 }
         );
       }
     }

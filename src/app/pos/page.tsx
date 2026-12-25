@@ -86,6 +86,7 @@ import {
   KeyRound,
   Send,
   ExternalLink,
+  Trash2,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -118,6 +119,7 @@ function CloudPOSInner() {
     settleTableSession,
     toggleShift,
     addShiftExpense,
+    removeShiftExpenseWithAudit,
     recordPrinterFail,
     pendingCount: offlineQueueCount,
   } = useSofra();
@@ -181,6 +183,12 @@ function CloudPOSInner() {
   const [blindCountInput, setBlindCountInput] = useState("");
   const [blindStep, setBlindStep] = useState<"count" | "revealed">("count");
   const [revealedHandover, setRevealedHandover] = useState<ShiftHandoverRecord | null>(null);
+  const [varianceNote, setVarianceNote] = useState("");
+  const [varianceNoteError, setVarianceNoteError] = useState<string | null>(null);
+  const [deleteExpenseTarget, setDeleteExpenseTarget] = useState<{ id: string; label: string } | null>(null);
+  const [deleteExpenseReason, setDeleteExpenseReason] = useState("");
+  const [deleteExpensePin, setDeleteExpensePin] = useState("");
+  const [deleteExpenseError, setDeleteExpenseError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const printerFailCooldownRef = useRef<Map<string, number>>(new Map());
 
@@ -3349,12 +3357,44 @@ function CloudPOSInner() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-zinc-400">مبيعات إنستاباي</span>
+                    <span className="text-zinc-400">مبيعات إنستاباي / فيزا (مستبعدة من الدرج)</span>
                     <span className="text-sky-300 font-bold tabular-nums">
-                      {revealedHandover.instapaySales.toFixed(0)} ج.م
+                      {revealedHandover.instapaySales.toFixed(0)} / {(revealedHandover.cardSales || 0).toFixed(0)} ج.م
                     </span>
                   </div>
+                  {shiftMetrics.cashRefunds > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-zinc-400">مرتجعات كاش مخصومة</span>
+                      <span className="text-rose-300 font-bold tabular-nums">
+                        - {shiftMetrics.cashRefunds.toFixed(0)} ج.م
+                      </span>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-zinc-500 pt-1 border-t border-white/5">
+                    معادلة الدرج: الافتتاحي + مبيعات كاش − مصروفات كاش − مرتجعات كاش (لا يشمل الضيافة أو الفيزا أو إنستاباي).
+                  </p>
                 </div>
+
+                {Math.abs(revealedHandover.cashVariance) >= 0.5 && (
+                  <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3 space-y-1.5">
+                    <label className="block text-[11px] font-black text-rose-200">
+                      ملاحظة تفسيرية للفرق ({revealedHandover.cashVariance < 0 ? "عجز" : "زيادة"}) — إلزامي *:
+                    </label>
+                    <input
+                      type="text"
+                      value={varianceNote}
+                      onChange={(e) => {
+                        setVarianceNote(e.target.value);
+                        setVarianceNoteError(null);
+                      }}
+                      placeholder="اذكر سبب العجز أو الزيادة قبل الإغلاق..."
+                      className="w-full rounded-xl border border-rose-400/40 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    />
+                    {varianceNoteError && (
+                      <p className="text-[11px] font-bold text-rose-300">{varianceNoteError}</p>
+                    )}
+                  </div>
+                )}
 
                 {revealedHandover.anomalies.length > 0 && (
                   <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2">
@@ -3373,7 +3413,17 @@ function CloudPOSInner() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.print();
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition"
+                  >
+                    <Printer className="h-4 w-4" />
+                    طباعة Z-Report
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -3417,9 +3467,18 @@ function CloudPOSInner() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (Math.abs(revealedHandover.cashVariance) >= 0.5 && !varianceNote.trim()) {
+                        setVarianceNoteError("يجب كتابة سبب العجز أو الزيادة قبل تسليم الوردية");
+                        return;
+                      }
+                      const finalRecord: ShiftHandoverRecord = {
+                        ...revealedHandover,
+                        varianceNote: varianceNote.trim() || undefined,
+                      };
                       const targetName = nextCashierName.trim() || "كاشير";
                       const parsedFloat = Math.max(0, Number(nextCashierFloat) || 0);
-                      toggleShift(parsedFloat, targetName, true, revealedHandover);
+                      toggleShift(parsedFloat, targetName, true, finalRecord);
+                      setVarianceNote("");
                       setHandoverModalOpen(false);
                       setPrintToast(`✓ تم تسليم الوردية إلى ${targetName} بعهدة ${parsedFloat} ج.م`);
                       setTimeout(() => setPrintToast(null), 3500);
@@ -3431,7 +3490,16 @@ function CloudPOSInner() {
                   <button
                     type="button"
                     onClick={() => {
-                      toggleShift(undefined, undefined, false, revealedHandover);
+                      if (Math.abs(revealedHandover.cashVariance) >= 0.5 && !varianceNote.trim()) {
+                        setVarianceNoteError("يجب كتابة سبب العجز أو الزيادة قبل إغلاق الوردية");
+                        return;
+                      }
+                      const finalRecord: ShiftHandoverRecord = {
+                        ...revealedHandover,
+                        varianceNote: varianceNote.trim() || undefined,
+                      };
+                      toggleShift(undefined, undefined, false, finalRecord);
+                      setVarianceNote("");
                       setHandoverModalOpen(false);
                     }}
                     className="w-full rounded-xl border border-rose-500/35 bg-rose-500/15 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 transition"
@@ -4198,13 +4266,101 @@ function CloudPOSInner() {
                         })}
                       </p>
                     </div>
-                    <span className="font-mono text-xs font-black text-rose-300 tabular-nums shrink-0">
-                      -{ex.amount.toFixed(0)} ج.م
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs font-black text-rose-300 tabular-nums">
+                        -{ex.amount.toFixed(0)} ج.م
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteExpenseTarget({
+                            id: ex.id,
+                            label: `${ex.category} (${ex.amount} ج.م)`,
+                          });
+                          setDeleteExpenseReason("");
+                          setDeleteExpensePin("");
+                          setDeleteExpenseError(null);
+                        }}
+                        title="حذف محمي بإذن المدير"
+                        className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
             </div>
+
+            {deleteExpenseTarget && (
+              <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3 space-y-2">
+                <p className="text-xs font-black text-rose-200">
+                  حذف مصروف محمي: {deleteExpenseTarget.label}
+                </p>
+                <input
+                  type="text"
+                  value={deleteExpenseReason}
+                  onChange={(e) => {
+                    setDeleteExpenseReason(e.target.value);
+                    setDeleteExpenseError(null);
+                  }}
+                  placeholder="سبب الحذف (إلزامي للتدقيق) *"
+                  className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs text-white"
+                />
+                {!isDemoMode && (
+                  <input
+                    type="password"
+                    dir="ltr"
+                    value={deleteExpensePin}
+                    onChange={(e) => {
+                      setDeleteExpensePin(e.target.value);
+                      setDeleteExpenseError(null);
+                    }}
+                    placeholder="باسورد المدير لاعتماد الحذف *"
+                    className="w-full rounded-xl border border-amber-400/40 bg-zinc-950 px-3 py-1.5 text-xs font-mono text-amber-300"
+                  />
+                )}
+                {deleteExpenseError && (
+                  <p className="text-[11px] font-bold text-rose-300">{deleteExpenseError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteExpenseTarget(null)}
+                    className="flex-1 rounded-xl border border-white/15 bg-white/5 py-1.5 text-xs font-bold text-zinc-200"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!deleteExpenseReason.trim()) {
+                        setDeleteExpenseError("يجب كتابة سبب الحذف");
+                        return;
+                      }
+                      if (!isDemoMode) {
+                        const expected = (restaurant.managerPasscode || "").trim();
+                        if (!expected || deleteExpensePin.trim() !== expected) {
+                          setDeleteExpenseError("باسورد المدير غير صحيح");
+                          return;
+                        }
+                      }
+                      removeShiftExpenseWithAudit(
+                        deleteExpenseTarget.id,
+                        deleteExpenseReason.trim(),
+                        "المدير"
+                      );
+                      setDeleteExpenseTarget(null);
+                      setPrintToast("✓ تم حذف المصروف وتسجيله في سجل التدقيق");
+                      setTimeout(() => setPrintToast(null), 3000);
+                    }}
+                    className="flex-1 rounded-xl bg-rose-600 py-1.5 text-xs font-black text-white"
+                  >
+                    تأكيد الحذف الموثق
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -4496,6 +4652,7 @@ function CloudPOSInner() {
         restaurant={restaurant}
         categories={categories}
         menuItems={menuItems}
+        activeOrders={orders}
         isOnline={isOnline}
         isPrinterReady={isPrinterReady}
         printerStatusLabel={printerStatusLabel}
@@ -4503,7 +4660,11 @@ function CloudPOSInner() {
         onOpenPrinterModal={() => setPrinterModalOpen(true)}
         onSubmitOrder={async (orderInput, shouldPrint) => {
           skipNextAutoPrintRef.current = true;
-          const created = placeOrder(orderInput);
+          const willPrintDirectly = shouldPrint && !isDemoMode && isPrinterReady;
+          const created = placeOrder({
+            ...orderInput,
+            printStatus: willPrintDirectly ? undefined : "not_printed",
+          });
           setSelectedOrderId(created.id);
           if (shouldPrint && !isDemoMode) {
             if (isPrinterReady) {
@@ -4512,8 +4673,10 @@ function CloudPOSInner() {
               setUnpairedPrintModal({ order: created });
             }
           } else {
-            setPrintToast(`✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ`);
-            setTimeout(() => setPrintToast(null), 3000);
+            setPrintToast(
+              `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
+            );
+            setTimeout(() => setPrintToast(null), 3500);
           }
         }}
       />

@@ -14,7 +14,8 @@ import {
 } from "@/lib/security";
 import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
 import { sendWebPushToSubscriptions } from "@/lib/webPush";
-import { PushSubscriptionRecord } from "@/lib/types";
+import { PushSubscriptionRecord, RestaurantConfig } from "@/lib/types";
+import { enforceServerPlanLimit } from "@/lib/planLimits";
 
 const SLUG_RE = /^[a-z0-9-]{2,64}$/;
 
@@ -334,6 +335,29 @@ async function fireCustomerEventWebPush(
             tag: `sofra-waiter-${c.id}`,
           });
         }
+      }
+    }
+
+    // 4. Shift closed / Expense deleted governance alerts
+    const prevTimeline = Array.isArray(prevState?.shiftTimeline) ? prevState.shiftTimeline : [];
+    const prevTlIds = new Set(prevTimeline.map((t) => t.id));
+    const nextTimeline = Array.isArray(nextState.shiftTimeline) ? nextState.shiftTimeline : [];
+    for (const tl of nextTimeline) {
+      if (!tl.id || prevTlIds.has(tl.id)) continue;
+      if (tl.action === "shift_closed") {
+        payloads.push({
+          title: "إغلاق / تسليم وردية (Z-Report)",
+          body: String(tl.reason || tl.details || "تم إغلاق الوردية وتسجيل الجرد"),
+          url: "/dashboard",
+          tag: `sofra-shift-${tl.id}`,
+        });
+      } else if (tl.action === "expense_deleted") {
+        payloads.push({
+          title: "تنبيه: حذف مصروف من الوردية",
+          body: String(tl.reason || tl.details || "تم حذف مصروف مسجل مسبقاً"),
+          url: "/dashboard",
+          tag: `sofra-expdel-${tl.id}`,
+        });
       }
     }
 
@@ -697,6 +721,38 @@ export async function POST(req: Request) {
     }
 
     // Case 3: Authenticated Owner / Staff / Super Admin
+    if (!isAdmin && existing.state.restaurant && incoming.restaurant) {
+      const itemsCount = Array.isArray(incoming.menuItems) ? incoming.menuItems.length : undefined;
+      const prevItemsCount = Array.isArray(existing.state.menuItems) ? existing.state.menuItems.length : 0;
+      const tablesCount =
+        typeof incoming.restaurant.tableCount === "number" ? incoming.restaurant.tableCount : undefined;
+      const prevTablesCount =
+        typeof existing.state.restaurant.tableCount === "number" ? existing.state.restaurant.tableCount : 0;
+      const branchesCount = Array.isArray(incoming.restaurant.branches)
+        ? incoming.restaurant.branches.length
+        : undefined;
+      const prevBranchesCount = Array.isArray(existing.state.restaurant.branches)
+        ? existing.state.restaurant.branches.length
+        : 1;
+
+      const limitCheck = await enforceServerPlanLimit({
+        slug,
+        restaurant: existing.state.restaurant as unknown as RestaurantConfig,
+        itemsCount,
+        prevItemsCount,
+        tablesCount,
+        prevTablesCount,
+        branchesCount,
+        prevBranchesCount,
+      });
+      if (!limitCheck.allowed) {
+        return NextResponse.json(
+          { ok: false, planLimitExceeded: true, error: limitCheck.error },
+          { status: 403 }
+        );
+      }
+    }
+
     if (existing.state.restaurant && Array.isArray(incoming.orders) && incoming.orders.length > 0) {
       const existingIds = new Set((existing.state.orders || []).map((o) => o.id));
       const newPendingOrders = incoming.orders.filter(

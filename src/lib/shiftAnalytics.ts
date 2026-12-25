@@ -25,6 +25,7 @@ export interface ShiftMetricsSummary {
   cashSales: number;
   instapaySales: number;
   cardSales: number;
+  cashRefunds: number;
   totalExpenses: number;
   expectedCash: number;
   voidsCount: number;
@@ -44,7 +45,7 @@ export function computeShiftMetrics(
   const shiftOrders = shiftOpenedAt
     ? orders.filter((o) => o.createdAt >= shiftOpenedAt)
     : orders;
-  const activeOrders = shiftOrders.filter((o) => o.status !== "rejected");
+  const activeOrders = shiftOrders.filter((o) => o.status !== "rejected" && !o.isComp);
   const rejectedOrders = shiftOrders.filter((o) => o.status === "rejected");
   const compOrders = shiftOrders.filter(
     (o) => o.isComp || o.rejectionReason?.includes("ضيافة")
@@ -61,8 +62,15 @@ export function computeShiftMetrics(
     .filter((o) => o.paymentMethod === "card")
     .reduce((s, o) => s + (Number(o.total) || 0), 0);
 
+  const cashRefunds = rejectedOrders
+    .filter((o) => Boolean((o as unknown as { paid?: boolean }).paid) && o.paymentMethod === "cash" && !o.isComp)
+    .reduce((s, o) => s + (Number(o.total) || 0), 0);
+
   const totalExpenses = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  const expectedCash = Math.max(0, (Number(openingCash) || 0) + cashSales - totalExpenses);
+  const expectedCash = Math.max(
+    0,
+    (Number(openingCash) || 0) + cashSales - totalExpenses - cashRefunds
+  );
 
   let reprintsCount = 0;
   let maxOrderReprints = 0;
@@ -92,6 +100,7 @@ export function computeShiftMetrics(
     cashSales,
     instapaySales,
     cardSales,
+    cashRefunds,
     totalExpenses,
     expectedCash,
     voidsCount: rejectedOrders.length,

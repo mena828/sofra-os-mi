@@ -2,6 +2,8 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { sendSofraEmail } from "@/lib/mailer";
 import { trackTenantUsage } from "@/lib/usageTracker";
+import { checkMultiWindowRateLimit } from "@/lib/rateLimit";
+import { extractRequestTelemetry } from "@/lib/requestTelemetry";
 
 function getOtpSecret(): string {
   return (
@@ -72,6 +74,24 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "send") {
+      const ip = extractRequestTelemetry(req).ip || "unknown";
+      const rl = checkMultiWindowRateLimit([
+        { key: `otp:ip:min:${ip}`, windowMs: 60_000, maxRequests: 5 },
+        { key: `otp:ip:hr:${ip}`, windowMs: 3_600_000, maxRequests: 20 },
+        { key: `otp:email:min:${cleanEmail}`, windowMs: 60_000, maxRequests: 2 },
+        { key: `otp:email:hr:${cleanEmail}`, windowMs: 3_600_000, maxRequests: 8 },
+      ]);
+      if (!rl.allowed) {
+        return NextResponse.json(
+          {
+            ok: false,
+            rateLimited: true,
+            error: `تم تجاوز الحد المسموح لإرسال كود التحقق — يرجى الانتظار ${rl.retryAfterSec} ثانية`,
+          },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        );
+      }
+
       const code = String(Math.floor(100000 + Math.random() * 900000));
       const expiresAt = Date.now() + 10 * 60 * 1000;
       const token = signOtp(cleanEmail, code, expiresAt);

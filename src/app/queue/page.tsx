@@ -7,6 +7,8 @@ import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { VersionBadge } from "@/components/VersionBadge";
+import { isPlanFeatureEnabled } from "@/lib/planLimits";
+import { PlatformPlansMap } from "@/lib/superAdminTypes";
 import {
   ArrowRight,
   Clock,
@@ -31,7 +33,19 @@ export default function QueueScreenPage() {
 
 function QueueInner() {
   const { restaurant, orders } = useSofra();
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap | null>(null);
   const [soundOn, setSoundOn] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/platform-config", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.platformPlans) setPlatformPlans(d.platformPlans);
+      })
+      .catch(() => {});
+  }, []);
+
+  const queueAllowed = isPlanFeatureEnabled(restaurant, "queueScreen", platformPlans);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [clockText, setClockText] = useState("");
   const [spotlightOrder, setSpotlightOrder] = useState<number | null>(null);
@@ -135,6 +149,28 @@ function QueueInner() {
       document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
     }
   };
+
+  if (platformPlans && !queueAllowed) {
+    return (
+      <div className="min-h-screen bg-[#07090E] text-white flex items-center justify-center p-6" dir="rtl">
+        <div className="max-w-md w-full rounded-3xl border border-amber-500/30 bg-[#0D1018] p-6 text-center space-y-4">
+          <Megaphone className="h-10 w-10 text-amber-400 mx-auto" />
+          <h1 className="text-lg font-black">شاشة انتظار العملاء (Queue TV) — متاح في باقة أعلى</h1>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            هذه الميزة مفعّلة في باقة سُفرة ULTRA (أو عند تفعيلها من إدارة المنصة). قم بالترقية من لوحة التحكم لتشغيل شاشة النداء الصوتي.
+          </p>
+          <div className="flex gap-2 justify-center">
+            <Link href="/dashboard" className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-zinc-950">
+              الترقية من لوحة التحكم
+            </Link>
+            <Link href="/pos" className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
+              العودة للكاشير
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0B0F14] text-white flex flex-col justify-between p-3 sm:p-5 pb-16 sm:pb-16">

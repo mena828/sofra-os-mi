@@ -38,9 +38,11 @@ import {
 } from "@/lib/types";
 import {
   DEFAULT_PLATFORM_PLANS,
+  PLAN_FEATURE_CATALOG,
   PlatformBroadcast,
   PlatformPlansMap,
 } from "@/lib/superAdminTypes";
+import { isPlanFeatureEnabled, resolveEffectivePlanRule } from "@/lib/planLimits";
 import {
   LayoutDashboard,
   Palette,
@@ -6318,6 +6320,90 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   ● نشط حالياً
                 </span>
               </div>
+
+              {/* Current Plan Quotas, Usage Bars & Feature Locks */}
+              {(() => {
+                const { rule: effRule, grandfathered, isDemo: isDemoPlan } = resolveEffectivePlanRule(
+                  restaurant,
+                  platformPlans
+                );
+                const itemsUsed = menuItems.length;
+                const tablesUsed = restaurant.tableCount || 0;
+                const aiImagesUsed = restaurant.usage?.aiImagesUsed || 0;
+                const aiChatUsed = restaurant.usage?.aiChatUsed || 0;
+                const bars = [
+                  { label: "الأصناف", used: itemsUsed, max: effRule.maxItems },
+                  { label: "الترابيزات", used: tablesUsed, max: effRule.maxTables },
+                  { label: "صور AI / شهر", used: aiImagesUsed, max: effRule.aiImagesQuota },
+                  { label: "رسائل AI / شهر", used: aiChatUsed, max: effRule.aiChatQuota },
+                ];
+                return (
+                  <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-black text-white">
+                        حدود باقتك الحالية واستهلاكك ({effRule.label})
+                      </h3>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        {isDemoPlan && (
+                          <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 font-black text-amber-300">
+                            وضع الديمو (مفتوح للتجربة)
+                          </span>
+                        )}
+                        {grandfathered && (
+                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-black text-emerald-300">
+                            ✓ محمي بحدود اشتراكك السابق (Grandfathered)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {bars.map((b) => {
+                        const unlimited = b.max === -1;
+                        const pct = unlimited || b.max <= 0 ? 0 : Math.min(100, Math.round((b.used / b.max) * 100));
+                        return (
+                          <div key={b.label} className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-zinc-400 font-bold">{b.label}</span>
+                              <span className="font-black text-white tabular-nums">
+                                {b.used} / {unlimited ? "∞" : b.max}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${pct >= 90 ? "bg-rose-500" : pct >= 70 ? "bg-amber-400" : "bg-emerald-400"}`}
+                                style={{ width: unlimited ? "15%" : `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {PLAN_FEATURE_CATALOG.map((feat) => {
+                        const enabled = isPlanFeatureEnabled(restaurant, feat.key, platformPlans);
+                        return (
+                          <span
+                            key={feat.key}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                              enabled
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                                : "border-white/10 bg-white/[0.02] text-zinc-500"
+                            }`}
+                          >
+                            <span>{enabled ? "✓" : "🔒"}</span>
+                            <span>{feat.labelAr}</span>
+                            {!enabled && (
+                              <span className="text-[9px] text-amber-400 font-black">• متاح في باقة أعلى</span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* All 3 Plans Grid */}
               <div className="grid gap-4 md:grid-cols-3">

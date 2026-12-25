@@ -15,6 +15,7 @@ import {
   SUPPORT_WHATSAPP_INTL,
 } from "@/lib/contacts";
 import { PlanTier } from "@/lib/types";
+import { DEFAULT_PLATFORM_PLANS, PlatformPlansMap } from "@/lib/superAdminTypes";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import {
   X,
@@ -162,6 +163,7 @@ export function AuthSubscriptionModal({
   const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
   const [step, setStep] = useState<"form" | "otp" | "payment" | "forgot">("form");
   const [plan, setPlan] = useState<PlanTier>(initialPlan);
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [billing, setBilling] = useState<"monthly" | "yearly">(initialBilling);
 
   const [staffUser, setStaffUser] = useState("");
@@ -477,6 +479,13 @@ export function AuthSubscriptionModal({
       fetch("/api/platform-config", { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
+          if (d?.platformPlans) {
+            setPlatformPlans({
+              free: { ...DEFAULT_PLATFORM_PLANS.free, ...(d.platformPlans.free || {}) },
+              growth: { ...DEFAULT_PLATFORM_PLANS.growth, ...(d.platformPlans.growth || {}) },
+              business: { ...DEFAULT_PLATFORM_PLANS.business, ...(d.platformPlans.business || {}) },
+            });
+          }
           if (d?.instapayNumber || d?.walletNumber) {
             setPlatformCfg({
               instapayNumber: d.instapayNumber || INSTAPAY_NUMBER,
@@ -501,9 +510,27 @@ export function AuthSubscriptionModal({
   }, [isOpen, initialMode, initialPlan, initialBilling]);
 
   const planPrices = {
-    free: { monthly: 0, yearlyPerMonth: 0, yearlyTotal: 0, label: "ستارتر", badge: "FREE" },
-    growth: { monthly: 499, yearlyPerMonth: 399, yearlyTotal: 4788, label: "سُفرة PRO", badge: "PRO" },
-    business: { monthly: 1199, yearlyPerMonth: 959, yearlyTotal: 11508, label: "سُفرة ULTRA", badge: "ULTRA" },
+    free: {
+      monthly: platformPlans.free.monthlyPrice,
+      yearlyPerMonth: platformPlans.free.yearlyPerMonth,
+      yearlyTotal: platformPlans.free.yearlyTotal,
+      label: platformPlans.free.label || "Sofra-Starter",
+      badge: platformPlans.free.badge || "FREE",
+    },
+    growth: {
+      monthly: platformPlans.growth.monthlyPrice,
+      yearlyPerMonth: platformPlans.growth.yearlyPerMonth,
+      yearlyTotal: platformPlans.growth.yearlyTotal,
+      label: platformPlans.growth.label || "سُفرة PRO",
+      badge: platformPlans.growth.badge || "PRO",
+    },
+    business: {
+      monthly: platformPlans.business.monthlyPrice,
+      yearlyPerMonth: platformPlans.business.yearlyPerMonth,
+      yearlyTotal: platformPlans.business.yearlyTotal,
+      label: platformPlans.business.label || "سُفرة ULTRA",
+      badge: platformPlans.business.badge || "ULTRA",
+    },
   };
 
   const currentPlanInfo = planPrices[plan];

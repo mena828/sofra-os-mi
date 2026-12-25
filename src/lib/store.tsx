@@ -294,6 +294,11 @@ interface SofraContextValue extends PersistedState {
   addShiftExpense: (
     expense: Omit<ShiftExpense, "id" | "createdAt"> & { id?: string; createdAt?: number }
   ) => ShiftExpense;
+  removeShiftExpenseWithAudit: (
+    expenseId: string,
+    reason: string,
+    authorizedBy: string
+  ) => boolean;
   recordPrinterFail: () => void;
   resetDemoData: () => void;
   isOnline: boolean;
@@ -1772,8 +1777,22 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         const nextHistory = handoverSummary
           ? [handoverSummary, ...(prev.shift.shiftHistory || [])].slice(0, 30)
           : prev.shift.shiftHistory;
+        const tlEntry: ShiftTimelineEvent | null = handoverSummary
+          ? {
+              id: `tl-shift-${Date.now()}`,
+              action: "shift_closed",
+              orderId: handoverSummary.id,
+              reason: `إغلاق/تسليم وردية • المتوقع ${handoverSummary.expectedCash} ج.م • المعدود ${handoverSummary.countedCash} ج.م • الفرق ${handoverSummary.cashVariance >= 0 ? "+" : ""}${handoverSummary.cashVariance} ج.م${handoverSummary.varianceNote ? ` (${handoverSummary.varianceNote})` : ""}`,
+              approvedBy: "cashier",
+              actorName: handoverSummary.fromCashier || prev.shift.cashierName,
+              atIso: new Date().toISOString(),
+            }
+          : null;
         return {
           ...prev,
+          shiftTimeline: tlEntry
+            ? [tlEntry, ...(prev.shiftTimeline || [])].slice(0, 150)
+            : prev.shiftTimeline,
           shift:
             prev.shift.isOpen && !forceOpen
               ? {
@@ -1797,6 +1816,39 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 },
         };
       });
+    },
+    [commitState]
+  );
+
+  const removeShiftExpenseWithAudit = useCallback(
+    (expenseId: string, reason: string, authorizedBy: string) => {
+      if (!reason.trim()) return false;
+      let removed = false;
+      commitState((prev) => {
+        const target = (prev.shift.expenses || []).find((e) => e.id === expenseId);
+        if (!target) return prev;
+        removed = true;
+        const nextExpenses = (prev.shift.expenses || []).filter((e) => e.id !== expenseId);
+        const tlEntry: ShiftTimelineEvent = {
+          id: `tl-exp-del-${Date.now()}`,
+          action: "expense_deleted",
+          orderId: target.id,
+          reason: `حذف مصروف (${target.category}: ${target.amount} ج.م) — السبب: ${reason.trim()}`,
+          approvedBy: "manager_pin",
+          actorName: authorizedBy || "المدير",
+          atIso: new Date().toISOString(),
+          needsReview: true,
+        };
+        return {
+          ...prev,
+          shiftTimeline: [tlEntry, ...(prev.shiftTimeline || [])].slice(0, 150),
+          shift: {
+            ...prev.shift,
+            expenses: nextExpenses,
+          },
+        };
+      });
+      return removed;
     },
     [commitState]
   );
@@ -2140,6 +2192,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         settleTableSession,
         toggleShift,
         addShiftExpense,
+        removeShiftExpenseWithAudit,
         recordPrinterFail,
         resetDemoData,
         isOnline,

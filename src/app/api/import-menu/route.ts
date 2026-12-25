@@ -3,6 +3,7 @@ import { getGeminiModels } from "@/lib/aiRouter";
 import { trackTenantUsage } from "@/lib/usageTracker";
 import { insertSecurityEvent } from "@/lib/supabaseRest";
 import { getRequestAuthContext } from "@/lib/adminAuth";
+import { enforceServerPlanLimit } from "@/lib/planLimits";
 
 interface ParsedDish {
   nameAr: string;
@@ -170,6 +171,20 @@ export async function POST(req: NextRequest) {
       );
     }
     tenantSlugForLog = requestedSlug || sessionSlug;
+
+    if (!isAdmin && tenantSlugForLog) {
+      const limitCheck = await enforceServerPlanLimit({
+        slug: tenantSlugForLog,
+        feature: "aiMenuImport",
+        quotaType: "aiChat",
+      });
+      if (!limitCheck.allowed) {
+        return NextResponse.json(
+          { items: [], planLimitExceeded: true, message: limitCheck.error },
+          { status: 403 }
+        );
+      }
+    }
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {

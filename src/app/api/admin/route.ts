@@ -50,13 +50,16 @@ import {
   DEFAULT_KILL_SWITCHES,
   DEFAULT_LANDING_CMS,
   DEFAULT_PLATFORM_PLANS,
+  DEFAULT_VERSION_CONTROL,
   KillSwitches,
   LandingCmsConfig,
+  PlanApplyMode,
   PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
   SupportTicket,
   TenantArchiveEntry,
+  VersionControlConfig,
 } from "@/lib/superAdminTypes";
 import { evaluateSubscriptionLifecycle, getQuotaStatus } from "@/lib/planLifecycle";
 import { notifyOwnerError } from "@/lib/errorAlert";
@@ -105,6 +108,7 @@ interface AdminConfig {
   landingCms?: LandingCmsConfig;
   landingCmsDraft?: LandingCmsConfig;
   landingCmsPrev?: LandingCmsConfig;
+  versionControl?: VersionControlConfig;
   ipUnlockCutoffs?: Record<string, number>;
   ownerOtp?: {
     codeHash: string;
@@ -785,6 +789,10 @@ export async function GET(req: Request) {
     platformPlans,
     killSwitches,
     graceDays,
+    versionControl: {
+      ...DEFAULT_VERSION_CONTROL,
+      ...(activeCfg.versionControl || {}),
+    },
     landingCms: { ...DEFAULT_LANDING_CMS, ...(activeCfg.landingCms || {}) },
     landingCmsDraft: {
       ...DEFAULT_LANDING_CMS,
@@ -2114,22 +2122,98 @@ export async function POST(req: Request) {
 
     if (body.action === "save-plans") {
       if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const applyMode: PlanApplyMode =
+        body.applyMode === "all_subscribers" ? "all_subscribers" : "new_only";
+      const prevPlans = cfg.platformPlans || DEFAULT_PLATFORM_PLANS;
+      const nextPlans = body.platformPlans || prevPlans;
+
+      // Grandfathering protection:
+      // - new_only: snapshot pre-edit rule onto active paid non-demo tenants that lack a matching snapshot
+      // - all_subscribers: clear existing snapshots so all tenants immediately inherit the updated plans
+      let grandfatheredCount = 0;
+      let clearedCount = 0;
+      try {
+        const allTenants = await fetchAllTenants<TenantPersisted>();
+        for (const t of allTenants) {
+          if (!t.slug || t.slug === ADMIN_ROW_SLUG || t.slug === "nile-grill") continue;
+          const rest = t.state?.restaurant;
+          if (!rest || rest.is_demo) continue;
+          const normPlan = normalizePlanTier(rest.plan);
+
+          if (applyMode === "new_only") {
+            if (normPlan !== "free" && (!rest.planSnapshot || normalizePlanTier(rest.planSnapshot.plan) !== normPlan)) {
+              const oldRule = prevPlans[normPlan] || DEFAULT_PLATFORM_PLANS[normPlan];
+              await upsertTenantState(t.slug, {
+                ...t.state,
+                restaurant: {
+                  ...rest,
+                  planSnapshot: {
+                    plan: normPlan,
+                    capturedAt: Date.now(),
+                    rule: oldRule as unknown as Record<string, unknown>,
+                  },
+                },
+              });
+              grandfatheredCount++;
+            }
+          } else if (rest.planSnapshot) {
+            const nextRest = { ...rest };
+            delete nextRest.planSnapshot;
+            await upsertTenantState(t.slug, {
+              ...t.state,
+              restaurant: nextRest,
+            });
+            clearedCount++;
+          }
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+
       const audit: AuditLogEntry = {
         id: `aud-${Date.now()}`,
         timestamp: Date.now(),
         actor: cfg.username,
         action: "save_plans",
-        details: `تحديث حدود/أسعار الباقات (فترة السماح: ${body.graceDays ?? cfg.graceDays ?? 3} أيام)`,
+        details: `تحديث الباقات والمميزات (${applyMode === "new_only" ? `حماية القدامى: ${grandfatheredCount} مطعم` : `تطبيق على الكل: ${clearedCount} مطعم`} • سماح ${body.graceDays ?? cfg.graceDays ?? 3} أيام)`,
       };
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
-        platformPlans: body.platformPlans || cfg.platformPlans || DEFAULT_PLATFORM_PLANS,
+        platformPlans: nextPlans,
         graceDays: typeof body.graceDays === "number" ? Math.max(0, body.graceDays) : cfg.graceDays ?? 3,
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
       await publishRealtimeConfigEvent("plans");
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, applyMode, grandfatheredCount, clearedCount });
+    }
+
+    if (body.action === "save-version-control") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rawVc = (body.versionControl || {}) as Partial<VersionControlConfig>;
+      const nextVc: VersionControlConfig = {
+        enabled: Boolean(rawVc.enabled),
+        versionOverride: String(rawVc.versionOverride || "").trim().slice(0, 32),
+        releaseHeadline: String(rawVc.releaseHeadline || "").trim().slice(0, 160),
+        releaseBullets: Array.isArray(rawVc.releaseBullets)
+          ? rawVc.releaseBullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 12)
+          : [],
+        updatedAt: Date.now(),
+      };
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "save_version_control",
+        details: `تحديث إعدادات رقم الإصدار (${nextVc.enabled ? nextVc.versionOverride || "مفعّل" : "تلقائي من version.json"})`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        versionControl: nextVc,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true, versionControl: nextVc });
     }
 
     if (body.action === "save-kill-switches") {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runAiWithFailover } from "@/lib/aiRouter";
 import { fetchTenantState } from "@/lib/supabaseRest";
 import { trackTenantUsage } from "@/lib/usageTracker";
+import { enforceServerPlanLimit } from "@/lib/planLimits";
 import { MenuItem, Order, RestaurantConfig } from "@/lib/types";
 
 interface MelorBody {
@@ -52,6 +53,20 @@ export async function POST(req: NextRequest) {
     const cleanMsg = (message || "").trim();
     if (!cleanMsg) {
       return NextResponse.json({ ok: false, error: "رسالة فارغة" }, { status: 400 });
+    }
+
+    if (tenantSlug && (context === "dashboard" || context === "pos")) {
+      const limitCheck = await enforceServerPlanLimit({
+        slug: tenantSlug,
+        feature: "aiAssistant",
+        quotaType: "aiChat",
+      });
+      if (!limitCheck.allowed) {
+        return NextResponse.json(
+          { ok: false, planLimitExceeded: true, error: limitCheck.error },
+          { status: 403 }
+        );
+      }
     }
 
     // Server-side context & RBAC isolation: fetch ONLY the authorized tenant's own data for dashboard

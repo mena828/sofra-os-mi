@@ -7,6 +7,8 @@ import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { VersionBadge } from "@/components/VersionBadge";
 import { LivePulseDot } from "@/components/LivePulseDot";
+import { isPlanFeatureEnabled } from "@/lib/planLimits";
+import { PlatformPlansMap } from "@/lib/superAdminTypes";
 import {
   ChefHat,
   Clock,
@@ -34,7 +36,19 @@ export default function KDSPage() {
 
 function KDSInner() {
   const { restaurant, orders, updateOrderStatus } = useSofra();
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap | null>(null);
   const [now, setNow] = useState<number>(0);
+
+  useEffect(() => {
+    fetch("/api/platform-config", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.platformPlans) setPlatformPlans(d.platformPlans);
+      })
+      .catch(() => {});
+  }, []);
+
+  const kdsAllowed = isPlanFeatureEnabled(restaurant, "kds", platformPlans);
   const [kdsFilter, setKdsFilter] = useState<
     "all" | "dine-in" | "delivery" | "takeaway" | "late"
   >("all");
@@ -132,6 +146,28 @@ function KDSInner() {
       document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
     }
   };
+
+  if (platformPlans && !kdsAllowed) {
+    return (
+      <div className="min-h-screen bg-[#07090E] text-white flex items-center justify-center p-6" dir="rtl">
+        <div className="max-w-md w-full rounded-3xl border border-amber-500/30 bg-[#0D1018] p-6 text-center space-y-4">
+          <ChefHat className="h-10 w-10 text-amber-400 mx-auto" />
+          <h1 className="text-lg font-black">شاشة المطبخ (KDS) — متاح في باقة أعلى</h1>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            هذه الميزة مفعّلة في باقة سُفرة ULTRA (أو عند تفعيلها من إدارة المنصة). قم بالترقية من لوحة التحكم لتشغيل شاشة المطبخ التفاعلية.
+          </p>
+          <div className="flex gap-2 justify-center">
+            <Link href="/dashboard" className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-zinc-950">
+              الترقية من لوحة التحكم
+            </Link>
+            <Link href="/pos" className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
+              العودة للكاشير
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0B0F14] text-white flex flex-col">

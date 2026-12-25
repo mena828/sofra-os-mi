@@ -389,6 +389,7 @@ export function renderReceiptCanvas(
     addCentered(`طريقة الدفع: ${payLabel}`, 16, false);
   }
   if (rc?.footerNote) addCentered(rc.footerNote, 16, false);
+  addCentered("إيصال تشغيلي غير ضريبي", 13, false);
   if (showReprintStamp) addCentered(`*** إعادة طباعة — نسخة #${copyNumber} ***`, 16, true);
 
   // ===== COPY 2: KITCHEN TICKET =====

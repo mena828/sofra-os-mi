@@ -7,6 +7,7 @@ import { RefreshCw, X, MessageCircle, Sparkles, CheckCircle2 } from "lucide-reac
 import { APP_CHANGELOG } from "@/lib/changelog";
 import { SUPPORT_WHATSAPP_INTL } from "@/lib/contacts";
 import { useSofra } from "@/lib/store";
+import type { VersionControlConfig } from "@/lib/superAdminTypes";
 
 const INTERNAL_ROUTE_PREFIXES = [
   "/dashboard",
@@ -56,6 +57,7 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
     firstCommitDate: "2026-12-23",
     lastCommitDate: "2026-12-25",
   });
+  const [adminVc, setAdminVc] = useState<VersionControlConfig | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [lastCheckMsg, setLastCheckMsg] = useState<string | null>(null);
@@ -84,9 +86,20 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
     }
 
     try {
-      const res = await fetch(`/version.json?t=${now}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const remote = (await res.json().catch(() => null)) as VersionPayload | null;
+      const [verRes, cfgRes] = await Promise.all([
+        fetch(`/version.json?t=${now}`, { cache: "no-store" }),
+        fetch(`/api/platform-config`, { cache: "no-store" }).catch(() => null),
+      ]);
+      if (cfgRes && cfgRes.ok) {
+        const cfgJson = (await cfgRes.json().catch(() => null)) as {
+          versionControl?: VersionControlConfig;
+        } | null;
+        if (cfgJson?.versionControl) {
+          setAdminVc(cfgJson.versionControl);
+        }
+      }
+      if (!verRes.ok) return;
+      const remote = (await verRes.json().catch(() => null)) as VersionPayload | null;
       if (remote?.commitCount || remote?.firstCommitDate || remote?.lastCommitDate) {
         setGitMeta((prev) => ({
           commitCount: remote.commitCount || prev.commitCount,
@@ -162,7 +175,12 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
     }
   };
 
-  const waMessage = `مرحباً دعم سُفرة، أحتاج مساعدة بخصوص:\nالإصدار: v${CURRENT_VERSION} (${CURRENT_SHA})\nالشاشة: ${pathname}\nالمطعم: ${restaurant.slug || "غير محدد"}\n\nتفاصيل المشكلة:\n`;
+  const displayVersion =
+    adminVc?.enabled && adminVc.versionOverride?.trim()
+      ? adminVc.versionOverride.trim().replace(/^v/i, "")
+      : CURRENT_VERSION;
+
+  const waMessage = `مرحباً دعم سُفرة، أحتاج مساعدة بخصوص:\nالإصدار: v${displayVersion} (${CURRENT_SHA})\nالشاشة: ${pathname}\nالمطعم: ${restaurant.slug || "غير محدد"}\n\nتفاصيل المشكلة:\n`;
   const waHref = `https://wa.me/${SUPPORT_WHATSAPP_INTL}?text=${encodeURIComponent(waMessage)}`;
 
   const modalNode =
@@ -196,7 +214,7 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
                   <div>
                     <span className="text-zinc-400">الإصدار الحالي: </span>
                     <strong dir="ltr" className="font-mono text-amber-300">
-                      v{CURRENT_VERSION}
+                      v{displayVersion}
                     </strong>
                   </div>
                   <div className="text-[11px] font-bold text-emerald-300">
@@ -214,6 +232,26 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
               </div>
 
               <div className="space-y-2 max-h-60 overflow-y-auto pl-1">
+                {adminVc?.enabled && (adminVc.releaseHeadline || (adminVc.releaseBullets?.length ?? 0) > 0) && (
+                  <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span dir="ltr" className="font-mono font-bold text-amber-300">
+                        v{displayVersion}
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-300">إعلان الإدارة</span>
+                    </div>
+                    {adminVc.releaseHeadline && (
+                      <p className="text-[11px] font-bold text-white">{adminVc.releaseHeadline}</p>
+                    )}
+                    {adminVc.releaseBullets && adminVc.releaseBullets.length > 0 && (
+                      <ul className="space-y-1 text-[11px] text-zinc-200 leading-relaxed list-disc list-inside">
+                        {adminVc.releaseBullets.map((b, i) => (
+                          <li key={i}>{b}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
                 {APP_CHANGELOG.map((entry) => (
                   <div
                     key={entry.version}
@@ -292,7 +330,7 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
           className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:border-white/25 hover:text-white transition shrink-0"
         >
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
-          <span dir="ltr">v{CURRENT_VERSION}</span>
+          <span dir="ltr">v{displayVersion}</span>
         </button>
       </span>
 

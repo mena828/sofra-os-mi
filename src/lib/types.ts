@@ -145,6 +145,13 @@ export interface RestaurantConfig {
     extraTables?: number;
     extraItems?: number;
     overrideExpiresAt?: number;
+    [key: string]: unknown;
+  };
+  /** Grandfathered plan snapshot captured when admin saves plan edits with "new_only" */
+  planSnapshot?: {
+    plan: PlanTier;
+    capturedAt: number;
+    rule: Record<string, unknown>;
   };
   usage?: {
     monthKey: string;
@@ -171,6 +178,7 @@ export interface RestaurantConfig {
   prepSlaMinutes?: number;
   autoCloseWhenShiftClosed?: boolean;
   managerPasscode?: string;
+  cancelMode?: string;
   mustChangePassword?: boolean;
   loginMethod?: "google" | "email";
   cashierHeartbeatAt?: number;
@@ -281,6 +289,7 @@ export interface Order {
   rating?: number;
   feedbackText?: string;
   printedAt?: number;
+  printStatus?: "printed" | "not_printed";
   reprintCount?: number;
   printCount?: number;
   kitchenPrintCount?: number;
@@ -353,6 +362,7 @@ export interface ShiftHandoverRecord {
   compsCount: number;
   reprintsCount: number;
   printerFailCount: number;
+  varianceNote?: string;
   anomalies: ShiftAnomalyFlag[];
 }
 
@@ -441,7 +451,9 @@ export interface ShiftTimelineEvent {
     | "customer_cancel"
     | "cancel_request"
     | "cancel_approved"
-    | "cancel_rejected";
+    | "cancel_rejected"
+    | "shift_closed"
+    | "expense_deleted";
   orderId: string;
   orderNumber?: number;
   reason: string;

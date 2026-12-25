@@ -8,9 +8,13 @@ import {
   BroadcastAudience,
   BroadcastType,
   DEFAULT_LANDING_CMS,
+  DEFAULT_PLAN_FEATURE_FLAGS,
   KillSwitches,
   LandingCmsConfig,
   LandingSectionId,
+  PLAN_FEATURE_CATALOG,
+  PlanApplyMode,
+  PlanFeatureKey,
   PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
@@ -939,7 +943,7 @@ interface PlansTabProps {
   platformPlans: PlatformPlansMap;
   killSwitches: KillSwitches;
   graceDays: number;
-  onSavePlans: (plans: PlatformPlansMap, graceDays: number) => Promise<void>;
+  onSavePlans: (plans: PlatformPlansMap, graceDays: number, applyMode: PlanApplyMode) => Promise<void>;
   onSaveKillSwitches: (ks: KillSwitches) => Promise<void>;
   onRunLifecycleSweep: () => Promise<void>;
 }
@@ -956,6 +960,10 @@ export function AdminPlansTab({
     free: {
       ...DEFAULT_PLATFORM_PLANS.free,
       ...(platformPlans.free || {}),
+      featureFlags: {
+        ...DEFAULT_PLAN_FEATURE_FLAGS.free,
+        ...(platformPlans.free?.featureFlags || {}),
+      },
       features: platformPlans.free?.features?.length
         ? platformPlans.free.features
         : DEFAULT_PLATFORM_PLANS.free.features || [],
@@ -963,6 +971,10 @@ export function AdminPlansTab({
     growth: {
       ...DEFAULT_PLATFORM_PLANS.growth,
       ...(platformPlans.growth || {}),
+      featureFlags: {
+        ...DEFAULT_PLAN_FEATURE_FLAGS.growth,
+        ...(platformPlans.growth?.featureFlags || {}),
+      },
       features: platformPlans.growth?.features?.length
         ? platformPlans.growth.features
         : DEFAULT_PLATFORM_PLANS.growth.features || [],
@@ -970,12 +982,17 @@ export function AdminPlansTab({
     business: {
       ...DEFAULT_PLATFORM_PLANS.business,
       ...(platformPlans.business || {}),
+      featureFlags: {
+        ...DEFAULT_PLAN_FEATURE_FLAGS.business,
+        ...(platformPlans.business?.featureFlags || {}),
+      },
       features: platformPlans.business?.features?.length
         ? platformPlans.business.features
         : DEFAULT_PLATFORM_PLANS.business.features || [],
     },
   }));
   const [graceDraft, setGraceDraft] = useState<number>(graceDays);
+  const [applyMode, setApplyMode] = useState<PlanApplyMode>("new_only");
   const [ksDraft, setKsDraft] = useState<KillSwitches>(killSwitches);
   const [newFeatureText, setNewFeatureText] = useState<Record<PlanTier, string>>({
     free: "",
@@ -994,6 +1011,41 @@ export function AdminPlansTab({
       ...prev,
       [tier]: { ...prev[tier], [field]: val },
     }));
+  };
+
+  const toggleFeatureFlag = (tier: PlanTier, key: PlanFeatureKey) => {
+    setPlansDraft((prev) => {
+      const currentFlags = {
+        ...DEFAULT_PLAN_FEATURE_FLAGS[tier],
+        ...(prev[tier].featureFlags || {}),
+      };
+      return {
+        ...prev,
+        [tier]: {
+          ...prev[tier],
+          featureFlags: {
+            ...currentFlags,
+            [key]: !currentFlags[key],
+          },
+        },
+      };
+    });
+  };
+
+  const syncBulletsFromFlags = (tier: PlanTier) => {
+    setPlansDraft((prev) => {
+      const p = prev[tier];
+      const flags = { ...DEFAULT_PLAN_FEATURE_FLAGS[tier], ...(p.featureFlags || {}) };
+      const limitLine = `حتى ${p.maxItems === -1 ? "أصناف غير محدودة ∞" : `${p.maxItems} صنف`} و${p.maxTables === -1 ? "ترابيزات غير محدودة ∞" : `${p.maxTables} ترابيزة`} (${p.maxBranches === -1 ? "فروع غير محدودة" : `${p.maxBranches} فرع`})`;
+      const enabledLabels = PLAN_FEATURE_CATALOG.filter((f) => flags[f.key]).map((f) => f.labelAr);
+      return {
+        ...prev,
+        [tier]: {
+          ...p,
+          features: [limitLine, ...enabledLabels.slice(0, 8)],
+        },
+      };
+    });
   };
 
   const addPlanFeature = (tier: PlanTier) => {
@@ -1023,15 +1075,15 @@ export function AdminPlansTab({
   return (
     <div className="space-y-6">
       {/* Dynamic Plans & Grace Period */}
-      <div className="rounded-3xl border border-white/10 bg-[#10131C] p-5 space-y-4">
+      <div className="rounded-3xl border border-white/10 bg-[#10131C] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-black text-white flex items-center gap-2">
               <Sliders className="h-4 w-4 text-amber-400" />
-              التحكم الديناميكي في الباقات والمميزات (مصدر الحقيقة الموحد)
+              إدارة الباقات والمميزات (مصدر الحقيقة الموحد)
             </h3>
             <p className="text-[11px] text-zinc-400 mt-0.5">
-              أي تعديل هنا ينعكس فوراً على صفحة التسعير الرئيسية ولوحة ترقية المطعم
+              أي تعديل هنا ينعكس فوراً على صفحة التسعير الرئيسية، مودال التسجيل، لوحة المطعم، والـ Server Enforcement
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1046,7 +1098,7 @@ export function AdminPlansTab({
             />
             <button
               type="button"
-              onClick={() => onSavePlans(plansDraft, graceDraft)}
+              onClick={() => onSavePlans(plansDraft, graceDraft, applyMode)}
               className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110"
             >
               حفظ الباقات والمميزات
@@ -1059,6 +1111,40 @@ export function AdminPlansTab({
               فحص انتهاء الاشتراكات (Zero-Data-Loss)
             </button>
           </div>
+        </div>
+
+        {/* Grandfathering Apply Mode Selector */}
+        <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-black text-emerald-300">نطاق تطبيق التعديلات (حماية القدامى / Grandfathering):</span>
+            <button
+              type="button"
+              onClick={() => setApplyMode("new_only")}
+              className={`rounded-xl px-3 py-1.5 font-bold border transition ${
+                applyMode === "new_only"
+                  ? "border-emerald-400 bg-emerald-500/25 text-emerald-200"
+                  : "border-white/10 bg-zinc-950 text-zinc-400 hover:text-white"
+              }`}
+            >
+              تطبيق على المشتركين الجدد فقط (حماية القدامى)
+            </button>
+            <button
+              type="button"
+              onClick={() => setApplyMode("all_subscribers")}
+              className={`rounded-xl px-3 py-1.5 font-bold border transition ${
+                applyMode === "all_subscribers"
+                  ? "border-amber-400 bg-amber-500/25 text-amber-200"
+                  : "border-white/10 bg-zinc-950 text-zinc-400 hover:text-white"
+              }`}
+            >
+              تطبيق على جميع المشتركين
+            </button>
+          </div>
+          <p className="text-[11px] text-zinc-400 leading-relaxed">
+            {applyMode === "new_only"
+              ? "يحتفظ المشتركون المدفوعون الحاليون بحدودهم ومميزاتهم الموعودة عبر لقطة (planSnapshot)؛ والحسابات القديمة التي لا تملك لقطة سابقة يتم تثبيت حدودها الحالية تلقائياً قبل تطبيق الأسعار أو القيود الجديدة."
+              : "سيتم تحديث حدود ومميزات جميع المشتركين فوراً (مع مسح لقطات التثبيت السابقة) لتطابق المصفوفة الجديدة."}
+          </p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
@@ -1077,7 +1163,23 @@ export function AdminPlansTab({
                     onChange={(e) => updateTier(tier, "label", e.target.value)}
                     className="font-black text-amber-300 text-sm bg-zinc-950 border border-white/10 rounded-lg px-2.5 py-1 w-full"
                   />
+                  <input
+                    type="text"
+                    value={p.badge || ""}
+                    onChange={(e) => updateTier(tier, "badge", e.target.value)}
+                    placeholder="شارة (مثال: الأكثر طلباً)"
+                    className="text-[10px] font-bold text-emerald-300 bg-zinc-950 border border-white/10 rounded-lg px-2 py-1 w-32 shrink-0"
+                  />
                 </div>
+                <label className="flex items-center gap-2 text-[11px] text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(p.highlighted)}
+                    onChange={(e) => updateTier(tier, "highlighted", e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  تمييز الباقة كخيار موصى به (الأكثر طلباً)
+                </label>
                 <label className="block space-y-1">
                   <span className="text-[10px] text-zinc-400">الوصف المختصر للباقة</span>
                   <input
@@ -1180,6 +1282,45 @@ export function AdminPlansTab({
                   />
                   إظهار علامة «مدعوم من سُفرة» في هذه الباقة
                 </label>
+
+                {/* Feature Matrix Toggles (22 flags) */}
+                <div className="pt-2 border-t border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-black text-amber-300">
+                      مصفوفة المميزات التفاعلية ({PLAN_FEATURE_CATALOG.filter((f) => p.featureFlags?.[f.key]).length}/{PLAN_FEATURE_CATALOG.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => syncBulletsFromFlags(tier)}
+                      className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/20"
+                    >
+                      توليد القائمة من التفعيلات
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1 max-h-52 overflow-y-auto pr-0.5">
+                    {PLAN_FEATURE_CATALOG.map((feat) => {
+                      const checked = Boolean(p.featureFlags?.[feat.key]);
+                      return (
+                        <label
+                          key={feat.key}
+                          className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] border cursor-pointer transition ${
+                            checked
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
+                              : "border-white/5 bg-zinc-950/70 text-zinc-400"
+                          }`}
+                        >
+                          <span className="truncate">{feat.labelAr}</span>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleFeatureFlag(tier, feat.key)}
+                            className="accent-emerald-500 shrink-0"
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {/* Plan Features CRUD */}
                 <div className="pt-2 border-t border-white/10 space-y-2">

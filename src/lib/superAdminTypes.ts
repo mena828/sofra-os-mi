@@ -1,8 +1,142 @@
 import { PlanTier } from "./types";
 
+export interface PlanFeatureFlags {
+  qrMenu: boolean;
+  tableQr: boolean;
+  posQuickOrder: boolean;
+  kds: boolean;
+  queueScreen: boolean;
+  emailOtp: boolean;
+  aiMenuImport: boolean;
+  aiAssistant: boolean;
+  aiImageGen: boolean;
+  thermalPrint: boolean;
+  googleMapsReview: boolean;
+  csvJsonExport: boolean;
+  multiBranch: boolean;
+  noWatermark: boolean;
+  customReceiptBranding: boolean;
+  deliveryTakeawayToggle: boolean;
+  couponsPromos: boolean;
+  // Wave 8 audit un-gated governance & real-time features
+  webPush: boolean;
+  reprintTracking: boolean;
+  hospitalityGuard: boolean;
+  strictCancelOtp: boolean;
+  shiftZReport: boolean;
+}
+
+export type PlanFeatureKey = keyof PlanFeatureFlags;
+
+export const PLAN_FEATURE_CATALOG: Array<{
+  key: PlanFeatureKey;
+  labelAr: string;
+  group: "التشغيل والمبيعات" | "الذكاء الاصطناعي" | "الحوكمة والأمان" | "التخصيص والتقارير";
+}> = [
+  { key: "qrMenu", labelAr: "منيو QR الرقمي 3D", group: "التشغيل والمبيعات" },
+  { key: "tableQr", labelAr: "أكواد QR للطاولات", group: "التشغيل والمبيعات" },
+  { key: "posQuickOrder", labelAr: "كاشير سحابي والطلب السريع (F2)", group: "التشغيل والمبيعات" },
+  { key: "kds", labelAr: "شاشة المطبخ التفاعلية (KDS)", group: "التشغيل والمبيعات" },
+  { key: "queueScreen", labelAr: "شاشة انتظار العملاء (Queue TV)", group: "التشغيل والمبيعات" },
+  { key: "thermalPrint", labelAr: "الطباعة الحرارية المباشرة / RawBT", group: "التشغيل والمبيعات" },
+  { key: "deliveryTakeawayToggle", labelAr: "إيقاف الدليفري / التيك أواي وقت الذروة", group: "التشغيل والمبيعات" },
+  { key: "couponsPromos", labelAr: "كوبونات الخصم والعروض", group: "التشغيل والمبيعات" },
+  { key: "multiBranch", labelAr: "إدارة الفروع المتعددة", group: "التشغيل والمبيعات" },
+  { key: "aiMenuImport", labelAr: "استيراد المنيو بالذكاء الاصطناعي", group: "الذكاء الاصطناعي" },
+  { key: "aiAssistant", labelAr: "المساعد الذكي (سُفرة AI / Melor)", group: "الذكاء الاصطناعي" },
+  { key: "aiImageGen", labelAr: "توليد وتحسين صور الأصناف بالـ AI", group: "الذكاء الاصطناعي" },
+  { key: "webPush", labelAr: "إشعارات الموبايل اللحظية (Web Push)", group: "الحوكمة والأمان" },
+  { key: "reprintTracking", labelAr: "تتبع ووسم إعادة الطباعة وتنبيه المالك", group: "الحوكمة والأمان" },
+  { key: "hospitalityGuard", labelAr: "حارس تحويل الضيافة", group: "الحوكمة والأمان" },
+  { key: "strictCancelOtp", labelAr: "كود الإلغاء 4 أرقام (Strict OTP)", group: "الحوكمة والأمان" },
+  { key: "shiftZReport", labelAr: "حوكمة الوردية والمصروفات و Z-Report", group: "الحوكمة والأمان" },
+  { key: "emailOtp", labelAr: "تأكيد الدليفري بكود OTP", group: "الحوكمة والأمان" },
+  { key: "customReceiptBranding", labelAr: "تخصيص البون (لوجو + QR + مطبخ)", group: "التخصيص والتقارير" },
+  { key: "noWatermark", labelAr: "إزالة علامة سُفرة المائية", group: "التخصيص والتقارير" },
+  { key: "googleMapsReview", labelAr: "رابط تقييم خرائط جوجل", group: "التخصيص والتقارير" },
+  { key: "csvJsonExport", labelAr: "تصدير البيانات والتقارير (CSV/JSON)", group: "التخصيص والتقارير" },
+];
+
+export const DEFAULT_PLAN_FEATURE_FLAGS: Record<PlanTier, PlanFeatureFlags> = {
+  free: {
+    qrMenu: true,
+    tableQr: true,
+    posQuickOrder: true,
+    kds: false,
+    queueScreen: false,
+    emailOtp: false,
+    aiMenuImport: false,
+    aiAssistant: true,
+    aiImageGen: false,
+    thermalPrint: true,
+    googleMapsReview: true,
+    csvJsonExport: false,
+    multiBranch: false,
+    noWatermark: false,
+    customReceiptBranding: false,
+    deliveryTakeawayToggle: true,
+    couponsPromos: false,
+    webPush: false,
+    reprintTracking: false,
+    hospitalityGuard: false,
+    strictCancelOtp: false,
+    shiftZReport: true,
+  },
+  growth: {
+    qrMenu: true,
+    tableQr: true,
+    posQuickOrder: true,
+    kds: false,
+    queueScreen: false,
+    emailOtp: true,
+    aiMenuImport: true,
+    aiAssistant: true,
+    aiImageGen: true,
+    thermalPrint: true,
+    googleMapsReview: true,
+    csvJsonExport: true,
+    multiBranch: false,
+    noWatermark: true,
+    customReceiptBranding: true,
+    deliveryTakeawayToggle: true,
+    couponsPromos: true,
+    webPush: true,
+    reprintTracking: true,
+    hospitalityGuard: true,
+    strictCancelOtp: false,
+    shiftZReport: true,
+  },
+  business: {
+    qrMenu: true,
+    tableQr: true,
+    posQuickOrder: true,
+    kds: true,
+    queueScreen: true,
+    emailOtp: true,
+    aiMenuImport: true,
+    aiAssistant: true,
+    aiImageGen: true,
+    thermalPrint: true,
+    googleMapsReview: true,
+    csvJsonExport: true,
+    multiBranch: true,
+    noWatermark: true,
+    customReceiptBranding: true,
+    deliveryTakeawayToggle: true,
+    couponsPromos: true,
+    webPush: true,
+    reprintTracking: true,
+    hospitalityGuard: true,
+    strictCancelOtp: true,
+    shiftZReport: true,
+  },
+};
+
 export interface PlanRuleConfig {
   label: string;
   subtitle?: string;
+  badge?: string;
+  highlighted?: boolean;
   monthlyPrice: number;
   yearlyPerMonth: number;
   yearlyTotal: number;
@@ -13,8 +147,26 @@ export interface PlanRuleConfig {
   aiChatQuota: number; // monthly quota
   otpQuota: number; // monthly quota
   starterWatermark: boolean;
+  featureFlags?: Partial<PlanFeatureFlags>;
   features?: string[];
 }
+
+export type PlanApplyMode = "new_only" | "all_subscribers";
+
+export interface VersionControlConfig {
+  enabled: boolean;
+  versionOverride: string;
+  releaseHeadline: string;
+  releaseBullets: string[];
+  updatedAt?: number;
+}
+
+export const DEFAULT_VERSION_CONTROL: VersionControlConfig = {
+  enabled: false,
+  versionOverride: "",
+  releaseHeadline: "",
+  releaseBullets: [],
+};
 
 export type PlatformPlansMap = Record<PlanTier, PlanRuleConfig>;
 
@@ -22,6 +174,8 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
   free: {
     label: "Sofra-Starter",
     subtitle: "فرع واحد — تشغيل كامل للمنيو والكاشير وأوردرات الصالة",
+    badge: "مجانية للأبد",
+    highlighted: false,
     monthlyPrice: 0,
     yearlyPerMonth: 0,
     yearlyTotal: 0,
@@ -32,9 +186,10 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
     aiChatQuota: 30,
     otpQuota: 10,
     starterWatermark: true,
+    featureFlags: DEFAULT_PLAN_FEATURE_FLAGS.free,
     features: [
       "منيو QR 3D (حتى 15 صنف و3 ترابيزات) + 3 قوالب وخطين عربيين",
-      "كاشير سحابي (POS) بالوضع الأوفلاين + تبديل الكاشير وترقيم يومي من #1",
+      "كاشير سحابي (POS) والطلب السريع (F2) بالوضع الأوفلاين",
       "البون الحراري الأساسي + إيقاف الدليفري وقت الذروة + مناطق التوصيل اليدوية",
       "حماية الصالة بالـ GPS + نداء الويتر وتقييم الطلبات + تقارير Z-Report",
       "استيراد المنيو بنسخ برومبت Gemini + ضغط تلقائي للصور بدون عمولة",
@@ -44,6 +199,8 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
   growth: {
     label: "سُفرة PRO",
     subtitle: "النظام التشغيلي الكامل للمطاعم والكافيهات النشطة",
+    badge: "الأكثر طلباً",
+    highlighted: true,
     monthlyPrice: 499,
     yearlyPerMonth: 399,
     yearlyTotal: 4788,
@@ -54,18 +211,21 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
     aiChatQuota: 500,
     otpQuota: 250,
     starterWatermark: false,
+    featureFlags: DEFAULT_PLAN_FEATURE_FLAGS.growth,
     features: [
       "كل مميزات Starter + أصناف غير محدودة وحتى 12 ترابيزة QR",
       "الـ 4 خطوط العربية + تعديل الأصناف وترتيب الأقسام + رفع صور المنيو بالـ AI مباشرة",
       "مصمم البون الحراري الاحترافي (لوجو + QR + بون مطبخ تلقائي بدون أسعار)",
-      "المساعد الذكي «سُفرة AI» بالمخزون اللحظي + كوبونات الخصم وإعلانات Gemini",
-      "التسعير التلقائي بالمسافة (GPS/كم) + مواعيد العمل الذكية وتنبيه تأخر الأوردر",
+      "المساعد الذكي «سُفرة AI» + إشعارات الموبايل اللحظية (Web Push) + كوبونات الخصم",
+      "تتبع ووسم إعادة الطباعة + حارس تحويل الضيافة + تصدير التقارير (CSV/JSON)",
       "الدفع كاش وإنستاباي + OTP للدليفري + هدية الفاتورة وإذن الكاشير",
     ],
   },
   business: {
     label: "سُفرة ULTRA",
     subtitle: "كل أدوات الذكاء الاصطناعي والمطبخ والشاشات",
+    badge: "للسلاسل والفروع",
+    highlighted: false,
     monthlyPrice: 1199,
     yearlyPerMonth: 959,
     yearlyTotal: 11508,
@@ -76,12 +236,13 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
     aiChatQuota: 3000,
     otpQuota: 1500,
     starterWatermark: false,
+    featureFlags: DEFAULT_PLAN_FEATURE_FLAGS.business,
     features: [
       "فروع متعددة مستقلة (لكل فرع لوحة تحكم ومنيو وبون وتوصيل خاص)",
       "ترابيزات QR غير محدودة ∞ + تبديل الفروع من الهيدر بضغطة واحدة",
       "شاشة المطبخ التفاعلية المباشرة (KDS) بكود PIN ومؤقت التأخير",
       "شاشة انتظار العملاء (Queue TV) للمناداة على الأرقام الجاهزة",
-      "صلاحيات دقيقة للطاقم والمطبخ + كل مميزات سُفرة PRO بالكامل",
+      "كود الإلغاء الصارم (4 أرقام) + حوكمة الوردية الكاملة + كل مميزات سُفرة PRO",
       "أولوية الدعم الفني المباشر وتحديثات المنصة اللحظية",
     ],
   },

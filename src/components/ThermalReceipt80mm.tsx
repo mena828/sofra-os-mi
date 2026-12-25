@@ -313,6 +313,9 @@ export function ThermalReceipt80mm({
           )}
           <br />
           {rc.footerNote}
+          <div style={{ marginTop: "3px", fontSize: "9px", fontWeight: 600 }}>
+            إيصال تشغيلي غير ضريبي
+          </div>
           {restaurant.plan === "free" && (
             <div style={{ marginTop: "4px", fontSize: "9px", fontWeight: 700 }}>
               مدعوم من سُفرة | SofraOS

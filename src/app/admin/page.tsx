@@ -28,6 +28,7 @@ import {
   DEFAULT_KILL_SWITCHES,
   DEFAULT_LANDING_CMS,
   DEFAULT_PLATFORM_PLANS,
+  DEFAULT_VERSION_CONTROL,
   KillSwitches,
   LandingCmsConfig,
   PlatformBroadcast,
@@ -35,6 +36,7 @@ import {
   PlatformPlansMap,
   SupportTicket,
   TenantArchiveEntry,
+  VersionControlConfig,
 } from "@/lib/superAdminTypes";
 import {
   ShieldCheck,
@@ -299,6 +301,8 @@ export default function SuperAdminPage() {
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [killSwitches, setKillSwitches] = useState<KillSwitches>(DEFAULT_KILL_SWITCHES);
   const [graceDays, setGraceDays] = useState(3);
+  const [versionControl, setVersionControl] = useState<VersionControlConfig>(DEFAULT_VERSION_CONTROL);
+  const [vcBulletsText, setVcBulletsText] = useState("");
   const [landingCms, setLandingCms] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
   const [landingCmsDraft, setLandingCmsDraft] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
   const [hasLandingRollback, setHasLandingRollback] = useState(false);
@@ -503,6 +507,14 @@ export default function SuperAdminPage() {
         if (data.platformPlans) setPlatformPlans(data.platformPlans);
         if (data.killSwitches) setKillSwitches(data.killSwitches);
         if (typeof data.graceDays === "number") setGraceDays(data.graceDays);
+        if (data.versionControl) {
+          setVersionControl({ ...DEFAULT_VERSION_CONTROL, ...data.versionControl });
+          setVcBulletsText(
+            Array.isArray(data.versionControl.releaseBullets)
+              ? data.versionControl.releaseBullets.join("\n")
+              : ""
+          );
+        }
         if (data.landingCms) setLandingCms(data.landingCms);
         if (data.landingCmsDraft) setLandingCmsDraft(data.landingCmsDraft);
         setHasLandingRollback(Boolean(data.hasLandingRollback));
@@ -3070,10 +3082,12 @@ export default function SuperAdminPage() {
                 platformPlans={platformPlans}
                 killSwitches={killSwitches}
                 graceDays={graceDays}
-                onSavePlans={async (plans, gDays) => {
+                onSavePlans={async (plans, gDays, applyMode) => {
                   await adminPostAction(
-                    { action: "save-plans", platformPlans: plans, graceDays: gDays },
-                    "تم حفظ حدود الباقات وفترة السماح ✓"
+                    { action: "save-plans", platformPlans: plans, graceDays: gDays, applyMode },
+                    applyMode === "new_only"
+                      ? "تم حفظ الباقات والمميزات (مع حماية المشتركين القدامى) ✓"
+                      : "تم حفظ الباقات والمميزات وتطبيقها على جميع المشتركين ✓"
                   );
                 }}
                 onSaveKillSwitches={async (ks) => {
@@ -3656,6 +3670,92 @@ export default function SuperAdminPage() {
                         </>
                       )}
                     </div>
+
+                    {/* Dynamic Version Control & Release Notes */}
+                    <div className="rounded-xl border border-amber-500/25 bg-black/45 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-black text-amber-300">
+                            إدارة رقم الإصدار وسجل التحديثات (Version Control)
+                          </h3>
+                          <p className="text-[11px] text-zinc-400">
+                            تخصيص رقم الإصدار وعنوان التحديث الظاهر في شارة الإصدار عبر جميع الصفحات (أو تركه تلقائياً من version.json)
+                          </p>
+                        </div>
+                        <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={versionControl.enabled}
+                            onChange={(e) =>
+                              setVersionControl((prev) => ({ ...prev, enabled: e.target.checked }))
+                            }
+                            className="accent-amber-500"
+                          />
+                          تفعيل التخصيص اليدوي
+                        </label>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[11px] text-zinc-400 font-bold">رقم الإصدار (مثال: 1.7.5)</span>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={versionControl.versionOverride}
+                            onChange={(e) =>
+                              setVersionControl((prev) => ({ ...prev, versionOverride: e.target.value }))
+                            }
+                            placeholder="1.7.0 (تلقائي عند الترك فارغاً)"
+                            className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300"
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[11px] text-zinc-400 font-bold">عنوان التحديث الرئيسي</span>
+                          <input
+                            type="text"
+                            value={versionControl.releaseHeadline}
+                            onChange={(e) =>
+                              setVersionControl((prev) => ({ ...prev, releaseHeadline: e.target.value }))
+                            }
+                            placeholder="مثال: ترقية الطلب السريع وإدارة الباقات..."
+                            className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="text-[11px] text-zinc-400 font-bold">نقاط التحديث (سطر لكل نقطة)</span>
+                        <textarea
+                          rows={3}
+                          value={vcBulletsText}
+                          onChange={(e) => setVcBulletsText(e.target.value)}
+                          placeholder="ترقية شاشة الطلب السريع F2&#10;مصفوفة الباقات الديناميكية..."
+                          className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-zinc-200"
+                        />
+                      </label>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const bullets = vcBulletsText
+                              .split(/\r?\n/)
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            await adminPostAction(
+                              {
+                                action: "save-version-control",
+                                versionControl: { ...versionControl, releaseBullets: bullets },
+                              },
+                              "تم حفظ إعدادات رقم الإصدار وسجل التحديثات ✓"
+                            );
+                          }}
+                          className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110"
+                        >
+                          حفظ إعدادات الإصدار
+                        </button>
+                      </div>
+                    </div>
                   </>
                 )}
               </section>
@@ -3663,6 +3763,12 @@ export default function SuperAdminPage() {
           </motion.div>
         </main>
       </div>
+
+      {/* Desktop & Mobile Admin Footer with inline VersionBadge */}
+      <footer className="print:hidden mx-auto max-w-[1600px] px-4 sm:px-6 pb-20 lg:pb-6 pt-4 border-t border-white/10 mt-6 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+        <span>لوحة تحكم المطور — سُفرة OS</span>
+        <VersionBadge inline />
+      </footer>
 
       {/* One-Time Temp Password Modal */}
       {tempPasswordModal && (
