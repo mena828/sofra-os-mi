@@ -193,6 +193,7 @@ function CloudPOSInner() {
   const [lastPrinterTestAt, setLastPrinterTestAt] = useState<number | null>(null);
   const [rawbtLocalStatus, setRawbtLocalStatus] = useState<string | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [editNotesModalOpen, setEditNotesModalOpen] = useState(false);
   const [editNotesDraft, setEditNotesDraft] = useState("");
@@ -994,418 +995,314 @@ function CloudPOSInner() {
       <div className="no-print relative flex-1 flex flex-col">
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
         <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
-          <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-              <Link
-                href="/"
-                className="rounded-lg border border-white/10 bg-white/5 p-1.5 sm:p-2 text-zinc-400 hover:text-white transition shrink-0"
-              >
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <SofraBrandLogo className="h-8 w-8 sm:h-10 sm:w-10 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <h1 className="text-xs sm:text-base font-extrabold text-white truncate max-w-[130px] sm:max-w-none">
-                    {restaurant.nameAr}
-                  </h1>
-                  <span className="hidden sm:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
-                    POS TERMINAL
-                  </span>
-                  {!isOnline ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-black text-rose-300 shrink-0">
-                      <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-                      <span className="hidden sm:inline">أوفلاين — محفوظ محلياً</span>
-                      <span className="sm:hidden">أوفلاين</span>
-                      {offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
-                    </span>
-                  ) : pendingOfflineSync || offlineQueueCount > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-black text-amber-300 shrink-0">
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
-                      مزامنة{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
-                    </span>
-                  ) : (
-                    <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
-                      <LivePulseDot size="sm" />
-                      متصل لحظياً
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 sm:gap-3 text-[10px] sm:text-[11px] text-zinc-400 truncate">
-                  <span className="hidden sm:inline">
-                    الكاشير:{" "}
-                    {shift.cashierName === "المدير" && restaurant.ownerName
-                      ? restaurant.ownerName
-                      : shift.cashierName}
-                  </span>
-                  <span className="hidden sm:inline">•</span>
-                  <span>
-                    الوردية:{" "}
-                    <strong className="text-emerald-400">{shiftRevenue.toFixed(0)} ج.م</strong>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Compact Controls (< md) */}
-            <div className="flex md:hidden items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={!shift.isOpen}
-                onClick={() => {
-                  if (!shift.isOpen) return;
-                  setQuickOrderOpen(true);
-                }}
-                className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 shadow disabled:opacity-40"
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span>سريع</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrinterModalOpen(true)}
-                className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold ${
-                  isPrinterReady
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                    : "border-rose-500/40 bg-rose-500/10 text-rose-200"
-                }`}
-                title="إعدادات الطابعة"
-              >
-                <Printer className="h-3.5 w-3.5" />
-              </button>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMobileToolsOpen((v) => !v)}
-                  className="flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-1.5 text-zinc-200 hover:bg-white/10"
-                  aria-label="أدوات الكاشير"
+          <div className="mx-auto max-w-[1440px]">
+            {/* Row 1: Brand, Shift & Status Bar */}
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
+              {/* Right side (RTL start): Back + Logo + Name + POS TERMINAL + Cashier */}
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                <Link
+                  href="/"
+                  className="rounded-lg border border-white/10 bg-white/5 p-1.5 sm:p-2 text-zinc-400 hover:text-white transition shrink-0"
+                  title="العودة للرئيسية"
                 >
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
-                {mobileToolsOpen && (
-                  <div
-                    className="absolute left-0 top-full mt-2 w-52 rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
-                    onClick={() => setMobileToolsOpen(false)}
-                  >
-                    <button
-                      type="button"
-                      disabled={!shift.isOpen}
-                      onClick={() => setExpensesModalOpen(true)}
-                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-amber-300 hover:bg-white/5 disabled:opacity-40"
-                    >
-                      <span className="flex items-center gap-2 font-bold">
-                        <Wallet className="h-3.5 w-3.5" /> المصروفات
-                      </span>
-                      {shiftExpenses.length > 0 && (
-                        <span className="font-mono text-[10px]">{shiftMetrics.totalExpenses.toFixed(0)}</span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStockModalOpen(true)}
-                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5"
-                    >
-                      <span className="flex items-center gap-2 font-bold">
-                        <Ban className="h-3.5 w-3.5 text-rose-400" /> نفاد الأصناف
-                      </span>
-                      {outOfStockCount > 0 && (
-                        <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-mono text-white">
-                          {outOfStockCount}
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryDrawerOpen(true)}
-                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5"
-                    >
-                      <span className="flex items-center gap-2 font-bold">
-                        <History className="h-3.5 w-3.5 text-amber-400" /> سجل الأوردرات
-                      </span>
-                      <span className="font-mono text-[10px]">{orders.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
-                      <span>{isFullscreen || cssFullscreen ? "تصغير الشاشة" : "ملء الشاشة"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={restaurant.allowCashierDeliveryToggle === false}
-                      onClick={() => updateRestaurant({ deliveryPaused: !restaurant.deliveryPaused })}
-                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sky-300 hover:bg-white/5 font-bold disabled:opacity-40"
-                    >
-                      <Bike className="h-3.5 w-3.5" />
-                      <span>{restaurant.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً"}</span>
-                    </button>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9 shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <h1 className="text-xs sm:text-sm lg:text-base font-extrabold text-white truncate max-w-[130px] sm:max-w-[200px] lg:max-w-none">
+                      {restaurant.nameAr}
+                    </h1>
+                    <span className="hidden sm:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
+                      POS TERMINAL
+                    </span>
                   </div>
-                )}
+                  <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-zinc-400 truncate">
+                    <span className="hidden sm:inline truncate">
+                      الكاشير:{" "}
+                      <strong className="text-zinc-200 font-bold">
+                        {shift.cashierName === "المدير" && restaurant.ownerName
+                          ? restaurant.ownerName
+                          : shift.cashierName}
+                      </strong>
+                    </span>
+                    <span className="md:hidden">
+                      الوردية:{" "}
+                      <strong className="text-emerald-400">{shiftRevenue.toFixed(0)} ج.م</strong>
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            {/* Desktop Controls (>= md) */}
-            <div className="hidden md:flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={!shift.isOpen}
-                onClick={() => {
-                  if (!shift.isOpen) return;
-                  setQuickOrderOpen(true);
-                }}
-                className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
-                title="إنشاء أوردر سريع من شاشة الكاشير (F2) — يعمل أوفلاين وأونلاين"
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span>طلب سريع</span>
-                <span className="hidden md:inline rounded bg-black/15 px-1 py-0.5 text-[10px] font-mono">
-                  F2
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={!shift.isOpen}
-                onClick={() => setExpensesModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition disabled:opacity-40"
-                title="تسجيل مصروفات الوردية (نثريات، غاز، مشتريات...)"
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                <span>المصروفات</span>
-                {shiftExpenses.length > 0 && (
-                  <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-amber-200">
-                    {shiftMetrics.totalExpenses.toFixed(0)}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setStockModalOpen(true)}
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
-                  outOfStockCount > 0
-                    ? "border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
-                    : "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
-                }`}
-                title="تحديث الأصناف المتوفرة / نفدت اليوم (86)"
-              >
-                <Ban className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">نفاد الأصناف</span>
-                {outOfStockCount > 0 && (
-                  <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-white">
-                    {outOfStockCount}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setHistoryDrawerOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-                title="عرض سجل أوردرات الوردية والملغاة وإعادة الطباعة"
-              >
-                <History className="h-3.5 w-3.5 text-amber-400" />
-                <span>سجل الأوردرات</span>
-                <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
-                  {orders.length}
-                </span>
-              </button>
-              <PwaInstallButton label="تثبيت الكاشير" />
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                title={isFullscreen || cssFullscreen ? "الخروج من ملء الشاشة" : "تشغيل الكاشير بملء الشاشة"}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-              >
-                {isFullscreen || cssFullscreen ? (
-                  <Minimize2 className="h-3.5 w-3.5 text-amber-400" />
-                ) : (
-                  <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
-                )}
-                <span className="hidden xl:inline">
-                  {isFullscreen || cssFullscreen ? "تصغير" : "ملء الشاشة"}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const header = ["رقم الأوردر", "التاريخ والوقت", "النوع", "الحالة", "اسم العميل", "الموبايل", "الإجمالي", "الخصم", "الدفع"];
-                  const rows = orders.map((o) => [
-                    `#${o.orderNumber}`,
-                    new Date(o.createdAt).toLocaleString("ar-EG"),
-                    o.type === "dine-in" ? `صالة ${o.tableNumber || ""}` : "دليفري",
-                    o.status,
-                    o.customerName || "-",
-                    o.customerPhone || "-",
-                    o.total.toFixed(2),
-                    o.discountAmount.toFixed(2),
-                    o.paymentMethod,
-                  ]);
-                  const csv = "\uFEFF" + [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-                  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = `sofra-orders-${restaurant.slug}-${new Date().toISOString().slice(0, 10)}.csv`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                  setPrintToast("✓ تم حفظ سجل الأوردرات كملف Excel/CSV على الجهاز");
-                  setTimeout(() => setPrintToast(null), 3500);
-                }}
-                title="حفظ نسخة أرشيف من الأوردرات بتاريخها على الكمبيوتر"
-                className="flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">حفظ السجل</span>
-              </button>
-              {/* + Sample Order (Prominent ONLY on Demo nile-grill; tucked in Printer Modal for live restaurants) */}
-              {restaurant.slug === "nile-grill" && (
-                <div className="relative group">
+              {/* Left side (RTL end) on Desktop (>= md): Shift Sales + Live Status + Compact Indicators */}
+              <div className="hidden md:flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs">
+                  <span className="text-zinc-300 font-semibold">مبيعات الوردية:</span>
+                  <strong className="text-emerald-300 font-black tabular-nums">
+                    {shiftRevenue.toFixed(0)} ج.م
+                  </strong>
+                </div>
+
+                {!isOnline ? (
                   <button
-                    onClick={spawnSampleOrder}
-                    className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    type="button"
+                    onClick={() => setIsOnline(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-black text-rose-300 shrink-0"
+                    title="اضغط لإعادة الاتصال"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>أوردر تجريبي</span>
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                    أوفلاين{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
                   </button>
-                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                    للتجربة فقط: ينشئ أوردر وهمي لاختبار التنبيه الصوتي وشكل البون.
-                  </div>
-                </div>
-              )}
+                ) : pendingOfflineSync || offlineQueueCount > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-300 shrink-0">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
+                    مزامنة{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300 shrink-0">
+                    <LivePulseDot size="sm" />
+                    متصل لحظياً
+                  </span>
+                )}
 
-              {/* Printer Setup & Live Connection Status */}
-              <div className="relative group flex flex-col items-center">
-                <button
-                  onClick={() => setPrinterModalOpen(true)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
-                    isDemoMode
-                      ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
-                      : isPrinterReady
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                      : "border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20"
-                  }`}
-                >
-                  <span className="relative flex h-2 w-2">
-                    {!isDemoMode && isPrinterReady && (
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    )}
+                {restaurant.allowCashierStoreToggle !== false && (
+                  <button
+                    type="button"
+                    onClick={() => updateRestaurant({ isOpen: !restaurant.isOpen })}
+                    title="فتح أو إغلاق استقبال أوردرات المنيو أونلاين"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition shrink-0 ${
+                      restaurant.isOpen
+                        ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                        : "border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                    }`}
+                  >
                     <span
-                      className={`relative inline-flex rounded-full h-2 w-2 ${
-                        isDemoMode
-                          ? "bg-amber-400"
-                          : isPrinterReady
-                          ? "bg-emerald-400"
-                          : "bg-rose-500"
+                      className={`h-2 w-2 rounded-full ${
+                        restaurant.isOpen ? "bg-emerald-400" : "bg-rose-500"
                       }`}
                     />
-                  </span>
-                  <Printer className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{printerStatusLabel}</span>
-                </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  إعدادات الطابعة الحرارية ({restaurant.receiptConfig?.paperWidth || "80mm"}) ومعاينة البون.
-                </div>
-              </div>
+                    <span>{restaurant.isOpen ? "المطعم مفتوح" : "المطعم مغلق"}</span>
+                  </button>
+                )}
 
-              {/* Rush Hour Pause Delivery Toggle */}
-              <div className="relative group">
                 <button
                   type="button"
                   disabled={restaurant.allowCashierDeliveryToggle === false}
                   onClick={() => updateRestaurant({ deliveryPaused: !restaurant.deliveryPaused })}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                  title="تشغيل أو إيقاف الدليفري مؤقتاً"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition shrink-0 ${
                     restaurant.allowCashierDeliveryToggle === false
                       ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-70"
                       : restaurant.deliveryPaused
-                      ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
-                      : "border-sky-500/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25"
+                      ? "border-rose-500/45 bg-rose-500/15 text-rose-200"
+                      : "border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20"
                   }`}
                 >
                   <Bike className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">
+                  <span>
                     {restaurant.allowCashierDeliveryToggle === false
-                      ? "الدليفري (للمدير 🔒)"
+                      ? "الدليفري 🔒"
                       : restaurant.deliveryPaused
-                      ? "الدليفري متوقف (ذروة)"
-                      : "الدليفري متاح"}
+                      ? "الدليفري متوقف"
+                      : "الدليفري"}
                   </span>
                 </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  إيقاف الدليفري مؤقتاً وقت ضغط المطبخ مع إبقاء الصالة شغالة — يظهر إشعار فوري في سلة العميل.
-                </div>
-              </div>
 
-              {/* Store Open/Closed Online Toggle (if permitted by Owner) */}
-              {restaurant.allowCashierStoreToggle !== false && (
-                <div className="relative group">
-                  <button
-                    onClick={() => updateRestaurant({ isOpen: !restaurant.isOpen })}
-                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
-                      restaurant.isOpen
-                        ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                        : "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                <button
+                  type="button"
+                  onClick={() => setPrinterModalOpen(true)}
+                  title={`إعدادات الطابعة (${printerStatusLabel})`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition shrink-0 ${
+                    isDemoMode
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                      : isPrinterReady
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                      : "border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      isDemoMode
+                        ? "bg-amber-400"
+                        : isPrinterReady
+                        ? "bg-emerald-400"
+                        : "bg-rose-500"
                     }`}
-                  >
-                    <span className="relative flex h-2 w-2">
-                      {restaurant.isOpen && (
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      )}
-                      <span
-                        className={`relative inline-flex rounded-full h-2 w-2 ${
-                          restaurant.isOpen ? "bg-emerald-500" : "bg-rose-500"
-                        }`}
-                      />
-                    </span>
-                    <span className="hidden sm:inline">
-                      {restaurant.isOpen ? "المطعم مفتوح" : "المطعم مغلق"}
-                    </span>
-                  </button>
-                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                    فتح أو إغلاق استقبال أوردرات المنيو أونلاين فوراً لو حصل ظرف أو مفيش حد قدام الكاشير.
-                  </div>
-                </div>
-              )}
-
-              {/* Online/Offline */}
-              <div className="relative group">
-                <button
-                  onClick={() => setIsOnline(!isOnline)}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
-                    isOnline
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                      : "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                  }`}
-                >
-                  {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                  <span className="hidden sm:inline">{isOnline ? "متصل" : "أوفلاين"}</span>
+                  />
+                  <Printer className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">{printerStatusLabel}</span>
+                  <span className="xl:hidden">الطابعة</span>
                 </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  حالة الاتصال بالسيرفر لاستقبال أوردرات المنيو والدليفري لحظياً (اضغط للتبديل).
-                </div>
               </div>
 
-              {/* Sound Toggle */}
-              <div className="relative group">
+              {/* Mobile Compact Controls (< md) */}
+              <div className="flex md:hidden items-center gap-1.5 shrink-0">
                 <button
+                  type="button"
+                  disabled={!shift.isOpen}
                   onClick={() => {
-                    setSoundEnabled(!soundEnabled);
-                    if (!soundEnabled) playNotificationChime("order");
+                    if (!shift.isOpen) return;
+                    setQuickOrderOpen(true);
                   }}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
-                    soundEnabled
-                      ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-                      : "border-white/10 bg-white/5 text-zinc-400"
-                  }`}
+                  className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 shadow disabled:opacity-40"
                 >
-                  {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                  <span className="hidden sm:inline">{soundEnabled ? "تنبيه صوتي" : "صامت"}</span>
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>سريع</span>
                 </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full right-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  تشغيل أو كتم رنة التنبيه التلقائية عند وصول أوردر جديد أو نداء ويتر.
+                <button
+                  type="button"
+                  onClick={() => setPrinterModalOpen(true)}
+                  className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold ${
+                    isPrinterReady
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                  }`}
+                  title="إعدادات الطابعة"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setMobileToolsOpen((v) => !v)}
+                    className="flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-1.5 text-zinc-200 hover:bg-white/10"
+                    aria-label="أدوات الكاشير"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                  {mobileToolsOpen && (
+                    <div
+                      className="absolute left-0 top-full mt-2 w-52 rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                      onClick={() => setMobileToolsOpen(false)}
+                    >
+                      <button
+                        type="button"
+                        disabled={!shift.isOpen}
+                        onClick={() => setExpensesModalOpen(true)}
+                        className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-amber-300 hover:bg-white/5 disabled:opacity-40"
+                      >
+                        <span className="flex items-center gap-2 font-bold">
+                          <Wallet className="h-3.5 w-3.5" /> المصروفات
+                        </span>
+                        {shiftExpenses.length > 0 && (
+                          <span className="font-mono text-[10px]">{shiftMetrics.totalExpenses.toFixed(0)}</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStockModalOpen(true)}
+                        className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5"
+                      >
+                        <span className="flex items-center gap-2 font-bold">
+                          <Ban className="h-3.5 w-3.5 text-rose-400" /> نفاد الأصناف
+                        </span>
+                        {outOfStockCount > 0 && (
+                          <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-mono text-white">
+                            {outOfStockCount}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryDrawerOpen(true)}
+                        className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5"
+                      >
+                        <span className="flex items-center gap-2 font-bold">
+                          <History className="h-3.5 w-3.5 text-amber-400" /> سجل الأوردرات
+                        </span>
+                        <span className="font-mono text-[10px]">{orders.length}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleFullscreen}
+                        className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
+                        <span>{isFullscreen || cssFullscreen ? "تصغير الشاشة" : "ملء الشاشة"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={restaurant.allowCashierDeliveryToggle === false}
+                        onClick={() => updateRestaurant({ deliveryPaused: !restaurant.deliveryPaused })}
+                        className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sky-300 hover:bg-white/5 font-bold disabled:opacity-40"
+                      >
+                        <Bike className="h-3.5 w-3.5" />
+                        <span>{restaurant.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً"}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
+            </div>
 
-              {/* Cashier Shift Handover / Resume */}
-              <div className="relative group">
+            {/* Row 2: Crisp Single-Row Action Toolbar (>= md) */}
+            <div className="hidden md:flex items-center justify-between gap-2 pt-2 mt-2 border-t border-white/[0.06]">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  disabled={!shift.isOpen}
+                  onClick={() => {
+                    if (!shift.isOpen) return;
+                    setQuickOrderOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                  title="إنشاء أوردر سريع من شاشة الكاشير (F2) — يعمل أوفلاين وأونلاين"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>طلب سريع</span>
+                  <span className="rounded bg-black/15 px-1 py-0.5 text-[10px] font-mono">
+                    F2
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setHistoryDrawerOpen(true)}
+                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
+                  title="عرض سجل أوردرات الوردية والملغاة وإعادة الطباعة"
+                >
+                  <History className="h-3.5 w-3.5 text-amber-400" />
+                  <span>سجل الأوردرات</span>
+                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
+                    {orders.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!shift.isOpen}
+                  onClick={() => setExpensesModalOpen(true)}
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition disabled:opacity-40 shrink-0"
+                  title="تسجيل مصروفات الوردية (نثريات، غاز، مشتريات...)"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  <span>المصروفات</span>
+                  {shiftExpenses.length > 0 && (
+                    <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-amber-200">
+                      {shiftMetrics.totalExpenses.toFixed(0)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStockModalOpen(true)}
+                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition shrink-0 ${
+                    outOfStockCount > 0
+                      ? "border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                      : "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                  }`}
+                  title="تحديث الأصناف المتوفرة / نفدت اليوم (86)"
+                >
+                  <Ban className="h-3.5 w-3.5 text-rose-400" />
+                  <span>نفاد الأصناف</span>
+                  {outOfStockCount > 0 && (
+                    <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-white">
+                      {outOfStockCount}
+                    </span>
+                  )}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1418,36 +1315,28 @@ function CloudPOSInner() {
                     setCopiedSummary(false);
                     setHandoverModalOpen(true);
                   }}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition ${
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold border transition shrink-0 ${
                     shift.isOpen
                       ? "border-white/10 bg-white/5 text-zinc-200 hover:border-amber-400/50"
                       : "border-emerald-500/40 bg-emerald-500 text-zinc-950"
                   }`}
+                  title="تسليم الشيفت لكاشير آخر وإرسال ملخص المبيعات للمدير"
                 >
                   {shift.isOpen ? <Users className="h-3.5 w-3.5 text-amber-400" /> : <Unlock className="h-3.5 w-3.5" />}
                   <span>{shift.isOpen ? "تبديل الوردية" : "فتح الوردية"}</span>
                 </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  تسليم الشيفت لكاشير آخر وإرسال ملخص المبيعات للمدير بدون إغلاق الشاشة.
-                </div>
               </div>
 
-              {/* KDS Screen */}
-              <div className="relative group">
+              <div className="flex items-center gap-2 shrink-0">
                 <Link
                   href="/kds"
-                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10"
+                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
+                  title="فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً"
                 >
                   <ChefHat className="h-3.5 w-3.5 text-rose-400" />
-                  <span className="hidden md:inline">شاشة المطبخ</span>
+                  <span>شاشة المطبخ</span>
                 </Link>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-52 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً.
-                </div>
-              </div>
 
-              {/* Owner Dashboard (Protected by Manager Password Gate) */}
-              <div className="relative group">
                 <button
                   type="button"
                   onClick={() => {
@@ -1455,13 +1344,171 @@ function CloudPOSInner() {
                     setManagerPassError(null);
                     setManagerGateOpen(true);
                   }}
-                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition"
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition shrink-0"
+                  title="دخول لوحة تحكم المدير وحسابات المطعم بباسورد المدير الخاص"
                 >
                   <Lock className="h-3.5 w-3.5 text-amber-400" />
-                  <span className="hidden md:inline">دخول المدير</span>
+                  <span>دخول المدير</span>
                 </button>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-300 absolute top-full left-0 mt-2 w-56 rounded-xl border border-white/15 bg-zinc-950/95 p-2.5 text-[11px] text-zinc-200 shadow-2xl z-50 leading-relaxed">
-                  دخول لوحة تحكم المدير وحسابات المطعم بباسورد المدير الخاص (محمية من الكاشير).
+
+                {/* Secondary Utilities Popover (⋯ / أدوات) */}
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    aria-expanded={desktopToolsOpen}
+                    aria-haspopup="menu"
+                    onClick={() => setDesktopToolsOpen((v) => !v)}
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                      desktopToolsOpen
+                        ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                        : "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                    }`}
+                    title="أدوات إضافية (تثبيت، ملء الشاشة، حفظ السجل، الصوت)"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                    <span>أدوات</span>
+                  </button>
+
+                  {desktopToolsOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setDesktopToolsOpen(false)}
+                        aria-hidden="true"
+                      />
+                      <div
+                        role="menu"
+                        className="absolute left-0 top-full mt-2 w-60 rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                      >
+                        <div className="px-2 py-1">
+                          <PwaInstallButton label="تثبيت الكاشير" />
+                        </div>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            toggleFullscreen();
+                            setDesktopToolsOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                        >
+                          <span className="flex items-center gap-2">
+                            {isFullscreen || cssFullscreen ? (
+                              <Minimize2 className="h-3.5 w-3.5 text-amber-400" />
+                            ) : (
+                              <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
+                            )}
+                            {isFullscreen || cssFullscreen ? "تصغير الشاشة" : "ملء الشاشة"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            const header = ["رقم الأوردر", "التاريخ والوقت", "النوع", "الحالة", "اسم العميل", "الموبايل", "الإجمالي", "الخصم", "الدفع"];
+                            const rows = orders.map((o) => [
+                              `#${o.orderNumber}`,
+                              new Date(o.createdAt).toLocaleString("ar-EG"),
+                              o.type === "dine-in" ? `صالة ${o.tableNumber || ""}` : "دليفري",
+                              o.status,
+                              o.customerName || "-",
+                              o.customerPhone || "-",
+                              o.total.toFixed(2),
+                              o.discountAmount.toFixed(2),
+                              o.paymentMethod,
+                            ]);
+                            const csv = "\uFEFF" + [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+                            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `sofra-orders-${restaurant.slug}-${new Date().toISOString().slice(0, 10)}.csv`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            setPrintToast("✓ تم حفظ سجل الأوردرات كملف Excel/CSV على الجهاز");
+                            setTimeout(() => setPrintToast(null), 3500);
+                            setDesktopToolsOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-emerald-300 hover:bg-white/5 font-bold"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>حفظ السجل (CSV)</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setSoundEnabled(!soundEnabled);
+                            if (!soundEnabled) playNotificationChime("order");
+                            setDesktopToolsOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                        >
+                          <span className="flex items-center gap-2">
+                            {soundEnabled ? (
+                              <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                            ) : (
+                              <VolumeX className="h-3.5 w-3.5 text-zinc-400" />
+                            )}
+                            {soundEnabled ? "تنبيه صوتي (مفعل)" : "صامت"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsOnline(!isOnline);
+                            setDesktopToolsOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                        >
+                          <span className="flex items-center gap-2">
+                            {isOnline ? (
+                              <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                            ) : (
+                              <WifiOff className="h-3.5 w-3.5 text-rose-400" />
+                            )}
+                            {isOnline ? "متصل بالسيرفر" : "أوفلاين"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setPrinterModalOpen(true);
+                            setDesktopToolsOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Printer className="h-3.5 w-3.5 text-zinc-300" />
+                            <span>إعدادات الطابعة</span>
+                          </span>
+                          <span className="text-[10px] text-zinc-400">{printerStatusLabel}</span>
+                        </button>
+
+                        {restaurant.slug === "nile-grill" && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              spawnSampleOrder();
+                              setDesktopToolsOpen(false);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-amber-300 hover:bg-white/5 font-black border-t border-white/10 mt-1 pt-2"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>+ أوردر تجريبي</span>
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1683,7 +1730,7 @@ function CloudPOSInner() {
                     </button>
                   ))}
                 </div>
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-xs text-zinc-300/85">
                   {restaurant.kitchenMode === "printer-only"
                     ? `وضع الطابعة ${restaurant.receiptConfig?.paperWidth || "80mm"} (عميل + مطبخ)`
                     : "مربوط بشاشة المطبخ KDS"}
@@ -1699,7 +1746,7 @@ function CloudPOSInner() {
                     <Utensils className="h-3.5 w-3.5" />
                     الطاولات المفتوحة ({openTablesList.length})
                   </span>
-                  <span className="text-[10px] text-zinc-400 font-bold">
+                  <span className="text-[11px] text-zinc-300 font-bold">
                     فاتورة موحدة لكل طاولة حتى التصفية
                   </span>
                 </div>
@@ -1853,10 +1900,10 @@ function CloudPOSInner() {
                         <p className="text-base font-black text-amber-400">
                           {order.total.toFixed(0)} ج.م
                         </p>
-                        <p className="text-[11px] text-zinc-400 flex items-center justify-end gap-1 mt-0.5">
-                          <Clock className="h-3 w-3" /> {minsAgo} د
+                        <p className="text-xs font-semibold text-zinc-300 flex items-center justify-end gap-1 mt-1">
+                          <Clock className="h-3.5 w-3.5 text-amber-400/80" /> {minsAgo} د
                         </p>
-                        <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
+                        <p className="text-[11px] text-zinc-300/90 font-mono mt-0.5">
                           {new Date(order.createdAt).toLocaleString("ar-EG", {
                             day: "2-digit",
                             month: "2-digit",
@@ -4065,7 +4112,7 @@ function CloudPOSInner() {
       />
 
       {/* Bottom Manager Info & Quick Contact Strip */}
-      <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-4 md:pb-12">
+      <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-4 md:pr-24 md:pl-44">
         <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-black text-amber-300">
