@@ -715,8 +715,14 @@ function CloudPOSInner() {
       price: 45,
     };
     const subtotal = sampleDish.price + sampleDrink.price;
-    const vatAmount = Math.round(subtotal * (restaurant.vatRate / 100));
-    const serviceAmount = Math.round(subtotal * (restaurant.serviceRate / 100));
+    const vatAmount =
+      restaurant.vatEnabled === true
+        ? Math.round(subtotal * (restaurant.vatRate / 100))
+        : 0;
+    const serviceAmount =
+      restaurant.serviceEnabled !== false
+        ? Math.round(subtotal * (restaurant.serviceRate / 100))
+        : 0;
     skipNextAutoPrintRef.current = true;
     const created = placeOrder({
       type: "dine-in",
@@ -2088,10 +2094,12 @@ function CloudPOSInner() {
                           <span>-{selectedOrder.discountAmount.toFixed(0)} ج.م</span>
                         </div>
                       )}
-                      <div className="flex justify-between text-zinc-400">
-                        <span>الضريبة ({restaurant.vatRate}%)</span>
-                        <span>{selectedOrder.vatAmount.toFixed(0)} ج.م</span>
-                      </div>
+                      {selectedOrder.vatAmount > 0 && (
+                        <div className="flex justify-between text-zinc-400">
+                          <span>الضريبة ({restaurant.vatRate}%)</span>
+                          <span>{selectedOrder.vatAmount.toFixed(0)} ج.م</span>
+                        </div>
+                      )}
                       {selectedOrder.serviceAmount > 0 && (
                         <div className="flex justify-between text-zinc-400">
                           <span>الخدمة ({restaurant.serviceRate}%)</span>

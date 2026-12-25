@@ -1543,7 +1543,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             (sum, it) => sum + it.unitPrice * it.quantity,
             0
           );
-          const vatEnabled = prev.restaurant.vatEnabled ?? prev.restaurant.vatRate > 0;
+          const vatEnabled = prev.restaurant.vatEnabled === true;
           const serviceEnabled = prev.restaurant.serviceEnabled ?? prev.restaurant.serviceRate > 0;
           const vatAmount = vatEnabled
             ? Math.round((subtotal * prev.restaurant.vatRate) / 100)

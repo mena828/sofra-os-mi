@@ -26,7 +26,7 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   autoCloseWhenShiftClosed: true,
   managerPasscode: "202600",
   vatRate: 14,
-  vatEnabled: true,
+  vatEnabled: false,
   serviceRate: 12,
   serviceEnabled: true,
   deliveryZonesEnabled: true,

@@ -389,7 +389,7 @@ function CustomerMenuPage() {
   const discountAmount = appliedPromo ? Math.round((subtotal * appliedPromo.percent) / 100) : 0;
   const afterDiscount = Math.max(0, subtotal - discountAmount);
   const vatAmount =
-    orderType === "dine-in" && restaurant.vatEnabled !== false
+    orderType === "dine-in" && restaurant.vatEnabled === true
       ? Math.round(afterDiscount * (restaurant.vatRate / 100))
       : 0;
   const serviceAmount =

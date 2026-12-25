@@ -4019,18 +4019,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <label className="text-xs font-bold text-zinc-200">ضريبة القيمة المضافة % (للصالة)</label>
                     <button
                       type="button"
-                      onClick={() => updateRestaurant({ vatEnabled: restaurant.vatEnabled === false })}
+                      onClick={() => updateRestaurant({ vatEnabled: restaurant.vatEnabled !== true })}
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
-                        restaurant.vatEnabled !== false
+                        restaurant.vatEnabled === true
                           ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                           : "bg-zinc-800 text-zinc-400 border border-white/10"
                       }`}
                     >
-                      {restaurant.vatEnabled !== false ? "مفعل ✓" : "معطل"}
+                      {restaurant.vatEnabled === true ? "مفعل ✓" : "معطل"}
                     </button>
                   </div>
                   <NumericInput
-                    disabled={restaurant.vatEnabled === false}
+                    disabled={restaurant.vatEnabled !== true}
                     value={restaurant.vatRate}
                     fallback={0}
                     min={0}

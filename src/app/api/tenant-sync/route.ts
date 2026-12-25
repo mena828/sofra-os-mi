@@ -81,7 +81,12 @@ interface TenantSyncState {
     isOpen?: boolean;
     deliveryPaused?: boolean;
     autoPrintDineIn?: boolean;
+    vatEnabled?: boolean;
+    vatRate?: number;
     vatPercent?: number;
+    taxRate?: number;
+    serviceEnabled?: boolean;
+    serviceRate?: number;
     servicePercent?: number;
     deliveryFee?: number;
     ownerEmail?: string;
@@ -146,7 +151,11 @@ function hasProtectedFieldTampering(
       (inR.plan !== undefined && inR.plan !== exR.plan) ||
       (inR.isOpen !== undefined && inR.isOpen !== exR.isOpen) ||
       (inR.deliveryPaused !== undefined && inR.deliveryPaused !== exR.deliveryPaused) ||
+      (inR.vatEnabled !== undefined && inR.vatEnabled !== exR.vatEnabled) ||
+      (inR.vatRate !== undefined && inR.vatRate !== exR.vatRate) ||
       (inR.vatPercent !== undefined && inR.vatPercent !== exR.vatPercent) ||
+      (inR.serviceEnabled !== undefined && inR.serviceEnabled !== exR.serviceEnabled) ||
+      (inR.serviceRate !== undefined && inR.serviceRate !== exR.serviceRate) ||
       (inR.servicePercent !== undefined && inR.servicePercent !== exR.servicePercent)
     ) {
       return true;
@@ -202,18 +211,24 @@ function recomputeCustomerOrder(
     return sum + ((Number(item.unitPrice) || 0) + addonsSum) * (Number(item.quantity) || 1);
   }, 0);
 
-  const vatRate = Math.max(0, Number(existingState.restaurant?.vatPercent) || 0) / 100;
+  const rCfg = existingState.restaurant;
+  const vatEnabled = rCfg?.vatEnabled === true;
+  const rawVatRate = rCfg?.vatRate ?? rCfg?.vatPercent ?? rCfg?.taxRate ?? 0;
+  const vatRate = vatEnabled ? Math.max(0, Number(rawVatRate) || 0) / 100 : 0;
+
+  const serviceEnabled = rCfg?.serviceEnabled !== false;
+  const rawServiceRate = rCfg?.serviceRate ?? rCfg?.servicePercent ?? 0;
   const serviceRate =
-    order.type === "dine-in"
-      ? Math.max(0, Number(existingState.restaurant?.servicePercent) || 0) / 100
+    order.type === "dine-in" && serviceEnabled
+      ? Math.max(0, Number(rawServiceRate) || 0) / 100
       : 0;
   const discount = Math.min(computedSubtotal, Math.max(0, Number(order.discountAmount) || 0));
   const taxable = Math.max(0, computedSubtotal - discount);
-  const vatAmount = Math.round(taxable * vatRate * 100) / 100;
-  const serviceAmount = Math.round(taxable * serviceRate * 100) / 100;
+  const vatAmount = Math.round(taxable * vatRate);
+  const serviceAmount = Math.round(taxable * serviceRate);
   const deliveryFee =
     order.type === "delivery" ? Math.max(0, Number(order.deliveryFee) || 0) : 0;
-  const total = Math.max(0, Math.round((taxable + vatAmount + serviceAmount + deliveryFee) * 100) / 100);
+  const total = Math.max(0, Math.round(taxable + vatAmount + serviceAmount + deliveryFee));
 
   const allowAutoAccept =
     existingState.restaurant?.autoPrintDineIn === true && order.type === "dine-in";
