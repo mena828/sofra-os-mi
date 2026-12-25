@@ -340,7 +340,7 @@ export function SofraWordmark({
       {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "-0.04em" }}
+        style={{ left: "0%", width: "21%", bottom: "0.02em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
