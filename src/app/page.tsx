@@ -384,8 +384,8 @@ export default function LandingPage() {
             transition={{ duration: 0.45 }}
             className="lg:col-span-6 min-w-0 space-y-6"
           >
-            <div className="flex flex-col items-center w-full lg:w-fit space-y-5">
-              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap lg:self-start lg:mr-3">
+            <div className="flex flex-col items-center lg:items-start w-full space-y-4">
+              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 sm:px-3.5 py-1.5 text-[10.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
@@ -399,21 +399,21 @@ export default function LandingPage() {
                   !isAr
                     ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.85]"
-                    : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
+                    ? "font-hamdy text-center lg:text-right text-[clamp(1.65rem,2.75vw,2.5rem)] leading-[1.55] sm:leading-[1.6]"
+                    : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.35]"
                 }`}
               >
                 {isAr ? (
-                  <>
-                    <span className="block">النظام السحابي</span>
+                  <span className="flex flex-col gap-1.5 sm:gap-2">
+                    <span className="block">النظام السحابي المتكامل</span>
                     <span className="block">
-                      المتكامل لإدارة{" "}
-                      <span className="inline-block py-4 -my-4 px-3 mr-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      لإدارة{" "}
+                      <span className="inline-block py-1 px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         مطعمك أو كافيهك
                       </span>
                     </span>
                     <span className="block">ومضاعفة مبيعاتك</span>
-                  </>
+                  </span>
                 ) : (
                   <>
                     The Complete{" "}
@@ -466,12 +466,12 @@ export default function LandingPage() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 border-t border-white/10">
+              <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-6 border-t border-white/10">
                 {[
                   {
                     num: "0%",
                     label: isAr ? "عمولة على الأوردرات" : "Order Commission",
-                    color: "text-white",
+                    color: "text-zinc-200",
                   },
                   {
                     num: "80mm",
@@ -484,13 +484,18 @@ export default function LandingPage() {
                     color: "text-emerald-400",
                   },
                 ].map((m) => (
-                  <div key={m.num} className="flex flex-col gap-1 py-1 text-center lg:text-start">
+                  <div key={m.num} className="relative pt-7 pb-1 text-center lg:text-start">
                     <span
-                      className={`text-2xl sm:text-3xl lg:text-[36px] font-black leading-[1.2] tracking-tight tabular-nums ${m.color}`}
+                      aria-hidden="true"
+                      style={{
+                        maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
+                        WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
+                      }}
+                      className={`pointer-events-none select-none absolute top-0 right-1/2 translate-x-1/2 lg:translate-x-0 lg:right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
                     >
                       {m.num}
                     </span>
-                    <p className="text-[11px] sm:text-xs font-bold text-zinc-300 leading-snug">
+                    <p className="relative z-10 text-xs sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                       {m.label}
                     </p>
                   </div>
