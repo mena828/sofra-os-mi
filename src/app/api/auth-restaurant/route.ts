@@ -351,6 +351,12 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
+      if (newPassword && storedPass && verifyPassword(newPassword, storedPass)) {
+        return NextResponse.json(
+          { ok: false, error: "كلمة السر الجديدة هي نفس كلمة السر الحالية — أدخل كلمة سر جديدة" },
+          { status: 400 }
+        );
+      }
 
       const updatedState: TenantPersisted = {
         ...match.state,

@@ -654,6 +654,15 @@ export async function POST(req: Request) {
       }
 
       const storedPass = rest.ownerPassword || "";
+      if (storedPass && verifyPassword(newPassword, storedPass)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "كلمة السر الجديدة هي نفس كلمة السر الحالية — أدخل كلمة سر جديدة",
+          },
+          { status: 400 }
+        );
+      }
       let usedOtp = false;
 
       if (body.otpCode) {

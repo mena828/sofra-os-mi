@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useSofra } from "@/lib/store";
-import { KeyRound, MessageSquare, CheckCircle2, AlertTriangle, Lock, X } from "lucide-react";
+import { KeyRound, MessageSquare, CheckCircle2, AlertTriangle, Lock, X, Bell } from "lucide-react";
 
 export function CashierDirectMessagesBanner({
   role = "cashier",
@@ -20,6 +20,7 @@ export function CashierDirectMessagesBanner({
   } = useSofra();
 
   const [now, setNow] = useState(() => Date.now());
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const isDemo = useMemo(() => {
     if (restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo)) return true;
@@ -50,6 +51,21 @@ export function CashierDirectMessagesBanner({
       return !m.readAt || (m.kind === "approval_code" && m.expiresAt && m.expiresAt > now);
     });
   }, [cashierMessages, now]);
+
+  const criticalApprovalMessages = useMemo(
+    () => visibleMessages.filter((m) => m.kind === "approval_code"),
+    [visibleMessages]
+  );
+
+  const normalNoticeMessages = useMemo(
+    () => visibleMessages.filter((m) => m.kind !== "approval_code"),
+    [visibleMessages]
+  );
+
+  const unreadNoticeCount = useMemo(
+    () => normalNoticeMessages.filter((m) => !m.readAt).length,
+    [normalNoticeMessages]
+  );
 
   useEffect(() => {
     for (const m of visibleMessages) {
@@ -113,43 +129,27 @@ export function CashierDirectMessagesBanner({
         </div>
       )}
 
-      {/* Incoming Owner Direct Messages / One-Time 4-Digit Approval Codes */}
-      {visibleMessages.length > 0 && (
+      {/* Critical One-Time 4-Digit Approval Codes (Pinned Top Banner) */}
+      {criticalApprovalMessages.length > 0 && (
         <div dir="rtl" className="print:hidden mx-auto max-w-[1600px] px-3 sm:px-6 pt-2 space-y-2">
-          {visibleMessages.slice(0, 3).map((m) => {
+          {criticalApprovalMessages.slice(0, 3).map((m) => {
             const secsLeft =
-              m.kind === "approval_code" && m.expiresAt
-                ? Math.max(0, Math.floor((m.expiresAt - now) / 1000))
-                : null;
+              m.expiresAt ? Math.max(0, Math.floor((m.expiresAt - now) / 1000)) : null;
             const mm = secsLeft !== null ? String(Math.floor(secsLeft / 60)).padStart(2, "0") : "";
             const ss = secsLeft !== null ? String(secsLeft % 60).padStart(2, "0") : "";
             return (
               <div
                 key={m.id}
-                className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-lg ${
-                  m.kind === "approval_code"
-                    ? "border-amber-400/50 bg-gradient-to-r from-amber-500/15 to-emerald-500/10"
-                    : "border-emerald-400/40 bg-emerald-500/10"
-                }`}
+                className="rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/15 to-emerald-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-lg"
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <div
-                    className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 ${
-                      m.kind === "approval_code"
-                        ? "bg-amber-400/20 text-amber-300"
-                        : "bg-emerald-500/20 text-emerald-300"
-                    }`}
-                  >
-                    {m.kind === "approval_code" ? (
-                      <KeyRound className="h-4 w-4" />
-                    ) : (
-                      <MessageSquare className="h-4 w-4" />
-                    )}
+                  <div className="h-8 w-8 rounded-xl flex items-center justify-center shrink-0 bg-amber-400/20 text-amber-300">
+                    <KeyRound className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-white">
-                        {m.title || "رسالة من الإدارة"}
+                        {m.title || "كود موافقة لمرة واحدة"}
                       </span>
                       <span className="text-[10px] text-zinc-400">• {m.senderName}</span>
                       {secsLeft !== null && (
@@ -166,7 +166,7 @@ export function CashierDirectMessagesBanner({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {m.kind === "approval_code" && m.approvalCode && (
+                  {m.approvalCode && (
                     <span
                       dir="ltr"
                       className="rounded-xl border border-amber-400/60 bg-zinc-950 px-3 py-1.5 font-mono text-base font-black tracking-[0.25em] text-amber-300 tabular-nums"
@@ -188,6 +188,73 @@ export function CashierDirectMessagesBanner({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Normal Manager-to-Cashier Alerts & Messages (Collapsible Floating Bottom Box) */}
+      {normalNoticeMessages.length > 0 && (
+        <div
+          dir="rtl"
+          className="print:hidden fixed bottom-4 left-3 z-40 flex flex-col items-start gap-2"
+        >
+          {drawerOpen && (
+            <div className="w-[min(92vw,340px)] rounded-2xl border border-emerald-400/35 bg-[#0D111A]/95 backdrop-blur-xl p-3.5 shadow-2xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                <div className="flex items-center gap-1.5">
+                  <MessageSquare className="h-4 w-4 text-emerald-400" />
+                  <span className="text-xs font-black text-white">رسائل الإدارة</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  aria-label="إغلاق"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="max-h-60 overflow-y-auto space-y-2 text-xs">
+                {normalNoticeMessages.map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-400">
+                      <span className="font-black text-emerald-300">
+                        {m.title || "رسالة من الإدارة"}
+                      </span>
+                      <span>• {m.senderName}</span>
+                    </div>
+                    <p className="text-zinc-100 leading-relaxed">{m.message}</p>
+                    {!m.readAt && (
+                      <button
+                        type="button"
+                        onClick={() => void ackCashierMessage(m.id, "read", restaurant.nameAr)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-black text-zinc-950 hover:brightness-110"
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>تم الاستلام ✓</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-[#0D111A]/90 backdrop-blur-xl px-3.5 py-2 text-xs font-black text-emerald-200 shadow-lg shadow-black/50 hover:bg-emerald-500/20 transition"
+          >
+            <Bell className="h-4 w-4 text-emerald-400" />
+            <span>رسائل الإدارة</span>
+            {unreadNoticeCount > 0 && (
+              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-400 px-1.5 text-[10px] font-black text-zinc-950">
+                {unreadNoticeCount}
+              </span>
+            )}
+          </button>
         </div>
       )}
     </>

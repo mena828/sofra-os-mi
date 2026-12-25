@@ -784,6 +784,7 @@ export default function OwnerDashboardPage() {
   const [dismissedBroadcastIds, setDismissedBroadcastIds] = useState<string[]>([]);
   const [broadcastTick, setBroadcastTick] = useState<number>(0);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [floatingInboxOpen, setFloatingInboxOpen] = useState(false);
 
   // Developer & Support Contact Modal
   const [supportOpen, setSupportOpen] = useState(false);
@@ -1537,6 +1538,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       {(() => {
         const activeManagerBroadcasts = platformBroadcasts.filter((b) => {
           if (b.audience !== "all" && b.audience !== "managers") return false;
+          // Only critical (maintenance) or general (all) broadcasts pin to the top banner;
+          // normal/light alerts live inside the bottom floating notifications box.
+          if (b.type !== "maintenance" && b.audience !== "all") return false;
           if (!b.expiresAtIso) return true;
           const exp = Date.parse(b.expiresAtIso);
           return Number.isFinite(exp) && exp > broadcastTick;
@@ -2989,6 +2993,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
                       />
                     </div>
+                    {credNewPass.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-white/10 bg-zinc-950/70 p-2 text-[11px]">
+                        {[
+                          { ok: credNewPass.length >= 8, label: "8 أحرف على الأقل" },
+                          { ok: /[A-Z]/.test(credNewPass), label: "حرف كبير (A-Z)" },
+                          { ok: /[a-z]/.test(credNewPass), label: "حرف صغير (a-z)" },
+                          { ok: /[0-9]/.test(credNewPass), label: "رقم (0-9)" },
+                        ].map((rule) => (
+                          <div
+                            key={rule.label}
+                            className={`flex items-center gap-1 font-bold transition-colors ${
+                              rule.ok ? "text-emerald-400" : "text-zinc-500"
+                            }`}
+                          >
+                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            <span>{rule.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {credError && (
                       <p className="text-[11px] font-bold text-rose-300">{credError}</p>
                     )}
@@ -3003,6 +3027,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         setCredMsg(null);
                         if (!credCurrentPass) {
                           setCredError("أدخل كلمة المرور الحالية أولاً.");
+                          return;
+                        }
+                        if (credNewPass && credNewPass === credCurrentPass) {
+                          setCredError("كلمة السر الجديدة هي نفس كلمة السر الحالية — أدخل كلمة سر جديدة");
                           return;
                         }
                         if (
@@ -4755,18 +4783,44 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <p className="text-[11px] text-zinc-400">
                       متابعة شاشات الكاشير والمطبخ المتصلة وإنهاء أي جلسة فوراً (إصدار الجلسة الحالي: v{restaurant.sessionVersion || 1})
                     </p>
+                    <p className="text-[10px] text-emerald-300/90 mt-1">
+                      ملاحظة: عند إنهاء جلسة أي جهاز، يُخرج فوراً ويحتاج فقط إلى إعادة تسجيل الدخول على نفس الشاشة للعمل مجدداً.
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await revokeDeviceSession({ revokeAll: true });
-                      setExportStatus(ok ? "✓ تم تسجيل خروج جميع الأجهزة وإيقاف الجلسات فوراً" : "تعذر إنهاء الجلسات");
-                      setTimeout(() => setExportStatus(null), 3500);
-                    }}
-                    className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-black text-rose-300 hover:bg-rose-500/25 transition"
-                  >
-                    تسجيل خروج جميع الأجهزة
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const posPin = restaurant.screenPins?.pos || (isDemoMode ? "1122" : "غير محدد");
+                        const kdsPin = restaurant.screenPins?.kds || (isDemoMode ? "3344" : "غير محدد");
+                        const queuePin = restaurant.screenPins?.queue || (isDemoMode ? "5566" : "غير محدد");
+                        const summary = [
+                          `روابط ورموز شاشات ${restaurant.nameAr}:`,
+                          `POS: ${baseUrl}/pos?access=pin | PIN: ${posPin}`,
+                          `KDS: ${baseUrl}/kds?access=pin | PIN: ${kdsPin}`,
+                          `Queue: ${baseUrl}/queue?access=pin | PIN: ${queuePin}`,
+                        ].join("\n");
+                        navigator.clipboard?.writeText(summary);
+                        setExportStatus("✓ تم نسخ روابط وبيانات دخول الشاشات");
+                        setTimeout(() => setExportStatus(null), 3500);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/20 transition"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>نسخ بيانات دخول الشاشات</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await revokeDeviceSession({ revokeAll: true });
+                        setExportStatus(ok ? "✓ تم تسجيل خروج جميع الأجهزة وإيقاف الجلسات فوراً" : "تعذر إنهاء الجلسات");
+                        setTimeout(() => setExportStatus(null), 3500);
+                      }}
+                      className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-black text-rose-300 hover:bg-rose-500/25 transition"
+                    >
+                      تسجيل خروج جميع الأجهزة
+                    </button>
+                  </div>
                 </div>
 
                 {deviceSessions.length === 0 ? (
@@ -4809,32 +4863,129 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
                 )}
 
-                {/* Per-View Standalone PWAs */}
-                <div className="pt-3 border-t border-white/10 space-y-2">
-                  <div className="text-xs font-black text-amber-300">
-                    تثبيت كل شاشة كتطبيق مستقل (Standalone Per-View PWA)
+                {/* Per-View Screen Access & Unified Install Guard */}
+                <div className="pt-3 border-t border-white/10 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-black text-amber-300">
+                        تثبيت كل الشاشات كتطبيق مستقل (روابط أجهزة الموظفين)
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        انسخ رابط الشاشة وافتحه على جهاز الكاشير أو المطبخ المخصص — لا يتم فتح شاشات الموظفين أو تثبيتها على جهاز المدير لتجنب التداخل.
+                      </p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="grid gap-3 md:grid-cols-3 text-xs">
                     {[
-                      { label: "تطبيق الكاشير (POS)", href: "/pos", manifest: "/api/manifest?screen=pos" },
-                      { label: "تطبيق المطبخ (KDS)", href: "/kds", manifest: "/api/manifest?screen=kds" },
-                      { label: "شاشة الانتظار (Queue)", href: "/queue", manifest: "/api/manifest?screen=queue" },
-                      { label: "لوحة المدير (Admin)", href: "/dashboard", manifest: "/api/manifest?screen=dashboard" },
-                    ].map((app) => (
-                      <a
-                        key={app.href}
-                        href={app.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-center font-bold text-emerald-200 hover:bg-emerald-500/20 transition"
-                      >
-                        {app.label}
-                      </a>
-                    ))}
+                      {
+                        key: "pos" as const,
+                        label: "شاشة الكاشير (POS)",
+                        path: "/pos?access=pin",
+                        icon: Monitor,
+                        accent: "border-amber-400/30 bg-amber-500/[0.04]",
+                      },
+                      {
+                        key: "kds" as const,
+                        label: "شاشة المطبخ (KDS)",
+                        path: "/kds?access=pin",
+                        icon: ChefHat,
+                        accent: "border-rose-400/30 bg-rose-500/[0.04]",
+                      },
+                      {
+                        key: "queue" as const,
+                        label: "شاشة الانتظار (Queue)",
+                        path: "/queue?access=pin",
+                        icon: Tv,
+                        accent: "border-emerald-400/30 bg-emerald-500/[0.04]",
+                      },
+                    ].map((scr) => {
+                      const ScrIcon = scr.icon;
+                      const fullScreenLink = `${baseUrl}${scr.path}`;
+                      const scrPin =
+                        restaurant.screenPins?.[scr.key] ||
+                        (isDemoMode
+                          ? scr.key === "kds"
+                            ? "3344"
+                            : scr.key === "queue"
+                            ? "5566"
+                            : "1122"
+                          : "");
+                      return (
+                        <div
+                          key={scr.key}
+                          className={`rounded-2xl border p-3.5 space-y-2.5 ${scr.accent}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-white flex items-center gap-1.5">
+                              <ScrIcon className="h-4 w-4 text-amber-300 shrink-0" />
+                              <span>{scr.label}</span>
+                            </span>
+                            <span className="font-mono text-[10px] text-zinc-400" dir="ltr">
+                              /{scr.key}
+                            </span>
+                          </div>
+
+                          <div className="rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] text-zinc-300 truncate" dir="ltr">
+                              {fullScreenLink}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(fullScreenLink);
+                                setCopiedLink(`guard-${scr.key}`);
+                                setTimeout(() => setCopiedLink(null), 1500);
+                              }}
+                              className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-black text-zinc-950 hover:brightness-110 transition"
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>{copiedLink === `guard-${scr.key}` ? "تم النسخ" : "نسخ الرابط"}</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1">
+                              <label className="block text-[10px] text-zinc-400 mb-0.5">
+                                كود PIN للشاشة
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={6}
+                                dir="ltr"
+                                placeholder="4-6 أرقام"
+                                value={scrPin}
+                                onChange={(e) => {
+                                  const nextPin = e.target.value;
+                                  if (!isDemoMode && nextPin.trim() === "202600") return;
+                                  updateRestaurant({
+                                    screenPins: {
+                                      pos: restaurant.screenPins?.pos || (isDemoMode ? "1122" : ""),
+                                      kds: restaurant.screenPins?.kds || (isDemoMode ? "3344" : ""),
+                                      queue: restaurant.screenPins?.queue || (isDemoMode ? "5566" : ""),
+                                      [scr.key]: nextPin,
+                                    },
+                                  });
+                                }}
+                                className="w-full rounded-lg border border-white/10 bg-zinc-950 px-2 py-1 font-mono text-xs font-black text-amber-300 text-center"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab("staff")}
+                              className="mt-4 shrink-0 inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                            >
+                              <Users className="h-3 w-3 text-emerald-300" />
+                              <span>حسابات الموظفين</span>
+                            </button>
+                          </div>
+
+                          <p className="text-[10px] text-zinc-400 leading-relaxed">
+                            عند فتح الرابط على جهاز الموظف وتسجيل الدخول، يظل الموظف مقيداً داخل هذه الشاشة فقط حتى يضغط «تسجيل الخروج».
+                          </p>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <p className="text-[11px] text-zinc-400">
-                    افتح رابط الشاشة المطلوبة واضغط «تثبيت التطبيق» في Chrome/Edge. على iPhone/iPad (Safari): اضغط زر المشاركة (Share) ثم «إضافة إلى الشاشة الرئيسية».
-                  </p>
                 </div>
               </div>
 
@@ -8343,6 +8494,115 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
         )}
       </AnimatePresence>
+
+      {/* Non-intrusive Bottom Floating Notifications Button & Collapsible Box */}
+      {(() => {
+        const activeAlerts = platformBroadcasts.filter(
+          (b) =>
+            (b.audience === "all" || b.audience === "managers") &&
+            (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick)
+        );
+        const unreadBadgeCount =
+          activeAlerts.length +
+          (restaurant.directNotice?.message ? 1 : 0) +
+          (pendingUpgrade ? 1 : 0) +
+          (recentBillingDecision ? 1 : 0) +
+          supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length;
+
+        return (
+          <div
+            dir="rtl"
+            className="no-print fixed bottom-[66px] left-3 lg:bottom-6 lg:right-6 lg:left-auto z-40 flex flex-col items-start gap-2"
+          >
+            {floatingInboxOpen && (
+              <div className="w-[min(92vw,340px)] rounded-2xl border border-amber-400/35 bg-[#0D111A]/95 backdrop-blur-xl p-3.5 shadow-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                  <div className="flex items-center gap-1.5">
+                    <Bell className="h-4 w-4 text-amber-400" />
+                    <span className="text-xs font-black text-white">صندوق الإشعارات والرسائل</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFloatingInboxOpen(false)}
+                    className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+                    aria-label="إغلاق"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="max-h-56 overflow-y-auto space-y-2 text-[11px]">
+                  {restaurant.directNotice?.message && (
+                    <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-2.5 space-y-0.5">
+                      <span className="font-black text-sky-300 block">رسالة مباشرة / الدعم الفني</span>
+                      <p className="text-zinc-100 leading-relaxed">{restaurant.directNotice.message}</p>
+                    </div>
+                  )}
+                  {activeAlerts.map((b) => (
+                    <div
+                      key={b.id}
+                      className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5 space-y-0.5"
+                    >
+                      <span className="font-black text-amber-300 block">
+                        {b.type === "maintenance"
+                          ? "تنويه صيانة"
+                          : b.type === "alert"
+                          ? "تنبيه"
+                          : "إعلان الإدارة"}
+                      </span>
+                      <p className="text-zinc-100 leading-relaxed">{b.message}</p>
+                    </div>
+                  ))}
+                  {cashierMessages.slice(0, 3).map((cm) => (
+                    <div
+                      key={cm.id}
+                      className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-bold text-white block truncate">
+                          {cm.kind === "approval_code" ? `[كود ${cm.approvalCode}] ` : ""}
+                          {cm.message}
+                        </span>
+                        <span className="text-[10px] text-zinc-400">
+                          {cm.readAt ? "تمت القراءة ✓✓" : cm.deliveredAt ? "وصلت ✓" : "مرسلة للكاشير"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                  {unreadBadgeCount === 0 && cashierMessages.length === 0 && (
+                    <p className="py-3 text-center text-zinc-400">لا توجد إشعارات جديدة حالياً.</p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFloatingInboxOpen(false);
+                    setInboxOpen(true);
+                  }}
+                  className="w-full rounded-xl bg-amber-500 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  فتح صندوق الرسائل وإرسال تنبيه للكاشير
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setFloatingInboxOpen((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#0D111A]/90 backdrop-blur-xl px-3.5 py-2 text-xs font-black text-amber-200 shadow-lg shadow-black/50 hover:bg-amber-500/20 transition"
+            >
+              <Bell className="h-4 w-4 text-amber-400" />
+              <span className="hidden sm:inline">الإشعارات</span>
+              {unreadBadgeCount > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-black text-zinc-950">
+                  {unreadBadgeCount}
+                </span>
+              )}
+            </button>
+          </div>
+        );
+      })()}
 
       <MelorAiWidget
         orbBottomClass="bottom-[66px] lg:bottom-14"

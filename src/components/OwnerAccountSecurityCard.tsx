@@ -299,10 +299,42 @@ export function OwnerAccountSecurityCard({
     }
   };
 
+  const pwChecks = {
+    len: pwNew.length >= 8,
+    upper: /[A-Z]/.test(pwNew),
+    lower: /[a-z]/.test(pwNew),
+    digit: /[0-9]/.test(pwNew),
+    match: pwNew.length > 0 && pwNew === pwConfirm,
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pwBusy) return;
     setPwMsg(null);
-    if (pwNew !== pwConfirm) {
+    if (pwMethod === "password" && hasPassword) {
+      if (!pwCurrent) {
+        setPwMsg({ type: "err", text: "أدخل كلمة المرور الحالية أولاً" });
+        return;
+      }
+      if (pwNew && pwNew === pwCurrent) {
+        setPwMsg({
+          type: "err",
+          text: "كلمة السر الجديدة هي نفس كلمة السر الحالية — أدخل كلمة سر جديدة",
+        });
+        return;
+      }
+    } else if (pwOtpCode.trim().length !== 6) {
+      setPwMsg({ type: "err", text: "أدخل كود التحقق المكون من 6 أرقام أولاً" });
+      return;
+    }
+    if (!pwChecks.len || !pwChecks.upper || !pwChecks.lower || !pwChecks.digit) {
+      setPwMsg({
+        type: "err",
+        text: "كلمة المرور الجديدة يجب أن تستوفي جميع الشروط (8+ أحرف، حرف كبير، حرف صغير، رقم)",
+      });
+      return;
+    }
+    if (!pwChecks.match) {
       setPwMsg({ type: "err", text: "كلمتا المرور غير متطابقتين" });
       return;
     }
@@ -624,6 +656,7 @@ export function OwnerAccountSecurityCard({
       {/* Change Password Panel */}
       {changePwOpen && !isDemoMode && (
         <form
+          noValidate
           onSubmit={handleChangePassword}
           className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.04] p-4 space-y-3 text-xs"
         >
@@ -702,9 +735,8 @@ export function OwnerAccountSecurityCard({
               <label className="block text-[11px] text-zinc-400 mb-1">كلمة المرور الجديدة</label>
               <input
                 type="password"
-                required
                 dir="ltr"
-                minLength={8}
+                autoComplete="new-password"
                 value={pwNew}
                 onChange={(e) => setPwNew(e.target.value)}
                 placeholder="8+ أحرف (A-z + 0-9)"
@@ -715,15 +747,34 @@ export function OwnerAccountSecurityCard({
               <label className="block text-[11px] text-zinc-400 mb-1">تأكيد كلمة المرور الجديدة</label>
               <input
                 type="password"
-                required
                 dir="ltr"
-                minLength={8}
+                autoComplete="new-password"
                 value={pwConfirm}
                 onChange={(e) => setPwConfirm(e.target.value)}
                 placeholder="••••••••"
                 className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-zinc-950/70 p-2.5 text-[11px]">
+            {[
+              { ok: pwChecks.len, label: "8 أحرف على الأقل" },
+              { ok: pwChecks.upper, label: "حرف كبير (A-Z)" },
+              { ok: pwChecks.lower, label: "حرف صغير (a-z)" },
+              { ok: pwChecks.digit, label: "رقم واحد (0-9)" },
+              { ok: pwChecks.match, label: "تطابق كلمتي المرور" },
+            ].map((rule) => (
+              <div
+                key={rule.label}
+                className={`flex items-center gap-1.5 font-bold transition-colors ${
+                  rule.ok ? "text-emerald-400" : "text-zinc-500"
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>{rule.label}</span>
+              </div>
+            ))}
           </div>
 
           <button

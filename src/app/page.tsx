@@ -407,9 +407,9 @@ export default function LandingPage() {
                   <>
                     <span className="block overflow-visible">النظام السحابي</span>
                     <span className="block overflow-visible">
-                      <span className="text-white">المتكامل</span>{" "}
-                      <span className="text-emerald-400">لإدارة</span>{" "}
-                      <span className="text-amber-400">مطعمك</span>
+                      <span className="inline-block overflow-visible text-white me-3 sm:me-5">المتكامل</span>
+                      <span className="inline-block overflow-visible text-emerald-400 me-1.5 sm:me-2.5">لإدارة</span>
+                      <span className="inline-block overflow-visible text-amber-400">مطعمك</span>
                     </span>
                     <span className="block overflow-visible">ومضاعفة مبيعاتك</span>
                   </>
