@@ -534,6 +534,87 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
+  // Re-evaluate demo/slug isolation on client-side Next.js route transitions (e.g. clicking "تجريب الكاشير" on /)
+  useEffect(() => {
+    if (!hydrated || typeof window === "undefined") return;
+    const syncRouteMode = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const path = window.location.pathname || "/";
+      const wantsDemo =
+        sp.get("demo") === "1" ||
+        sp.get("slug")?.trim().toLowerCase() === DEFAULT_RESTAURANT.slug ||
+        path === `/m/${DEFAULT_RESTAURANT.slug}`;
+
+      if (wantsDemo && state.restaurant.slug !== DEFAULT_RESTAURANT.slug) {
+        let sandboxOrders = buildFreshDemoOrders();
+        let sandboxWaiterCalls: WaiterCall[] = [];
+        let sandboxNextOrder = 108;
+        let sandboxShift: ShiftState = { ...initialPersistedState.shift, isOpen: false };
+        try {
+          const rawSandbox = sessionStorage.getItem(DEMO_SANDBOX_KEY);
+          if (rawSandbox) {
+            const parsedSandbox = JSON.parse(rawSandbox) as {
+              orders?: Order[];
+              waiterCalls?: WaiterCall[];
+              nextOrderNumber?: number;
+              shift?: ShiftState;
+            };
+            if (Array.isArray(parsedSandbox.orders)) sandboxOrders = parsedSandbox.orders;
+            if (Array.isArray(parsedSandbox.waiterCalls)) sandboxWaiterCalls = parsedSandbox.waiterCalls;
+            if (typeof parsedSandbox.nextOrderNumber === "number") sandboxNextOrder = parsedSandbox.nextOrderNumber;
+            if (parsedSandbox.shift && typeof parsedSandbox.shift === "object") sandboxShift = parsedSandbox.shift;
+          }
+        } catch {
+          // ignore
+        }
+        setState({
+          ...initialPersistedState,
+          restaurant: { ...DEFAULT_RESTAURANT, is_demo: true, isOpen: true },
+          shift: sandboxShift,
+          orders: sandboxOrders,
+          waiterCalls: sandboxWaiterCalls,
+          nextOrderNumber: sandboxNextOrder,
+        });
+        setRemoteSynced(true);
+        return;
+      }
+
+      if (!wantsDemo && !path.startsWith("/m/") && state.restaurant.slug === DEFAULT_RESTAURANT.slug) {
+        try {
+          const activeRealSlug = localStorage.getItem("sofra_active_slug");
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (activeRealSlug && activeRealSlug !== DEFAULT_RESTAURANT.slug && raw) {
+            const parsed = JSON.parse(raw) as PersistedState;
+            if (parsed?.restaurant?.slug === activeRealSlug) {
+              setState(parsed);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    syncRouteMode();
+    const origPush = window.history.pushState;
+    const origReplace = window.history.replaceState;
+    const onNav = () => setTimeout(syncRouteMode, 0);
+    window.history.pushState = function (...args) {
+      origPush.apply(this, args);
+      onNav();
+    };
+    window.history.replaceState = function (...args) {
+      origReplace.apply(this, args);
+      onNav();
+    };
+    window.addEventListener("popstate", onNav);
+    return () => {
+      window.history.pushState = origPush;
+      window.history.replaceState = origReplace;
+      window.removeEventListener("popstate", onNav);
+    };
+  }, [hydrated, state.restaurant.slug]);
+
   // BroadcastChannel + storage event + Supabase Cloud Realtime Sync
   useEffect(() => {
     if (!hydrated) return;
