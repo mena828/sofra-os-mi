@@ -299,19 +299,19 @@ export default function LandingPage() {
         </div>
       )}
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
-        <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            <SofraBrandLogo className="h-10 w-10 sm:h-12 sm:w-12" />
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-2.5 sm:px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <SofraBrandLogo className="h-9 w-9 sm:h-12 sm:w-12" />
             <div className="flex items-center gap-1.5 sm:gap-2.5">
               {isAr ? (
-                <SofraWordmark className="text-[22px] sm:text-[26px] translate-y-[0.04em]" />
+                <SofraWordmark className="text-[20px] sm:text-[26px] translate-y-[0.04em]" />
               ) : (
                 <span className="font-agoka text-xl sm:text-2xl leading-none tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
                   Sofra
                 </span>
               )}
               {isAr && (
-                <span className="inline-flex items-center font-agoka text-[15px] sm:text-[20px] leading-none -translate-y-[0.04em] tracking-wide text-[#E5B85B]">
+                <span className="inline-flex items-center font-agoka text-[14px] sm:text-[20px] leading-none -translate-y-[0.04em] tracking-wide text-[#E5B85B]">
                   Sofra
                 </span>
               )}
