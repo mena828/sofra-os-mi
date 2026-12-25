@@ -21,9 +21,21 @@ export function CashierDirectMessagesBanner({
 
   const [now, setNow] = useState(() => Date.now());
 
+  const isDemo = useMemo(() => {
+    if (restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo)) return true;
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("demo") === "1" || sp.get("slug")?.trim().toLowerCase() === "nile-grill") {
+        return true;
+      }
+    }
+    return false;
+  }, [restaurant.slug, restaurant.is_demo]);
+
   useEffect(() => {
+    if (isDemo) return;
     void registerCurrentDeviceSession(role);
-  }, [registerCurrentDeviceSession, role]);
+  }, [isDemo, registerCurrentDeviceSession, role]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -49,8 +61,8 @@ export function CashierDirectMessagesBanner({
 
   return (
     <>
-      {/* Remote Session Revoked Lock Overlay */}
-      {sessionRevokedNotice && (
+      {/* Remote Session Revoked Lock Overlay (strictly non-demo tenants) */}
+      {sessionRevokedNotice && !isDemo && (
         <div
           dir="rtl"
           className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex items-center justify-center p-6"

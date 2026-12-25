@@ -304,7 +304,7 @@ export function SofraWordmark({
     <span
       dir="rtl"
       aria-label="سُفرة من أسوان"
-      className={`relative inline-block font-black tracking-tight leading-[1.48] pt-[0.08em] select-none ${
+      className={`relative inline-block font-black tracking-tight leading-[1.55] pt-[0.08em] select-none ${
         isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
       } ${className}`}
     >
@@ -319,36 +319,36 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان": single unsplit Arabic word so hamza & ligatures render crisply at 1x and 2x */}
+      {/* Integrated "أسوان": clean visible gap below "س" with full unclipped hamza */}
       <span
         aria-hidden="true"
-        style={{ right: "2%", width: "54%", bottom: "-0.02em" }}
+        style={{ right: "2%", width: "54%", bottom: "-0.03em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.265em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.235em", lineHeight: 1.5 }}
           className={
             isDesign2
-              ? "inline-block pb-[0.14em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pb-[0.14em] font-black text-white whitespace-nowrap tracking-normal"
+              ? "inline-block pb-[0.1em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+              : "inline-block pb-[0.1em] font-black text-white whitespace-nowrap tracking-normal"
           }
         >
           أســـوان
         </span>
       </span>
 
-      {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
+      {/* Integrated "من": raised slightly so bottom of "م" aligns with bottom curve of "ر" */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "-0.02em" }}
+        style={{ left: "0%", width: "21%", bottom: "0.02em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.255em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.235em", lineHeight: 1.5 }}
           className={
             isDesign2
-              ? "inline-block pb-[0.14em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pb-[0.14em] font-black text-amber-200 whitespace-nowrap"
+              ? "inline-block pb-[0.1em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+              : "inline-block pb-[0.1em] font-black text-amber-200 whitespace-nowrap"
           }
         >
           مــن

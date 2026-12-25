@@ -548,11 +548,17 @@ export async function POST(req: Request) {
     const isAuthenticated = isOwner || isAdmin;
 
     if (action === "register_session") {
+      if (slug === "nile-grill") {
+        return NextResponse.json({ ok: true, demo: true, sessionVersion: 1 });
+      }
       if (!isAuthenticated) {
         return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const existing = await fetchTenantState<TenantSyncState>(slug);
       if (!existing?.state) return NextResponse.json({ ok: false }, { status: 404 });
+      if (existing.state.restaurant?.is_demo) {
+        return NextResponse.json({ ok: true, demo: true, sessionVersion: 1 });
+      }
       const sessions = Array.isArray((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions)
         ? ((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions as ConnectedDeviceSession[])
         : [];
@@ -941,7 +947,14 @@ export async function POST(req: Request) {
     }
 
     // Case 3: Authenticated Owner / Staff / Super Admin
-    // Enforce server-side device/session revocation (401)
+    // Demo tenant ("nile-grill" / is_demo) is ephemeral client-side for public visitors:
+    // never return 401 sessionRevoked and never overwrite canonical seed from public visitors.
+    const isDemoTenant = slug === "nile-grill" || Boolean(existing.state.restaurant?.is_demo);
+    if (!isAdmin && isDemoTenant) {
+      return NextResponse.json({ configured: true, ok: true, demo: true });
+    }
+
+    // Enforce server-side device/session revocation (401) for real non-demo tenants
     if (!isAdmin) {
       const devId = deviceSessionId || req.headers.get("x-sofra-device-id") || "";
       const rawVer = clientSessionVersion ?? Number(req.headers.get("x-sofra-session-version") || "0");

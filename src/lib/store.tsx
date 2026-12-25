@@ -39,6 +39,17 @@ const DEMO_SANDBOX_KEY = "sofra_demo_sandbox_v1";
 function isDemoRestaurant(r?: { slug?: string; is_demo?: boolean } | null): boolean {
   return Boolean(r && (r.slug === "nile-grill" || r.is_demo));
 }
+
+function isUrlDemoMode(): boolean {
+  if (typeof window === "undefined") return false;
+  const sp = new URLSearchParams(window.location.search);
+  const path = window.location.pathname || "/";
+  return (
+    sp.get("demo") === "1" ||
+    sp.get("slug")?.trim().toLowerCase() === DEFAULT_RESTAURANT.slug ||
+    path === `/m/${DEFAULT_RESTAURANT.slug}`
+  );
+}
 const CHANNEL_NAME = "sofra_os_realtime_sync";
 const OFFLINE_QUEUE_KEY = "sofra_offline_sync_queue";
 const MAX_OFFLINE_QUEUE_ITEMS = 25;
@@ -534,6 +545,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore sessionStorage errors
       }
+      setSessionRevokedNotice(null);
       setState({
         ...initialPersistedState,
         restaurant: {
@@ -596,6 +608,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         sp.get("demo") === "1" ||
         sp.get("slug")?.trim().toLowerCase() === DEFAULT_RESTAURANT.slug ||
         path === `/m/${DEFAULT_RESTAURANT.slug}`;
+
+      if (wantsDemo) {
+        setSessionRevokedNotice(null);
+      }
 
       if (wantsDemo && state.restaurant.slug !== DEFAULT_RESTAURANT.slug) {
         let sandboxOrders = buildFreshDemoOrders();
@@ -741,7 +757,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
     // 2. Low-bandwidth fallback check (only when tab is visible & online, sends ?since= so unchanged = 17 bytes)
     const syncOnce = async (forceRealtimeTrigger = false) => {
-      if (disposed || pollingStopped || !isVisibleAndOnline()) {
+      if (isDemo || disposed || pollingStopped || !isVisibleAndOnline()) {
         clearFallbackTimer();
         return;
       }
@@ -910,7 +926,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribeBus = subscribeRealtimeConfig(
       (ev) => {
-        if (ev.topic === "session_revoked") {
+        if (ev.topic === "session_revoked" && !isDemo && !isUrlDemoMode()) {
           setSessionRevokedNotice("تم إنهاء جلسة هذا الجهاز من قِبل المدير — يرجى إعادة التحقق.");
           try {
             sessionStorage.removeItem(`sofra_pin_ok_${state.restaurant.slug}`);
@@ -919,7 +935,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             // ignore
           }
         }
-        void syncOnce(true);
+        if (!isDemo) {
+          void syncOnce(true);
+        }
       },
       {
         topics: [
@@ -2317,7 +2335,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
   const registerCurrentDeviceSession = useCallback(
     async (role: "owner" | "cashier" | "kitchen" | "queue", deviceLabel?: string) => {
-      if (isDemoRestaurant(state.restaurant)) return;
+      if (isDemoRestaurant(state.restaurant) || isUrlDemoMode()) return;
       const devId = getOrCreateDeviceSessionId();
       const label =
         deviceLabel ||
