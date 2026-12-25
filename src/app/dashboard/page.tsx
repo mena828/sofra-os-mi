@@ -86,6 +86,8 @@ import {
   Megaphone,
   Wrench,
   AlertTriangle,
+  MoreHorizontal,
+  BellRing,
 } from "lucide-react";
 
 type TabId =
@@ -208,10 +210,217 @@ export default function OwnerDashboardPage() {
     reorderCategories,
     refreshRemoteNow,
     resetDemoData,
+    cancellationRequests,
+    shiftTimeline,
+    resolveCancellationRequest,
   } = useSofra();
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  // Per-Device Web Push & Browser Notification State
+  const [deviceNotifPerm, setDeviceNotifPerm] = useState<
+    "granted" | "denied" | "default" | "unsupported"
+  >("default");
+  const [devicePushSubscribed, setDevicePushSubscribed] = useState(false);
+  const [deviceNotifDismissed, setDeviceNotifDismissed] = useState(false);
+  const [deviceIsIosNeedsInstall, setDeviceIsIosNeedsInstall] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  const [enablingNotif, setEnablingNotif] = useState(false);
+
+  // One-Time 4-Digit Approval Code Generator State
+  const [generatedOtpCode, setGeneratedOtpCode] = useState<string | null>(null);
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number>(0);
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState<number>(0);
+  const [otpGenerating, setOtpGenerating] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const lastSeenPendingReqRef = React.useRef<string | null>(null);
+  const lastSeenTimelineRef = React.useRef<string | null>(null);
+  const lastSeenOrderRef = React.useRef<string | null>(null);
+  const lastSeenCheckCallRef = React.useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const ua = navigator.userAgent || "";
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isStandalone =
+      Boolean((navigator as { standalone?: boolean }).standalone) ||
+      window.matchMedia?.("(display-mode: standalone)").matches;
+    if (isIos && !isStandalone) {
+      setDeviceIsIosNeedsInstall(true);
+    }
+    if (typeof Notification === "undefined") {
+      setDeviceNotifPerm("unsupported");
+      return;
+    }
+    setDeviceNotifPerm(Notification.permission);
+
+    fetch("/api/push")
+      .then((r) => r.json())
+      .then(async (data: { vapidConfigured?: boolean; publicKey?: string | null }) => {
+        if (data.publicKey) setVapidPublicKey(data.publicKey);
+        if (
+          Notification.permission === "granted" &&
+          "serviceWorker" in navigator &&
+          data.publicKey
+        ) {
+          const reg = await navigator.serviceWorker.ready.catch(() => null);
+          const existingSub = await reg?.pushManager?.getSubscription().catch(() => null);
+          if (existingSub) {
+            setDevicePushSubscribed(true);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!otpExpiresAt) {
+      setOtpSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((otpExpiresAt - Date.now()) / 1000));
+      setOtpSecondsLeft(left);
+      if (left <= 0) {
+        setGeneratedOtpCode(null);
+        setOtpExpiresAt(0);
+      }
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [otpExpiresAt]);
+
+  const urlBase64ToUint8Array = (base64String: string) => {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = window.atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  };
+
+  const enableDeviceNotifications = async () => {
+    if (typeof Notification === "undefined") {
+      setDeviceNotifPerm("unsupported");
+      return;
+    }
+    setEnablingNotif(true);
+    try {
+      const perm = await Notification.requestPermission();
+      setDeviceNotifPerm(perm);
+      if (perm === "granted" && "serviceWorker" in navigator && vapidPublicKey) {
+        const reg = await navigator.serviceWorker.ready.catch(() => null);
+        if (reg?.pushManager) {
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) {
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+            });
+          }
+          const json = sub.toJSON();
+          if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
+            await fetch("/api/push", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "subscribe",
+                slug: restaurant.slug,
+                deviceLabel: /mobile|android|iphone/i.test(navigator.userAgent)
+                  ? "موبايل المدير"
+                  : "جهاز المدير",
+                subscription: json,
+              }),
+            });
+            setDevicePushSubscribed(true);
+          }
+        }
+      }
+    } catch {
+      // fallback gracefully to in-app toast
+    } finally {
+      setEnablingNotif(false);
+    }
+  };
+
+  const handleGenerateOtp = async () => {
+    setOtpGenerating(true);
+    setOtpError(null);
+    try {
+      const res = await fetch("/api/pos-approval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "generate",
+          slug: restaurant.slug,
+          createdBy: restaurant.ownerName || "المدير",
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        expiresAt?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.code) {
+        setOtpError(data.error || "تعذر توليد الكود");
+        return;
+      }
+      setGeneratedOtpCode(data.code);
+      setOtpExpiresAt(data.expiresAt || Date.now() + 120_000);
+    } catch {
+      setOtpError("تعذر الاتصال بالخادم لتوليد الكود");
+    } finally {
+      setOtpGenerating(false);
+    }
+  };
+
+  // Trigger Browser Notification + Chime on new governance requests, post-prep cancels, new orders, and check requests
+  useEffect(() => {
+    const fireAlert = (title: string, body: string) => {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try {
+          new Notification(title, { body, icon: "/images/logo.jpg" });
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const pendingReq = (cancellationRequests || []).find((r) => r.status === "pending");
+    if (pendingReq && lastSeenPendingReqRef.current && pendingReq.id !== lastSeenPendingReqRef.current) {
+      fireAlert(
+        pendingReq.actionType === "comp" ? "طلب موافقة ضيافة" : "طلب موافقة إلغاء",
+        `أوردر #${pendingReq.orderNumber} — ${pendingReq.reason}`
+      );
+    }
+    if (pendingReq) lastSeenPendingReqRef.current = pendingReq.id;
+
+    const latestReviewTl = (shiftTimeline || []).find((t) => t.needsReview);
+    if (latestReviewTl && lastSeenTimelineRef.current && latestReviewTl.id !== lastSeenTimelineRef.current) {
+      fireAlert(
+        "تنبيه مراجعة — وضع مرن",
+        `أوردر #${latestReviewTl.orderNumber || ""} — ${latestReviewTl.reason}`
+      );
+    }
+    if (latestReviewTl) lastSeenTimelineRef.current = latestReviewTl.id;
+
+    const latestPendingOrder = orders.find((o) => o.status === "pending");
+    if (latestPendingOrder && lastSeenOrderRef.current && latestPendingOrder.id !== lastSeenOrderRef.current) {
+      fireAlert("طلب جديد", `أوردر #${latestPendingOrder.orderNumber} — ${latestPendingOrder.total} ج.م`);
+    }
+    if (latestPendingOrder) lastSeenOrderRef.current = latestPendingOrder.id;
+
+    const latestCheckCall = waiterCalls.find(
+      (w) => !w.resolved && (w.kind === "check_request" || w.reason === "check_request" || w.reason === "bill")
+    );
+    if (latestCheckCall && lastSeenCheckCallRef.current && latestCheckCall.id !== lastSeenCheckCallRef.current) {
+      fireAlert("طلب الحساب", `ترابيزة ${latestCheckCall.tableNumber} تطلب الحساب`);
+    }
+    if (latestCheckCall) lastSeenCheckCallRef.current = latestCheckCall.id;
+  }, [cancellationRequests, shiftTimeline, orders, waiterCalls]);
   const [managerPinDraft, setManagerPinDraft] = useState("");
   const [managerPinSaved, setManagerPinSaved] = useState<string | null>(null);
   const [credCurrentPass, setCredCurrentPass] = useState("");
@@ -1460,7 +1669,65 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-9 space-y-6 min-w-0 pb-28 lg:pb-16">
+        <main className="lg:col-span-9 space-y-6 min-w-0 pb-24 lg:pb-10">
+          {/* Per-Device Notification Status Banner */}
+          {!deviceNotifDismissed && (
+            <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 via-[#111622] to-[#0E1117] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <BellRing className="h-5 w-5 text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs font-black text-white">تفعيل إشعارات هذا الجهاز</p>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        deviceNotifPerm === "granted"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : deviceNotifPerm === "denied"
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-amber-500/20 text-amber-300"
+                      }`}
+                    >
+                      {deviceNotifPerm === "granted"
+                        ? devicePushSubscribed
+                          ? "مفعّلة ✓"
+                          : "مفعّلة (أثناء فتح المتصفح)"
+                        : deviceNotifPerm === "denied"
+                        ? "محظورة من المتصفح"
+                        : deviceNotifPerm === "unsupported"
+                        ? "غير مدعومة"
+                        : "غير مفعّلة"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    {deviceIsIosNeedsInstall
+                      ? "على الآيفون: اضغط مشاركة ← إضافة إلى الشاشة الرئيسية أولاً لتفعيل الإشعارات."
+                      : deviceNotifPerm === "denied"
+                      ? "تم حظر الإشعارات من إعدادات المتصفح — يمكنك السماح بها من أيقونة القفل بجانب الرابط."
+                      : "استقبل تنبيهات طلبات الإلغاء، الضيافة، الأوردرات الجديدة وطلبات الحساب على هذا الجهاز."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {deviceNotifPerm !== "granted" && deviceNotifPerm !== "unsupported" && (
+                  <button
+                    type="button"
+                    disabled={enablingNotif}
+                    onClick={enableDeviceNotifications}
+                    className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 disabled:opacity-50"
+                  >
+                    {enablingNotif ? "جاري التفعيل..." : "تفعيل الآن"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDeviceNotifDismissed(true)}
+                  className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-400 hover:text-white"
+                >
+                  تخطي
+                </button>
+              </div>
+            </div>
+          )}
           {(restaurant.isSuspended ||
             (restaurant.plan !== "free" &&
               typeof restaurant.subscriptionEndsAt === "number" &&
@@ -1490,6 +1757,23 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           >
           {/* 1. OVERVIEW & Z-REPORT */}
           {activeTab === "overview" && (() => {
+            const pendingCancelReqs = (cancellationRequests || []).filter(
+              (r) => r.status === "pending"
+            );
+            const reviewTimelineItems = (shiftTimeline || []).filter(
+              (t) => t.needsReview || t.action === "cancel_after_prep" || t.action === "comp"
+            );
+            const shiftVoidCount = orders.filter(
+              (o) =>
+                o.status === "rejected" &&
+                !o.cancelledByCustomer &&
+                (!shift.openedAt || o.createdAt >= shift.openedAt)
+            ).length;
+            const shiftTotalCount = orders.filter(
+              (o) => !shift.openedAt || o.createdAt >= shift.openedAt
+            ).length;
+            const cancelRatePct =
+              shiftTotalCount >= 3 ? Math.round((shiftVoidCount / shiftTotalCount) * 100) : 0;
             const onboardingSteps = [
               {
                 id: "branding",
@@ -1525,6 +1809,156 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               !isDemoMode &&
               !onboardingDismissed &&
               completedOnboardingCount < onboardingSteps.length;
+
+            const governancePanel = (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {/* Pending Cancellation Requests + One-Time 4-Digit Code */}
+                <div className="rounded-2xl border border-amber-500/30 bg-[#0E1117] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-white flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-amber-400" />
+                      <span>اعتماد الإلغاء وكود الموافقة السريع</span>
+                    </h3>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold text-zinc-300">
+                      {restaurant.cancellationMode === "strict" ? "وضع صارم 🔒" : "وضع مرن"}
+                    </span>
+                  </div>
+
+                  {/* One-Time 4-Digit Code Generator */}
+                  <div className="rounded-xl border border-white/10 bg-zinc-950/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <p className="text-xs font-bold text-zinc-200">كود موافقة لمرة واحدة (4 أرقام)</p>
+                        <p className="text-[10px] text-zinc-400">صالح لمدة دقيقتين ويُستهلك فور الاستخدام</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={otpGenerating || isDemoMode}
+                        onClick={handleGenerateOtp}
+                        className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 disabled:opacity-40"
+                      >
+                        {otpGenerating ? "جاري التوليد..." : "توليد كود 4 أرقام"}
+                      </button>
+                    </div>
+                    {generatedOtpCode && (
+                      <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
+                        <span dir="ltr" className="text-xl font-mono font-black tracking-[0.35em] text-emerald-300">
+                          {generatedOtpCode}
+                        </span>
+                        <span className="text-xs font-bold text-amber-300">
+                          ينتهي خلال {otpSecondsLeft} ث
+                        </span>
+                      </div>
+                    )}
+                    {otpError && <p className="text-[11px] font-bold text-rose-400">{otpError}</p>}
+                  </div>
+
+                  {/* Pending Cancellation Requests (Strict Mode Inbox) */}
+                  {pendingCancelReqs.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-black text-rose-300">
+                        طلبات إلغاء/ضيافة بانتظار قرارك ({pendingCancelReqs.length}):
+                      </p>
+                      {pendingCancelReqs.map((req) => (
+                        <div
+                          key={req.id}
+                          className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <strong className="text-white">
+                              أوردر #{req.orderNumber} —{" "}
+                              {req.actionType === "comp" ? "تحويل لضيافة" : "إلغاء"}
+                            </strong>
+                            <span className="text-[10px] text-zinc-400">بواسطة {req.requestedBy}</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-300">السبب: {req.reason}</p>
+                          {req.customerPhone && (
+                            <p className="text-[10px] font-mono text-zinc-400" dir="ltr">
+                              {req.customerPhone}
+                            </p>
+                          )}
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                resolveCancellationRequest(
+                                  req.id,
+                                  "approved",
+                                  restaurant.ownerName || "المدير"
+                                )
+                              }
+                              className="flex-1 rounded-lg bg-emerald-500 py-1.5 text-xs font-black text-zinc-950"
+                            >
+                              موافقة ✓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                resolveCancellationRequest(
+                                  req.id,
+                                  "rejected",
+                                  restaurant.ownerName || "المدير"
+                                )
+                              }
+                              className="flex-1 rounded-lg border border-rose-500/40 bg-rose-600/20 py-1.5 text-xs font-bold text-rose-200"
+                            >
+                              رفض ✕
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-zinc-500">لا توجد طلبات إلغاء معلقة حالياً.</p>
+                  )}
+                </div>
+
+                {/* Review Indicators (مؤشرات تحتاج مراجعة) */}
+                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-black text-white flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 text-amber-400" />
+                      <span>مؤشرات تحتاج مراجعة</span>
+                    </h3>
+                    {cancelRatePct >= 15 && (
+                      <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
+                        نسبة إلغاء الكاشير: {cancelRatePct}%
+                      </span>
+                    )}
+                  </div>
+                  {reviewTimelineItems.length === 0 && cancelRatePct < 15 ? (
+                    <p className="text-xs text-zinc-500">
+                      لا توجد مؤشرات حساسة أو إلغاءات بعد التحضير في الوردية الحالية ✓
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {reviewTimelineItems.slice(0, 8).map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-2 text-[11px] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-zinc-200 truncate">
+                              {ev.action === "comp" ? "ضيافة" : "إلغاء بعد التحضير"} — طلب #
+                              {ev.orderNumber || "-"}
+                            </p>
+                            <p className="text-[10px] text-zinc-400 truncate">
+                              {ev.reason} ({ev.actorName || "الكاشير"})
+                            </p>
+                          </div>
+                          <span className="text-[10px] text-zinc-500 shrink-0">
+                            {new Date(ev.atIso).toLocaleTimeString("ar-EG", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
 
             const rawShiftRecords =
               shift.shiftHistory && shift.shiftHistory.length > 0
@@ -1575,6 +2009,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
             return (
             <div className="space-y-6">
+              {governancePanel}
               {showOnboarding && (
                 <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.08] via-[#0E1117] to-[#0B0D13] p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3426,48 +3861,142 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   <button
                     type="button"
                     onClick={() => {
-                      if (!isStarterPlan) updateRestaurant({ kitchenMode: "printer-only" });
+                      updateRestaurant({
+                        operatingMode: "fast",
+                        kitchenMode: "printer-only",
+                      });
                     }}
                     className={`rounded-2xl border p-4 text-right transition ${
-                      isStarterPlan ? "opacity-60 cursor-not-allowed " : ""
-                    }${
-                      restaurant.kitchenMode === "printer-only"
+                      (restaurant.operatingMode ||
+                        (restaurant.kitchenMode === "kds" ? "kds" : "fast")) === "fast"
                         ? "border-amber-500 bg-amber-500/15"
                         : "border-white/10 bg-white/5"
                     }`}
                   >
                     <p className="font-extrabold text-sm text-white flex items-center gap-2">
-                      <Link
-                        href="/admin"
-                        onClick={(e) => e.stopPropagation()}
-                        className="pointer-events-auto inline-flex items-center justify-center rounded-lg p-1 text-amber-400 hover:bg-amber-500/20 transition cursor-pointer"
-                      >
-                        <Printer className="h-4 w-4" />
-                      </Link>
-                      <span>وضع الطابعة الحرارية فقط (بدون شاشة مطبخ)</span>
+                      <Printer className="h-4 w-4 text-amber-400" />
+                      <span>تشغيل سريع (بدون تعقيد المراحل)</span>
                     </p>
                     <p className="text-xs text-zinc-400 mt-1">
-                      مناسب لمطاعم أسوان والمحافظات: يطبع بون عميل + بون مطبخ بدون أسعار تلقائياً.
+                      كاشير بسيط ومباشر: زر واحد «قبول وطباعة (عميل + مطبخ)» بدون أزرار «جاهز» أو تكدس.
                     </p>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      if (!isStarterPlan) updateRestaurant({ kitchenMode: "kds" });
+                      if (!isStarterPlan) {
+                        updateRestaurant({
+                          operatingMode: "kds",
+                          kitchenMode: "kds",
+                        });
+                      }
                     }}
                     className={`rounded-2xl border p-4 text-right transition ${
                       isStarterPlan ? "opacity-60 cursor-not-allowed " : ""
                     }${
-                      restaurant.kitchenMode === "kds"
+                      (restaurant.operatingMode ||
+                        (restaurant.kitchenMode === "kds" ? "kds" : "fast")) === "kds"
                         ? "border-amber-500 bg-amber-500/15"
                         : "border-white/10 bg-white/5"
                     }`}
                   >
-                    <p className="font-extrabold text-sm text-white">وضع شاشة المطبخ التفاعلية (KDS)</p>
+                    <p className="font-extrabold text-sm text-white">تشغيل مطبخ متقدم (KDS)</p>
                     <p className="text-xs text-zinc-400 mt-1">
-                      يعرض الأوردرات على تابلت/شاشة في المطبخ بنظام شبكة كروت ثابتة ومؤقت.
+                      المطبخ يتابع ويحدد «جاهز» من شاشة KDS التفاعلية دون إشغال الكاشير.
                     </p>
                   </button>
+                </div>
+
+                {/* Auto-print, Cancellation Mode & Audit Watermark */}
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-3.5 space-y-2">
+                    <p className="text-xs font-extrabold text-white">حوكمة الإلغاء والضيافة بعد التحضير</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateRestaurant({ cancellationMode: "flexible" })}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          restaurant.cancellationMode !== "strict"
+                            ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
+                            : "border-white/10 bg-white/5 text-zinc-400"
+                        }`}
+                      >
+                        وضع مرن (افتراضي)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateRestaurant({ cancellationMode: "strict" })}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          restaurant.cancellationMode === "strict"
+                            ? "border-amber-500 bg-amber-500/15 text-amber-300"
+                            : "border-white/10 bg-white/5 text-zinc-400"
+                        }`}
+                      >
+                        وضع صارم (موافقة مدير)
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-zinc-400 leading-relaxed">
+                      المرن يسجل الإلغاء مع تنبيه ومراجعة؛ الصارم يطلب موافقتك المباشرة أو كود 4 أرقام.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRestaurant({
+                          autoPrintOnConfirm: !Boolean(restaurant.autoPrintOnConfirm),
+                        })
+                      }
+                      className={`w-full flex items-center justify-between rounded-2xl border p-3 text-right transition ${
+                        restaurant.autoPrintOnConfirm
+                          ? "border-sky-500/40 bg-sky-500/10"
+                          : "border-white/10 bg-white/[0.02]"
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-white">طباعة تلقائية عند تأكيد الطلب</p>
+                        <p className="text-[10px] text-zinc-400">افتراضياً معطلة لتجنب حظر المتصفح</p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                          restaurant.autoPrintOnConfirm
+                            ? "bg-sky-500/25 text-sky-300"
+                            : "bg-zinc-800 text-zinc-400"
+                        }`}
+                      >
+                        {restaurant.autoPrintOnConfirm ? "مفعلة" : "معطلة"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRestaurant({
+                          auditWatermarkOnReprint: restaurant.auditWatermarkOnReprint === false,
+                        })
+                      }
+                      className={`w-full flex items-center justify-between rounded-2xl border p-3 text-right transition ${
+                        restaurant.auditWatermarkOnReprint !== false
+                          ? "border-amber-500/40 bg-amber-500/10"
+                          : "border-white/10 bg-white/[0.02]"
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-white">ختم «نسخة مكررة» عند إعادة الطباعة</p>
+                        <p className="text-[10px] text-zinc-400">يظهر داخل البون المطبوع عند تفعيل التدقيق</p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                          restaurant.auditWatermarkOnReprint !== false
+                            ? "bg-amber-500/25 text-amber-300"
+                            : "bg-zinc-800 text-zinc-400"
+                        }`}
+                      >
+                        {restaurant.auditWatermarkOnReprint !== false ? "مفعل" : "معطل"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -7029,14 +7558,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       )}
 
-      {/* Mobile App-Like Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] flex items-center justify-around overflow-x-auto no-scrollbar no-print shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
+      {/* Mobile App-Like Bottom Navigation Bar (375px safe grid + المزيد sheet) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-6 gap-0.5 no-print shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
         {[
           { id: "overview", label: "التقارير", icon: LayoutDashboard },
           { id: "menu", label: "المنيو", icon: UtensilsCrossed },
           { id: "operations", label: "الأمان", icon: ShieldCheck },
-          { id: "staff", label: "الكاشيرات", icon: Users },
-          { id: "promos", label: "الكوبونات", icon: Sparkles },
+          { id: "staff", label: "الموظفين", icon: Users },
+          { id: "receipt", label: "البون", icon: Receipt },
         ].map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
@@ -7048,15 +7577,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 setActiveTab(item.id as TabId);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-bold transition ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
                 active ? "text-amber-400 bg-amber-500/10" : "text-zinc-400 hover:text-white"
               }`}
             >
-              <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate max-w-full px-0.5">{item.label}</span>
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileDrawerOpen(true)}
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
+            ["branding", "qr", "promos", "delivery", "plans"].includes(activeTab)
+              ? "text-amber-400 bg-amber-500/10"
+              : "text-zinc-400 hover:text-white"
+          }`}
+        >
+          <MoreHorizontal className="h-4 w-4 shrink-0" />
+          <span>المزيد</span>
+        </button>
       </nav>
       <AnimatePresence>
         {floatingToast && (

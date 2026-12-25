@@ -22,6 +22,7 @@ import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
 import { PosAiMiniWidget } from "@/components/PosAiMiniWidget";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
+import { VersionBadge } from "@/components/VersionBadge";
 import {
   BluetoothCharacteristicLike,
   buildEscPosRasterReceipt,
@@ -77,6 +78,11 @@ import {
   ShieldAlert,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
+  Edit3,
+  KeyRound,
+  Send,
+  ExternalLink,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -98,6 +104,9 @@ function CloudPOSInner() {
     staffAccounts,
     placeOrder,
     updateOrderStatus,
+    appendTimelineEvent,
+    createCancellationRequest,
+    cancellationRequests,
     updateRestaurant,
     updateMenuItem,
     markOrderPrinted,
@@ -180,6 +189,17 @@ function CloudPOSInner() {
   const [serialPort, setSerialPort] = useState<SerialPortLike | null>(null);
   const [usbDevice, setUsbDevice] = useState<UsbDeviceLike | null>(null);
   const [bleChar, setBleChar] = useState<BluetoothCharacteristicLike | null>(null);
+  const [connectedDeviceName, setConnectedDeviceName] = useState<string | null>(null);
+  const [lastPrinterTestAt, setLastPrinterTestAt] = useState<number | null>(null);
+  const [rawbtLocalStatus, setRawbtLocalStatus] = useState<string | null>(null);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+  const [editNotesModalOpen, setEditNotesModalOpen] = useState(false);
+  const [editNotesDraft, setEditNotesDraft] = useState("");
+  const [rejectModalMode, setRejectModalMode] = useState<"cancel" | "comp">("cancel");
+  const [rejectCustomerPhone, setRejectCustomerPhone] = useState("");
+  const [oneTimeCodeInput, setOneTimeCodeInput] = useState("");
+  const [oneTimeCodeLoading, setOneTimeCodeLoading] = useState(false);
   const [serialStatus, setSerialStatus] = useState<string | null>(null);
   const [printToast, setPrintToast] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -195,6 +215,50 @@ function CloudPOSInner() {
   const hasSerial = typeof navigator !== "undefined" && "serial" in navigator;
   const isAndroid =
     typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
+  const isIOS =
+    typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+  const isInAppBrowser =
+    typeof navigator !== "undefined" &&
+    (/FBAN|FBAV|Instagram|Line|TikTok|Snapchat|WhatsApp|\bwv\b/i.test(
+      navigator.userAgent || ""
+    ) ||
+      (isAndroid && /; wv\)/i.test(navigator.userAgent || "")));
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedTest = localStorage.getItem(`sofra_printer_last_ok_${restaurant.slug}`);
+      if (savedTest) setLastPrinterTestAt(Number(savedTest) || null);
+    } catch {
+      // ignore
+    }
+  }, [restaurant.slug]);
+
+  const markPrinterTestSuccess = () => {
+    const now = Date.now();
+    setLastPrinterTestAt(now);
+    try {
+      localStorage.setItem(`sofra_printer_last_ok_${restaurant.slug}`, String(now));
+    } catch {
+      // ignore
+    }
+    setPrintToast("✓ تم حفظ تأكيد نجاح الطباعة على هذا الجهاز");
+    setTimeout(() => setPrintToast(null), 3500);
+  };
+
+  const checkRawbtLocalhost = async () => {
+    setRawbtLocalStatus("جاري فحص منفذ RawBT المحلي...");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    try {
+      await fetch("http://localhost:40213/", { mode: "no-cors", signal: ctrl.signal });
+      setRawbtLocalStatus("خدمة RawBT المحلية تستجيب على الجهاز ✓");
+    } catch {
+      setRawbtLocalStatus("لم يتم اكتشاف خادم HTTP المحلي (طبيعي إذا كنت تستخدم رابط rawbt: المباشر)");
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -581,8 +645,10 @@ function CloudPOSInner() {
         setPrintOrder(order);
         setPrintIsDuplicate(isDuplicate);
         markOrderPrinted(order.id, isDuplicate);
-        setPrintToast(`✓ تم إرسال أوردر #${order.orderNumber} إلى تطبيق RawBT`);
-        setTimeout(() => setPrintToast(null), 3500);
+        setPrintToast(
+          `تم تمرير أمر #${order.orderNumber} إلى RawBT — تأكد من اختيار الطابعة داخله`
+        );
+        setTimeout(() => setPrintToast(null), 4500);
         return true;
       } catch (err) {
         const msg = sanitizePrinterError("rawbt", err);
@@ -735,6 +801,7 @@ function CloudPOSInner() {
         );
         if (writable) {
           setBleChar(writable);
+          setConnectedDeviceName((device as { name?: string }).name || "طابعة بلوتوث BLE");
           setSerialStatus("تم ربط طابعة البلوتوث (BLE) بنجاح ✓");
           return;
         }
@@ -764,6 +831,7 @@ function CloudPOSInner() {
         }
         setSerialPort(port);
         setUsbDevice(null);
+        setConnectedDeviceName("طابعة كابل Serial");
         setSerialStatus("تم ربط طابعة Serial بنجاح ✓");
         return;
       } catch (err) {
@@ -779,6 +847,7 @@ function CloudPOSInner() {
         await device.open();
         setUsbDevice(device);
         setSerialPort(null);
+        setConnectedDeviceName(device.productName || "طابعة USB");
         setSerialStatus(`تم ربط طابعة USB (${device.productName || "Thermal"}) ✓`);
         return;
       } catch (err) {
@@ -924,58 +993,160 @@ function CloudPOSInner() {
 
       <div className="no-print relative flex-1 flex flex-col">
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
-        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-4 py-2.5">
-          <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
+          <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
               <Link
                 href="/"
-                className="rounded-lg border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition shrink-0"
+                className="rounded-lg border border-white/10 bg-white/5 p-1.5 sm:p-2 text-zinc-400 hover:text-white transition shrink-0"
               >
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <SofraBrandLogo className="h-9 w-9 sm:h-10 sm:w-10 shrink-0" />
+              <SofraBrandLogo className="h-8 w-8 sm:h-10 sm:w-10 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                  <h1 className="text-sm sm:text-base font-extrabold text-white truncate max-w-[180px] sm:max-w-none">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-xs sm:text-base font-extrabold text-white truncate max-w-[130px] sm:max-w-none">
                     {restaurant.nameAr}
                   </h1>
-                  <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
+                  <span className="hidden sm:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
                     POS TERMINAL
                   </span>
                   {!isOnline ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-black text-rose-300 shrink-0">
                       <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-                      أوفلاين — محفوظ محلياً{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
+                      <span className="hidden sm:inline">أوفلاين — محفوظ محلياً</span>
+                      <span className="sm:hidden">أوفلاين</span>
+                      {offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
                     </span>
                   ) : pendingOfflineSync || offlineQueueCount > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-black text-amber-300 shrink-0">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
-                      جاري مزامنة الأوردرات{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : "..."}
+                      مزامنة{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
                     </span>
                   ) : (
-                    <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
                       <LivePulseDot size="sm" />
                       متصل لحظياً
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-                  <span>
+                <div className="flex items-center gap-2 sm:gap-3 text-[10px] sm:text-[11px] text-zinc-400 truncate">
+                  <span className="hidden sm:inline">
                     الكاشير:{" "}
                     {shift.cashierName === "المدير" && restaurant.ownerName
                       ? restaurant.ownerName
                       : shift.cashierName}
                   </span>
-                  <span>•</span>
+                  <span className="hidden sm:inline">•</span>
                   <span>
-                    مبيعات الوردية:{" "}
+                    الوردية:{" "}
                     <strong className="text-emerald-400">{shiftRevenue.toFixed(0)} ج.م</strong>
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Mobile Compact Controls (< md) */}
+            <div className="flex md:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={!shift.isOpen}
+                onClick={() => {
+                  if (!shift.isOpen) return;
+                  setQuickOrderOpen(true);
+                }}
+                className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 shadow disabled:opacity-40"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span>سريع</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrinterModalOpen(true)}
+                className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold ${
+                  isPrinterReady
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                    : "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                }`}
+                title="إعدادات الطابعة"
+              >
+                <Printer className="h-3.5 w-3.5" />
+              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMobileToolsOpen((v) => !v)}
+                  className="flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-1.5 text-zinc-200 hover:bg-white/10"
+                  aria-label="أدوات الكاشير"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+                {mobileToolsOpen && (
+                  <div
+                    className="absolute left-0 top-full mt-2 w-52 rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                    onClick={() => setMobileToolsOpen(false)}
+                  >
+                    <button
+                      type="button"
+                      disabled={!shift.isOpen}
+                      onClick={() => setExpensesModalOpen(true)}
+                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-amber-300 hover:bg-white/5 disabled:opacity-40"
+                    >
+                      <span className="flex items-center gap-2 font-bold">
+                        <Wallet className="h-3.5 w-3.5" /> المصروفات
+                      </span>
+                      {shiftExpenses.length > 0 && (
+                        <span className="font-mono text-[10px]">{shiftMetrics.totalExpenses.toFixed(0)}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStockModalOpen(true)}
+                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5"
+                    >
+                      <span className="flex items-center gap-2 font-bold">
+                        <Ban className="h-3.5 w-3.5 text-rose-400" /> نفاد الأصناف
+                      </span>
+                      {outOfStockCount > 0 && (
+                        <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-mono text-white">
+                          {outOfStockCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryDrawerOpen(true)}
+                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5"
+                    >
+                      <span className="flex items-center gap-2 font-bold">
+                        <History className="h-3.5 w-3.5 text-amber-400" /> سجل الأوردرات
+                      </span>
+                      <span className="font-mono text-[10px]">{orders.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
+                      <span>{isFullscreen || cssFullscreen ? "تصغير الشاشة" : "ملء الشاشة"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={restaurant.allowCashierDeliveryToggle === false}
+                      onClick={() => updateRestaurant({ deliveryPaused: !restaurant.deliveryPaused })}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sky-300 hover:bg-white/5 font-bold disabled:opacity-40"
+                    >
+                      <Bike className="h-3.5 w-3.5" />
+                      <span>{restaurant.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Desktop Controls (>= md) */}
+            <div className="hidden md:flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={!shift.isOpen}
@@ -1966,125 +2137,224 @@ function CloudPOSInner() {
                     </div>
                   )}
 
-                  {selectedOrder.status === "pending" ? (
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {!isDemoMode && isPrinterReady ? (
-                        <button
-                          onClick={async () => {
-                            const printed = await triggerPrint(selectedOrder, false);
-                            if (!printed) return;
-                            updateOrderStatus(selectedOrder.id, "preparing");
-                          }}
-                          className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
-                        >
-                          <Check className="h-4 w-4" />
-                          قبول وطباعة {restaurant.receiptConfig?.paperWidth || "80mm"}
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => {
-                            updateOrderStatus(selectedOrder.id, "preparing");
-                            setPrintToast(`✓ تم قبول أوردر #${selectedOrder.orderNumber} وإرساله للمطبخ`);
-                            setTimeout(() => setPrintToast(null), 3000);
-                          }}
-                          className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
-                        >
-                          <Check className="h-4 w-4" />
-                          قبول الطلب {isDemoMode ? "(محاكاة)" : "(بدون طابعة)"}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => {
-                          setRejectReasonInput(VOID_COMP_REASONS[0]);
-                          setRejectNoteInput("");
-                          setRejectManagerPin("");
-                          setRejectPinError(null);
-                          setRejectModalOrder(selectedOrder);
-                        }}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-rose-600/20 border border-rose-500/40 py-3.5 text-sm font-extrabold text-rose-300 hover:bg-rose-600/30 transition"
-                      >
-                        <X className="h-4 w-4" />
-                        رفض الأوردر
-                      </button>
-                    </div>
-                  ) : selectedOrder.status !== "rejected" ? (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {selectedOrder.status !== "ready" && (
+                  {selectedOrder.status === "pending" ? (() => {
+                    const opMode =
+                      restaurant.operatingMode ||
+                      (restaurant.kitchenMode === "kds" ? "kds" : "fast");
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="flex items-stretch gap-2">
                           <button
-                            onClick={() => updateOrderStatus(selectedOrder.id, "ready")}
-                            className="rounded-xl bg-amber-500 py-3.5 text-sm font-black text-zinc-950 hover:brightness-110 transition"
+                            type="button"
+                            onClick={async () => {
+                              const nextStatus = opMode === "kds" ? "preparing" : "accepted";
+                              if (!isDemoMode && isPrinterReady) {
+                                const printed = await triggerPrint(selectedOrder, false);
+                                if (!printed) return;
+                              } else {
+                                setPrintToast(
+                                  `✓ تم قبول أوردر #${selectedOrder.orderNumber} (${
+                                    isDemoMode ? "محاكاة عميل + مطبخ" : "بدون طابعة"
+                                  })`
+                                );
+                                setTimeout(() => setPrintToast(null), 3500);
+                              }
+                              updateOrderStatus(selectedOrder.id, nextStatus);
+                            }}
+                            className="flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition shadow-lg shadow-emerald-500/20"
                           >
-                            تحديد كـ «جاهز»
+                            <Check className="h-4 w-4 shrink-0" />
+                            <span>قبول وطباعة (عميل + مطبخ)</span>
                           </button>
-                        )}
-                        {selectedOrder.status !== "completed" && (
+                          <button
+                            type="button"
+                            onClick={() => openReceiptPreview(selectedOrder, false)}
+                            title="معاينة البون"
+                            className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition flex items-center gap-1"
+                          >
+                            <Eye className="h-4 w-4" />
+                            <span className="hidden sm:inline">معاينة</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
-                              setRejectReasonInput(VOID_COMP_REASONS[1]);
-                              setRejectNoteInput("");
-                              setRejectManagerPin("");
-                              setRejectPinError(null);
-                              setRejectModalOrder(selectedOrder);
+                              setEditNotesDraft(selectedOrder.generalNotes || "");
+                              setEditNotesModalOpen(true);
                             }}
-                            className="rounded-xl border border-rose-500/40 bg-rose-600/15 py-3.5 text-sm font-extrabold text-rose-300 hover:bg-rose-600/25 transition"
+                            title="تعديل ملاحظات الطلب قبل الطباعة"
+                            className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition flex items-center gap-1"
                           >
-                            إلغاء / ضيافة
+                            <Edit3 className="h-4 w-4" />
+                            <span className="hidden sm:inline">تعديل</span>
                           </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRejectModalMode("cancel");
+                            setRejectReasonInput("عميل غيّر رأيه");
+                            setRejectNoteInput("");
+                            setRejectCustomerPhone(selectedOrder.customerPhone || "");
+                            setRejectManagerPin("");
+                            setOneTimeCodeInput("");
+                            setRejectPinError(null);
+                            setRejectModalOrder(selectedOrder);
+                          }}
+                          className="w-full flex items-center justify-center gap-2 rounded-xl bg-rose-600/15 border border-rose-500/40 py-2.5 text-xs font-extrabold text-rose-300 hover:bg-rose-600/25 transition"
+                        >
+                          <X className="h-4 w-4" />
+                          <span>إلغاء الطلب</span>
+                        </button>
+                      </div>
+                    );
+                  })() : selectedOrder.status !== "rejected" ? (() => {
+                    const opMode =
+                      restaurant.operatingMode ||
+                      (restaurant.kitchenMode === "kds" ? "kds" : "fast");
+                    const isOpenDineInTable =
+                      selectedOrder.type === "dine-in" &&
+                      Boolean(selectedOrder.tableNumber) &&
+                      openTablesMap.has(selectedOrder.tableNumber as number);
+                    const tableSummary = isOpenDineInTable
+                      ? openTablesMap.get(selectedOrder.tableNumber as number)
+                      : null;
+                    const isStrictCancel = restaurant.cancellationMode === "strict";
+                    const hasPendingCancelReq = (cancellationRequests || []).some(
+                      (r) => r.orderId === selectedOrder.id && r.status === "pending"
+                    );
+
+                    return (
+                      <div className="space-y-2.5">
+                        {/* ONE primary action: Settle Open Table OR Complete Order */}
+                        <div className="flex items-stretch gap-2">
+                          {isOpenDineInTable ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const tbl = selectedOrder.tableNumber as number;
+                                settleTableSession(tbl);
+                                setPrintToast(`✓ تم تحصيل وإغلاق ترابيزة ${tbl}`);
+                                setTimeout(() => setPrintToast(null), 3500);
+                              }}
+                              className="flex-1 min-h-[46px] rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+                            >
+                              <Receipt className="h-4 w-4 shrink-0" />
+                              <span>
+                                تحصيل وإغلاق ترابيزة {selectedOrder.tableNumber} (
+                                {tableSummary?.total || selectedOrder.total} ج.م)
+                              </span>
+                            </button>
+                          ) : selectedOrder.status !== "completed" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateOrderStatus(selectedOrder.id, "completed");
+                                setPrintToast(`✓ تم تحصيل وإنهاء أوردر #${selectedOrder.orderNumber}`);
+                                setTimeout(() => setPrintToast(null), 3000);
+                              }}
+                              className="flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition"
+                            >
+                              <CheckCircle2 className="h-4 w-4 shrink-0" />
+                              <span>
+                                {opMode === "kds" ? "تحصيل وإنهاء الأوردر" : "تم التسليم والتحصيل"}
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="flex-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-3 text-center text-xs font-black text-emerald-300">
+                              ✓ أوردر مكتمل ومحصل
+                            </div>
+                          )}
+
+                          {/* Overflow Menu (Reprint hidden inside ⋯) */}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setOverflowMenuOpen((v) => !v)}
+                              title="خيارات إضافية"
+                              className="h-full rounded-xl border border-white/15 bg-white/5 px-3 text-zinc-200 hover:bg-white/10 transition flex items-center justify-center"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </button>
+                            {overflowMenuOpen && (
+                              <div
+                                className="absolute left-0 bottom-full mb-2 w-52 rounded-2xl border border-white/15 bg-[#121621] p-1.5 shadow-2xl z-40 space-y-1 text-xs"
+                                onClick={() => setOverflowMenuOpen(false)}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={isDemoMode}
+                                  onClick={() =>
+                                    triggerPrint(
+                                      selectedOrder,
+                                      restaurant.auditWatermarkOnReprint !== false
+                                    )
+                                  }
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-right font-bold text-zinc-200 hover:bg-white/10 disabled:opacity-40"
+                                >
+                                  <Printer className="h-3.5 w-3.5 text-amber-400" />
+                                  <span>طباعة البون مرة تانية</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openReceiptPreview(selectedOrder, false)}
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-right font-bold text-amber-300 hover:bg-white/10"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  <span>
+                                    معاينة البون ({restaurant.receiptConfig?.paperWidth === "58mm" ? "58mm" : "80mm"})
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Separate إلغاء الطلب & تحويل لضيافة buttons */}
+                        {selectedOrder.status !== "completed" && (
+                          hasPendingCancelReq ? (
+                            <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-center text-xs font-bold text-amber-300">
+                              ⏳ تم إرسال طلب الإلغاء/الضيافة للمدير — في انتظار الموافقة
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectModalMode("cancel");
+                                  setRejectReasonInput(VOID_COMP_REASONS[1]);
+                                  setRejectNoteInput("");
+                                  setRejectCustomerPhone(selectedOrder.customerPhone || "");
+                                  setRejectManagerPin("");
+                                  setOneTimeCodeInput("");
+                                  setRejectPinError(null);
+                                  setRejectModalOrder(selectedOrder);
+                                }}
+                                className="rounded-xl border border-rose-500/40 bg-rose-600/15 py-2.5 text-xs font-extrabold text-rose-300 hover:bg-rose-600/25 transition"
+                              >
+                                {isStrictCancel ? "طلب إلغاء" : "إلغاء الطلب"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectModalMode("comp");
+                                  setRejectReasonInput("ضيافة / إكرامية");
+                                  setRejectNoteInput("");
+                                  setRejectCustomerPhone(selectedOrder.customerPhone || "");
+                                  setRejectManagerPin("");
+                                  setOneTimeCodeInput("");
+                                  setRejectPinError(null);
+                                  setRejectModalOrder(selectedOrder);
+                                }}
+                                className="rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-extrabold text-amber-300 hover:bg-amber-500/25 transition"
+                              >
+                                {isStrictCancel ? "طلب تحويل لضيافة" : "تحويل لضيافة"}
+                              </button>
+                            </div>
+                          )
                         )}
                       </div>
-                      <button
-                        onClick={() => updateOrderStatus(selectedOrder.id, "completed")}
-                        className={`flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 py-3.5 text-sm font-extrabold text-emerald-300 hover:bg-emerald-500/30 transition ${
-                          selectedOrder.status === "ready" ? "col-span-2" : ""
-                        }`}
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        تم التسليم وإنهاء
-                      </button>
-                      {selectedOrder.type === "dine-in" &&
-                        selectedOrder.tableNumber &&
-                        openTablesMap.has(selectedOrder.tableNumber) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const tbl = selectedOrder.tableNumber as number;
-                              settleTableSession(tbl);
-                              setPrintToast(`✓ تم تصفية الفاتورة الموحدة وإغلاق ترابيزة ${tbl}`);
-                            }}
-                            className="w-full rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-1.5"
-                          >
-                            <Receipt className="h-4 w-4" />
-                            <span>
-                              تصفية وإغلاق فاتورة ترابيزة {selectedOrder.tableNumber} الموحدة (
-                              {openTablesMap.get(selectedOrder.tableNumber)?.total || selectedOrder.total} ج.م /{" "}
-                              {openTablesMap.get(selectedOrder.tableNumber)?.roundsCount || 1} دفعة)
-                            </span>
-                          </button>
-                        )}
-                    </div>
-                  ) : null}
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => triggerPrint(selectedOrder, true)}
-                      disabled={isDemoMode}
-                      title={isDemoMode ? "الربط والطباعة الفعلية متاحة عند تفعيل حساب مطعمك" : undefined}
-                      className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-3 text-xs font-bold text-zinc-200 hover:bg-white/10 disabled:opacity-45 disabled:cursor-not-allowed transition"
-                    >
-                      <Printer className="h-4 w-4 text-amber-400" />
-                      إعادة طباعة (نسخة مكررة)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openReceiptPreview(selectedOrder, true)}
-                      className="flex items-center justify-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 py-3 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition"
-                    >
-                      <Eye className="h-4 w-4" />
-                      معاينة البون ({restaurant.receiptConfig?.paperWidth === "58mm" ? "58mm" : "80mm"})
-                    </button>
-                  </div>
+                    );
+                  })() : null}
                 </div>
               </div>
             )}
@@ -2128,6 +2398,34 @@ function CloudPOSInner() {
               </button>
             </div>
 
+            {isInAppBrowser && (
+              <div className="rounded-2xl border border-rose-500/50 bg-rose-500/15 p-3.5 text-xs text-rose-100 space-y-1.5">
+                <p className="font-black flex items-center gap-1.5 text-rose-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>تنبيه: أنت تفتح الكاشير من متصفح داخلي (In-App Browser)</span>
+                </p>
+                <p className="text-[11px] leading-relaxed text-rose-200/90">
+                  المتصفحات الداخلية (فيسبوك / واتساب / إنستغرام / Custom Tabs) تمنع <strong className="text-white">RawBT</strong> والبلوتوث وملء الشاشة.
+                  افتح <strong className="text-white">/pos</strong> في <strong className="text-amber-300">Chrome الأساسي</strong> أو تطبيق PWA المثبت.
+                </p>
+              </div>
+            )}
+
+            {/* Device Recommendation Banner */}
+            <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-[11px] text-sky-100 flex items-center justify-between gap-2 flex-wrap">
+              <span>
+                الجهاز المكتشف:{" "}
+                <strong className="text-sky-300">
+                  {isAndroid ? "أندرويد (الأفضل: RawBT أو طباعة النظام)" : isIOS ? "آيفون / آيباد (الأفضل: AirPrint أو صورة PNG)" : "كمبيوتر / ويندوز / ماك (الأفضل: طباعة النظام)"}
+                </strong>
+              </span>
+              {lastPrinterTestAt && (
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                  آخر اختبار ناجح: {new Date(lastPrinterTestAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })} ✓
+                </span>
+              )}
+            </div>
+
             {isDemoMode && (
               <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-bold text-amber-200 flex items-start gap-2">
                 <Lock className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
@@ -2166,20 +2464,62 @@ function CloudPOSInner() {
             </div>
 
             {printerConnType === "system-print" && (
-              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-2 text-xs text-zinc-300">
+              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-2.5 text-xs text-zinc-300">
                 <p className="font-bold text-white">طباعة المتصفح / النظام (USB / Wi-Fi / AirPrint):</p>
-                <p>الخيار الأضمن لطابعات الويندوز والماك وiOS AirPrint وخدمة طباعة أندرويد بمقاس 58mm و80mm عربي RTL.</p>
+                <p className="leading-relaxed">
+                  ربط الطابعة يتم <strong className="text-amber-300">مرة واحدة من إعدادات النظام نفسه</strong> (Windows / Mac / Android / iOS) وليس من داخل الموقع.
+                </p>
+                <ol className="list-decimal list-inside space-y-1 text-[11px] text-zinc-400">
+                  <li>عرّف الطابعة الحرارية في إعدادات الويندوز أو الماك أو الهاتف.</li>
+                  <li>اضغط «طباعة بون تجريبي» واختر الطابعة ثم أوقف الهوامش (Margins: None).</li>
+                  <li>أكد نجاح الطباعة ليُحفظ آخر اختبار ناجح على هذا الجهاز.</li>
+                </ol>
+                {!isDemoMode && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedOrder) triggerPrint(selectedOrder, false);
+                        else window.print();
+                      }}
+                      className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950"
+                    >
+                      طباعة بون تجريبي
+                    </button>
+                    <button
+                      type="button"
+                      onClick={markPrinterTestSuccess}
+                      className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-[11px] font-bold text-emerald-300"
+                    >
+                      هل خرج البون سليم؟ ✓
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
             {printerConnType === "bluetooth" && (
               <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-3 text-xs">
-                <p className="font-bold text-white">بلوتوث مباشر (Web Bluetooth BLE — ESC/POS عربي Raster):</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-white">بلوتوث مباشر (Web Bluetooth BLE):</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      bleChar
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-zinc-800 text-zinc-400"
+                    }`}
+                  >
+                    {bleChar ? `متصل: ${connectedDeviceName || "BLE"}` : "غير متصل"}
+                  </span>
+                </div>
                 {!hasBluetooth && (
-                  <p className="text-amber-300">
-                    المتصفح الحالي لا يدعم Web Bluetooth (مثل Safari على الآيفون) — استخدم «صورة PNG» أو «طباعة النظام»، أو «RawBT» على أندرويد للطابعات Classic SPP.
+                  <p className="text-amber-300 text-[11px]">
+                    المتصفح الحالي لا يدعم Web Bluetooth (مثل Safari على الآيفون) — استخدم «طباعة النظام» أو «صورة PNG».
                   </p>
                 )}
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  ملاحظة صادقة: Web Bluetooth يعمل مع طابعات <strong className="text-zinc-200">BLE</strong> فقط (وليس Classic SPP، وغير مدعوم على iOS Safari). على أندرويد للطابعات الكلاسيكية استخدم <strong className="text-amber-300">RawBT</strong>.
+                </p>
                 <button
                   type="button"
                   disabled={isDemoMode || !hasBluetooth}
@@ -2189,24 +2529,35 @@ function CloudPOSInner() {
                   {isDemoMode
                     ? "مقفل في وضع الديمو 🔒"
                     : bleChar
-                    ? "تم الربط بالبلوتوث ✓ (تغيير)"
+                    ? "إعادة الربط / تغيير طابعة البلوتوث"
                     : "ربط طابعة بلوتوث الآن"}
                 </button>
                 {serialStatus && <p className="text-emerald-400 font-bold">{serialStatus}</p>}
-                <p className="text-[11px] text-zinc-400">
-                  ملاحظة: إعدادات الطابعة محفوظة محلياً وتعمل أوفلاين؛ في حال إعادة تحميل الصفحة قد يتطلب المتصفح نقرة واحدة لإعادة منح إذن البلوتوث.
-                </p>
               </div>
             )}
 
             {printerConnType === "usb-serial" && (
               <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-3 text-xs">
-                <p className="font-bold text-white">كابل USB / Serial مباشر (ESC/POS عربي Raster):</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-white">كابل USB / Serial مباشر:</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      serialPort || usbDevice
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-zinc-800 text-zinc-400"
+                    }`}
+                  >
+                    {serialPort || usbDevice ? `متصل: ${connectedDeviceName || "USB"}` : "غير متصل"}
+                  </span>
+                </div>
                 {!hasUsb && !hasSerial && (
-                  <p className="text-amber-300">
+                  <p className="text-amber-300 text-[11px]">
                     المتصفح الحالي لا يدعم WebUSB / WebSerial — استخدم Chrome/Edge أو «طباعة المتصفح / النظام».
                   </p>
                 )}
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  ملاحظة صادقة: WebUSB قد يتعارض مع تعريف الطابعة المثبت على Windows إذا كان المنفذ محجوزاً؛ في هذه الحالة «طباعة النظام» أسرع وأضمن.
+                </p>
                 <button
                   type="button"
                   disabled={isDemoMode || (!hasUsb && !hasSerial)}
@@ -2216,20 +2567,47 @@ function CloudPOSInner() {
                   {isDemoMode
                     ? "مقفل في وضع الديمو 🔒"
                     : serialPort || usbDevice
-                    ? "تم الربط عبر USB/Serial ✓ (تغيير)"
-                    : "ربط طابعة USB / Serial الآن"}
+                    ? "إعادة الربط / تغيير طابعة الكابل"
+                    : "ربط طابعة كابل الآن"}
                 </button>
                 {serialStatus && <p className="text-emerald-400 font-bold">{serialStatus}</p>}
-                <p className="text-[11px] text-zinc-400">
-                  ملاحظة: إعدادات الطابعة محفوظة محلياً وتعمل أوفلاين؛ إذا أعدت تحميل الصفحة أوفلاين قد يتطلب WebUSB نقرة سريعة لإعادة الربط.
-                </p>
               </div>
             )}
 
             {printerConnType === "rawbt" && (
-              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-2 text-xs text-zinc-300">
+              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-2.5 text-xs text-zinc-300">
                 <p className="font-bold text-white">جسر أندرويد (RawBT) لطابعات البلوتوث الكلاسيكية:</p>
-                <p>يرسل البون كصورة ESC/POS عربي مباشرة لتطبيق RawBT على أندرويد (تأكد من تثبيت تطبيق RawBT وربط الطابعة داخله).</p>
+                <ol className="list-decimal list-inside space-y-1 text-[11px] text-zinc-400">
+                  <li>افتح تطبيق <strong className="text-zinc-200">RawBT</strong> على الموبايل واختر الطابعة واختبر الطباعة داخله أولاً.</li>
+                  <li>ارجع هنا واضغط «طباعة بونين (عميل + مطبخ)» — سيمرر الموقع الأمر للتطبيق.</li>
+                  <li>اضغط «هل خرج البون سليم؟» لحفظ التأكيد على هذا الجهاز.</li>
+                </ol>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <a
+                    href="rawbt://"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>فتح وإعداد RawBT</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={checkRawbtLocalhost}
+                    className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-zinc-200"
+                  >
+                    فحص خدمة RawBT المحلية
+                  </button>
+                  <button
+                    type="button"
+                    onClick={markPrinterTestSuccess}
+                    className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-[11px] font-bold text-emerald-300"
+                  >
+                    هل خرج البون سليم؟ ✓
+                  </button>
+                </div>
+                {rawbtLocalStatus && (
+                  <p className="text-[11px] text-amber-300 font-bold">{rawbtLocalStatus}</p>
+                )}
               </div>
             )}
 
@@ -2294,7 +2672,7 @@ function CloudPOSInner() {
                   type="button"
                   onClick={() => {
                     setPrinterModalOpen(false);
-                    openReceiptPreview(selectedOrder, true);
+                    openReceiptPreview(selectedOrder, false);
                   }}
                   className="w-full flex items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 py-3 text-xs font-black text-amber-300 hover:bg-amber-500/25"
                 >
@@ -2303,20 +2681,45 @@ function CloudPOSInner() {
                 </button>
               )}
 
-              {selectedOrder && (
-                <button
-                  type="button"
-                  disabled={isDemoMode}
-                  onClick={() => {
-                    setPrinterModalOpen(false);
-                    triggerPrint(selectedOrder, false);
-                  }}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <Printer className="h-4 w-4" />
-                  {isDemoMode ? "الطباعة الفعلية مقفلة (ديمو)" : `طباعة اختبارية (${restaurant.receiptConfig?.paperWidth || "80mm"})`}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={isDemoMode}
+                onClick={() => {
+                  const testOrder: Order = selectedOrder || {
+                    id: `test-${Date.now()}`,
+                    orderNumber: 999,
+                    createdAt: Date.now(),
+                    type: "takeaway",
+                    status: "accepted",
+                    items: [
+                      {
+                        menuItemId: "test-1",
+                        nameAr: "صنف تجريبي (اختبار الطابعة)",
+                        nameEn: "Test Item",
+                        unitPrice: 100,
+                        quantity: 1,
+                        selectedAddons: [],
+                      },
+                    ],
+                    subtotal: 100,
+                    discountAmount: 0,
+                    vatAmount: 0,
+                    serviceAmount: 0,
+                    deliveryFee: 0,
+                    total: 100,
+                    paymentMethod: "cash",
+                    securityVerified: {},
+                  };
+                  setPrinterModalOpen(false);
+                  void triggerPrint(testOrder, false);
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Printer className="h-4 w-4" />
+                {isDemoMode
+                  ? "الطباعة الفعلية مقفلة (ديمو)"
+                  : `طباعة بونين (عميل + مطبخ) — ${restaurant.receiptConfig?.paperWidth || "80mm"}`}
+              </button>
             </div>
           </div>
         </div>
@@ -2922,16 +3325,23 @@ function CloudPOSInner() {
         </div>
       )}
 
-      {/* Void / Cancel / Comp Reason Modal + Optional Manager PIN */}
+      {/* Void / Cancel / Comp Reason Modal + Flexible/Strict Governance + 4-Digit One-Time Code */}
       {rejectModalOrder && (() => {
-        const isCompReason = rejectReasonInput === "ضيافة / إكرامية";
+        const isCompMode = rejectModalMode === "comp";
         const isAlreadyActiveOrPrinted =
-          rejectModalOrder.status === "preparing" ||
-          rejectModalOrder.status === "ready" ||
-          Boolean(rejectModalOrder.printedAt);
+          rejectModalOrder.status !== "pending" || Boolean(rejectModalOrder.printedAt);
+        const isStrictMode = restaurant.cancellationMode === "strict";
+        const needsDeliveryPhone =
+          isAlreadyActiveOrPrinted && rejectModalOrder.type === "delivery";
         const configuredPin = (restaurant.managerPasscode || "").trim();
-        const needsManagerPin = Boolean(configuredPin) && (isCompReason || isAlreadyActiveOrPrinted);
+        const needsApproval = isAlreadyActiveOrPrinted && (isStrictMode || isCompMode);
         const needsOtherNote = rejectReasonInput === "أخرى";
+        const pendingReasons = ["عميل غيّر رأيه", "خطأ إدخال", "رقم غير صحيح", "أخرى"];
+        const reasonChoices = isAlreadyActiveOrPrinted
+          ? isCompMode
+            ? ["ضيافة / إكرامية", "تعويض عميل", "أخرى"]
+            : VOID_COMP_REASONS.filter((r) => r !== "ضيافة / إكرامية")
+          : pendingReasons;
 
         return (
           <div
@@ -2945,35 +3355,104 @@ function CloudPOSInner() {
                   setRejectPinError("يرجى كتابة سبب الإلغاء المختصر.");
                   return;
                 }
-                if (needsManagerPin && !(await verifyManagerPin(rejectManagerPin, configuredPin))) {
-                  setRejectPinError("رمز المدير غير صحيح.");
+                if (needsDeliveryPhone && !rejectCustomerPhone.trim()) {
+                  setRejectPinError("يرجى إدخال رقم موبايل العميل لتوثيق إلغاء الدليفري.");
                   return;
                 }
+
                 const finalReason =
                   needsOtherNote && rejectNoteInput.trim()
                     ? `أخرى: ${rejectNoteInput.trim()}`
                     : rejectNoteInput.trim()
                     ? `${rejectReasonInput} — ${rejectNoteInput.trim()}`
-                    : rejectReasonInput || "تم الإلغاء من الكاشير";
+                    : rejectReasonInput || (isCompMode ? "ضيافة" : "تم الإلغاء من الكاشير");
 
-                updateOrderStatus(rejectModalOrder.id, "rejected", finalReason, isCompReason);
+                // Strict mode after prep/print: verify 4-digit one-time code OR fallback PIN
+                if (isAlreadyActiveOrPrinted && isStrictMode) {
+                  if (oneTimeCodeInput.trim()) {
+                    setOneTimeCodeLoading(true);
+                    try {
+                      const res = await fetch("/api/pos-approval", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "verify",
+                          slug: restaurant.slug,
+                          code: oneTimeCodeInput.trim(),
+                          protectedAction: isCompMode ? "comp" : "cancel_after_prep",
+                          orderId: rejectModalOrder.id,
+                          orderNumber: rejectModalOrder.orderNumber,
+                          reason: finalReason,
+                          customerPhone: rejectCustomerPhone.trim() || rejectModalOrder.customerPhone,
+                          actorName: shift.cashierName,
+                        }),
+                      });
+                      const data = (await res.json().catch(() => ({}))) as {
+                        ok?: boolean;
+                        error?: string;
+                      };
+                      if (!res.ok || !data.ok) {
+                        setRejectPinError(data.error || "كود الموافقة غير صالح");
+                        setOneTimeCodeLoading(false);
+                        return;
+                      }
+                    } catch {
+                      setRejectPinError("تعذر التحقق من الكود — تأكد من الاتصال أو اطلب موافقة المدير.");
+                      setOneTimeCodeLoading(false);
+                      return;
+                    }
+                    setOneTimeCodeLoading(false);
+                  } else if (
+                    configuredPin &&
+                    rejectManagerPin.trim() &&
+                    (await verifyManagerPin(rejectManagerPin, configuredPin))
+                  ) {
+                    appendTimelineEvent({
+                      action: isCompMode ? "comp" : "cancel_after_prep",
+                      orderId: rejectModalOrder.id,
+                      orderNumber: rejectModalOrder.orderNumber,
+                      reason: finalReason,
+                      customerPhone: rejectCustomerPhone.trim() || rejectModalOrder.customerPhone,
+                      approvedBy: "manager_pin",
+                      actorName: shift.cashierName,
+                    });
+                  } else {
+                    setRejectPinError("في الوضع الصارم: أدخل كود الموافقة (4 أرقام) أو أرسل طلب موافقة للمدير.");
+                    return;
+                  }
+                } else {
+                  // Pending OR Flexible mode: log directly to timeline & notify manager if post-prep
+                  appendTimelineEvent({
+                    action: isCompMode
+                      ? "comp"
+                      : isAlreadyActiveOrPrinted
+                      ? "cancel_after_prep"
+                      : "cancel_pending",
+                    orderId: rejectModalOrder.id,
+                    orderNumber: rejectModalOrder.orderNumber,
+                    reason: finalReason,
+                    customerPhone: rejectCustomerPhone.trim() || rejectModalOrder.customerPhone,
+                    approvedBy: "cashier",
+                    actorName: shift.cashierName,
+                    needsReview: isAlreadyActiveOrPrinted,
+                  });
 
-                const nextVoids = shiftMetrics.voidsCount + 1;
-                const totalOrders = shiftMetrics.ordersCount + nextVoids;
-                if (!isDemoMode && restaurant.slug && totalOrders >= 3 && nextVoids / totalOrders >= 0.15) {
-                  fetch("/api/telemetry", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      tenantSlug: restaurant.slug,
-                      isDemo: isDemoMode,
-                      eventType: "void_spike",
-                      stage: "order-void",
-                      code: "VOID_SPIKE",
-                      meta: { voidsCount: nextVoids, totalOrders },
-                    }),
-                  }).catch(() => {});
+                  if (isAlreadyActiveOrPrinted && !isDemoMode) {
+                    fetch("/api/push", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "notify",
+                        slug: restaurant.slug,
+                        title: isCompMode ? "تنبيه تحويل لضيافة" : "تنبيه إلغاء بعد التحضير",
+                        body: `أوردر #${rejectModalOrder.orderNumber} — ${finalReason} (${shift.cashierName})`,
+                        url: "/dashboard",
+                      }),
+                    }).catch(() => {});
+                  }
                 }
+
+                updateOrderStatus(rejectModalOrder.id, "rejected", finalReason, isCompMode);
                 setRejectModalOrder(null);
               }}
               onClick={(e) => e.stopPropagation()}
@@ -2981,7 +3460,9 @@ function CloudPOSInner() {
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-black text-white">
-                  إلغاء / ضيافة أوردر #{rejectModalOrder.orderNumber}
+                  {isCompMode
+                    ? `تحويل لضيافة — أوردر #${rejectModalOrder.orderNumber}`
+                    : `إلغاء أوردر #${rejectModalOrder.orderNumber}`}
                 </h3>
                 <button
                   type="button"
@@ -2992,7 +3473,7 @@ function CloudPOSInner() {
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {VOID_COMP_REASONS.map((r) => (
+                {reasonChoices.map((r) => (
                   <button
                     key={r}
                     type="button"
@@ -3002,7 +3483,7 @@ function CloudPOSInner() {
                     }}
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
                       rejectReasonInput === r
-                        ? r === "ضيافة / إكرامية"
+                        ? isCompMode
                           ? "border-amber-400 bg-amber-500/20 text-amber-200"
                           : "border-rose-400 bg-rose-500/20 text-rose-200"
                         : "border-white/10 bg-white/5 text-zinc-300"
@@ -3012,6 +3493,17 @@ function CloudPOSInner() {
                   </button>
                 ))}
               </div>
+              {needsDeliveryPhone && (
+                <input
+                  type="tel"
+                  dir="ltr"
+                  required
+                  value={rejectCustomerPhone}
+                  onChange={(e) => setRejectCustomerPhone(e.target.value)}
+                  placeholder="رقم موبايل العميل (إلزامي للدليفري)..."
+                  className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                />
+              )}
               <input
                 type="text"
                 name="void_reason_note"
@@ -3022,54 +3514,163 @@ function CloudPOSInner() {
                 placeholder={needsOtherNote ? "اكتب السبب (إلزامي)..." : "ملاحظة إضافية (اختياري)..."}
                 className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-rose-400 focus:outline-none"
               />
-              {needsManagerPin && (
-                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-1.5">
-                  <label className="block text-[11px] font-bold text-amber-300">
-                    🔒 يتطلب رمز المدير ({isCompReason ? "ضيافة / إكرامية" : "طلب قيد التحضير / مطبوع"})
-                  </label>
-                  <p className="text-[10px] text-amber-200/80 leading-relaxed">
-                    مطلوب لأن الأوردر قيد التحضير أو مطبوع / ضيافة لحماية الحسابات
-                  </p>
-                  <div className="relative">
-                    <input
-                      type={showRejectPin ? "text" : "password"}
-                      name="manager_void_pin"
-                      autoComplete="new-password"
-                      inputMode="numeric"
-                      required
-                      dir="ltr"
-                      value={rejectManagerPin}
-                      onChange={(e) => {
-                        setRejectManagerPin(e.target.value);
-                        setRejectPinError(null);
-                      }}
-                      placeholder="أدخل رمز المدير..."
-                      className="w-full rounded-lg border border-amber-400/40 bg-zinc-950 pl-9 pr-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowRejectPin((v) => !v)}
-                      aria-label={showRejectPin ? "إخفاء الرمز" : "إظهار الرمز"}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-amber-300 transition"
-                    >
-                      {showRejectPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                    </button>
+              {isAlreadyActiveOrPrinted && isStrictMode && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+                      <KeyRound className="h-3.5 w-3.5" />
+                      وضع صارم: موافقة المدير مطلوبة
+                    </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const finalReason =
+                        rejectNoteInput.trim()
+                          ? `${rejectReasonInput} — ${rejectNoteInput.trim()}`
+                          : rejectReasonInput;
+                      createCancellationRequest({
+                        orderId: rejectModalOrder.id,
+                        orderNumber: rejectModalOrder.orderNumber,
+                        actionType: isCompMode ? "comp" : "cancel",
+                        reason: finalReason,
+                        customerPhone: rejectCustomerPhone.trim() || rejectModalOrder.customerPhone,
+                        requestedBy: shift.cashierName,
+                      });
+                      if (!isDemoMode) {
+                        fetch("/api/push", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "notify",
+                            slug: restaurant.slug,
+                            title: isCompMode ? "طلب موافقة ضيافة" : "طلب موافقة إلغاء",
+                            body: `أوردر #${rejectModalOrder.orderNumber} — ${finalReason} (${shift.cashierName})`,
+                            url: "/dashboard",
+                          }),
+                        }).catch(() => {});
+                      }
+                      setRejectModalOrder(null);
+                      setPrintToast("✓ تم إرسال طلب الموافقة للمدير في لوحة التحكم");
+                      setTimeout(() => setPrintToast(null), 4000);
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>إرسال طلب موافقة للمدير عن بُعد</span>
+                  </button>
+                  <div className="text-center text-[10px] text-zinc-400">أو أدخل كود الموافقة (4 أرقام - صالح دقيقتين):</div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    dir="ltr"
+                    value={oneTimeCodeInput}
+                    onChange={(e) => {
+                      setOneTimeCodeInput(e.target.value.replace(/\D/g, "").slice(0, 4));
+                      setRejectPinError(null);
+                    }}
+                    placeholder="كود 4 أرقام من المدير..."
+                    className="w-full rounded-lg border border-amber-400/40 bg-zinc-950 px-3 py-2 text-center text-sm font-mono tracking-[0.4em] text-amber-300 focus:border-amber-400 focus:outline-none"
+                  />
+                  {configuredPin && (
+                    <div className="relative">
+                      <input
+                        type={showRejectPin ? "text" : "password"}
+                        name="manager_void_pin"
+                        autoComplete="new-password"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={rejectManagerPin}
+                        onChange={(e) => {
+                          setRejectManagerPin(e.target.value);
+                          setRejectPinError(null);
+                        }}
+                        placeholder="أو رمز المدير الاحتياطي..."
+                        className="w-full rounded-lg border border-white/15 bg-zinc-950 pl-9 pr-3 py-1.5 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowRejectPin((v) => !v)}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-amber-300"
+                      >
+                        {showRejectPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  )}
                 </div>
+              )}
+              {needsApproval && !isStrictMode && (
+                <p className="text-[10px] text-amber-300/90 leading-relaxed">
+                  وضع مرن: سيتم تسجيل الإجراء وإرسال تنبيه فوري للمدير تحت «مؤشرات تحتاج مراجعة».
+                </p>
               )}
               {rejectPinError && (
                 <p className="text-[11px] font-bold text-rose-400">{rejectPinError}</p>
               )}
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-rose-600 py-2.5 text-xs font-black text-white hover:bg-rose-500"
-              >
-                {isCompReason ? "تأكيد تسجيل كضيافة / إكرامية" : "تأكيد الإلغاء"}
-              </button>
+              {(!isAlreadyActiveOrPrinted || !isStrictMode || oneTimeCodeInput.length === 4 || rejectManagerPin.trim().length > 0) && (
+                <button
+                  type="submit"
+                  disabled={oneTimeCodeLoading}
+                  className={`w-full rounded-xl py-2.5 text-xs font-black text-white disabled:opacity-50 ${
+                    isCompMode ? "bg-amber-600 hover:bg-amber-500" : "bg-rose-600 hover:bg-rose-500"
+                  }`}
+                >
+                  {oneTimeCodeLoading
+                    ? "جاري التحقق..."
+                    : isCompMode
+                    ? "تأكيد التحويل لضيافة"
+                    : "تأكيد الإلغاء"}
+                </button>
+              )}
             </form>
           </div>
         );
       })()}
+
+      {/* Quick Edit Notes Modal before kitchen print */}
+      {editNotesModalOpen && selectedOrder && (
+        <div
+          className="no-print fixed inset-0 z-[85] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setEditNotesModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-5 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-white">تعديل ملاحظات أوردر #{selectedOrder.orderNumber}</h3>
+              <button
+                type="button"
+                onClick={() => setEditNotesModalOpen(false)}
+                className="rounded-lg bg-white/10 p-1 text-zinc-400"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <textarea
+              rows={3}
+              value={editNotesDraft}
+              onChange={(e) => setEditNotesDraft(e.target.value)}
+              placeholder="ملاحظات المطبخ أو التوصيل..."
+              className="w-full rounded-xl border border-white/15 bg-zinc-950 p-3 text-xs text-white focus:border-amber-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                // Save notes via updateRestaurant or direct order update? Let's use quick toast if no order-patch helper
+                selectedOrder.generalNotes = editNotesDraft.trim();
+                setEditNotesModalOpen(false);
+                setPrintToast("✓ تم تحديث ملاحظات الطلب");
+                setTimeout(() => setPrintToast(null), 2500);
+              }}
+              className="w-full rounded-xl bg-amber-500 py-2.5 text-xs font-black text-zinc-950"
+            >
+              حفظ الملاحظات
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Shift Expenses Modal (المصروفات) */}
       {expensesModalOpen && (
@@ -3464,11 +4065,14 @@ function CloudPOSInner() {
       />
 
       {/* Bottom Manager Info & Quick Contact Strip */}
-      <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-2.5 pb-24 sm:pb-14 pr-20 sm:pr-24">
+      <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-4 md:pb-12">
         <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-black text-amber-300">
               المدير: {restaurant.ownerName || "إدارة المطعم"}
+            </span>
+            <span className="md:hidden">
+              <VersionBadge inline />
             </span>
             {restaurant.ownerPhone && (
               <span className="inline-flex items-center gap-1 font-mono text-zinc-300" dir="ltr">

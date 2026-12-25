@@ -5,7 +5,8 @@ export type RealtimeTopic =
   | "plans"
   | "billing_decision"
   | "direct_notice"
-  | "homepage_cms";
+  | "homepage_cms"
+  | "pos_governance";
 
 export interface RealtimeConfigEvent {
   topic: RealtimeTopic;

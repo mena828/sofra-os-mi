@@ -154,7 +154,7 @@ function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inl
     isAdminRoute;
 
   const positionClass = isPosRoute
-    ? "bottom-2.5 right-3"
+    ? "hidden md:flex bottom-2.5 right-3"
     : isAdminRoute
       ? "hidden md:flex bottom-2.5 left-3"
       : hasMobileBottomNav

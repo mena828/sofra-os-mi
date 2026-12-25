@@ -166,6 +166,12 @@ export async function POST(req: Request) {
           ...(bestHb > 0 ? { cashierHeartbeatAt: bestHb } : {}),
           ...(bestOff > bestHb ? { cashierOfflineAt: bestOff } : {}),
         },
+        ...(Array.isArray((existing.state as Record<string, unknown>).posApprovalCodes)
+          ? { posApprovalCodes: (existing.state as Record<string, unknown>).posApprovalCodes }
+          : {}),
+        ...(Array.isArray((existing.state as Record<string, unknown>).pushSubscriptions)
+          ? { pushSubscriptions: (existing.state as Record<string, unknown>).pushSubscriptions }
+          : {}),
       };
     }
 

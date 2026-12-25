@@ -109,6 +109,11 @@ export function sanitizeTenantState<T extends Record<string, unknown>>(
 ): T {
   if (!state || typeof state !== "object") return state;
   const clone = { ...state } as Record<string, unknown>;
+  // Never leak one-time approval code hashes to any client
+  delete clone.posApprovalCodes;
+  if (!isOwnerOrAdmin) {
+    delete clone.pushSubscriptions;
+  }
   if (clone.restaurant && typeof clone.restaurant === "object") {
     const rest = { ...(clone.restaurant as Record<string, unknown>) };
     delete rest.ownerPassword;

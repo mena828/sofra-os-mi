@@ -121,6 +121,10 @@ export interface RestaurantConfig {
   showCalories?: boolean;
   animatedEmojis?: boolean;
   kitchenMode: KitchenMode;
+  operatingMode?: "fast" | "kds";
+  autoPrintOnConfirm?: boolean;
+  cancellationMode?: "flexible" | "strict";
+  auditWatermarkOnReprint?: boolean;
   plan: PlanTier;
   subscriptionMonths?: number;
   subscriptionEndsAt?: number;
@@ -280,6 +284,7 @@ export interface Order {
   readyAt?: number;
   completedAt?: number;
   isComp?: boolean;
+  cancelledByCustomer?: boolean;
   rejectionReason?: string;
 }
 
@@ -395,6 +400,63 @@ export function validateGoogleMapsUrl(raw?: string | null): boolean {
   } catch {
     return false;
   }
+}
+
+export interface CancellationRequest {
+  id: string;
+  orderId: string;
+  orderNumber: number;
+  actionType: "cancel" | "comp";
+  reason: string;
+  customerPhone?: string;
+  requestedBy: string;
+  requestedAt: number;
+  status: "pending" | "approved" | "rejected";
+  resolvedBy?: string;
+  resolvedAt?: number;
+}
+
+export interface ShiftTimelineEvent {
+  id: string;
+  action:
+    | "cancel_pending"
+    | "cancel_after_prep"
+    | "comp"
+    | "discount"
+    | "customer_cancel"
+    | "cancel_request"
+    | "cancel_approved"
+    | "cancel_rejected";
+  orderId: string;
+  orderNumber?: number;
+  reason: string;
+  customerPhone?: string;
+  approvedBy: "cashier" | "manager_pin" | "one_time_code" | "manager_remote" | "customer";
+  actorName?: string;
+  atIso: string;
+  needsReview?: boolean;
+}
+
+export interface PosApprovalCodeRecord {
+  id: string;
+  salt: string;
+  hash: string;
+  expiresAt: number;
+  used: boolean;
+  createdAt: number;
+  createdBy?: string;
+  usedAt?: number;
+  usedForAction?: string;
+  usedForOrderId?: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  deviceLabel: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  createdAt: number;
+  lastSeenAt: number;
 }
 
 export interface ShiftState {

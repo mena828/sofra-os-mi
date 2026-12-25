@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 import {
+  CancellationRequest,
   MenuCategory,
   MenuItem,
   Order,
@@ -13,6 +14,7 @@ import {
   ShiftExpense,
   ShiftHandoverRecord,
   ShiftState,
+  ShiftTimelineEvent,
   StaffAccount,
   WaiterCall,
   WaiterCallAddOnItem,
@@ -212,6 +214,8 @@ interface PersistedState {
   shift: ShiftState;
   staffAccounts: StaffAccount[];
   nextOrderNumber: number;
+  cancellationRequests?: CancellationRequest[];
+  shiftTimeline?: ShiftTimelineEvent[];
 }
 
 interface SofraContextValue extends PersistedState {
@@ -245,7 +249,19 @@ interface SofraContextValue extends PersistedState {
     orderId: string,
     status: OrderStatus,
     rejectionReason?: string,
-    isComp?: boolean
+    isComp?: boolean,
+    cancelledByCustomer?: boolean
+  ) => void;
+  appendTimelineEvent: (
+    event: Omit<ShiftTimelineEvent, "id" | "atIso"> & { id?: string; atIso?: string }
+  ) => void;
+  createCancellationRequest: (
+    req: Omit<CancellationRequest, "id" | "requestedAt" | "status">
+  ) => CancellationRequest;
+  resolveCancellationRequest: (
+    requestId: string,
+    decision: "approved" | "rejected",
+    resolvedBy?: string
   ) => void;
   rateOrder: (orderId: string, rating: number, feedbackText?: string) => void;
   markOrderPrinted: (orderId: string, isDuplicate?: boolean) => void;
@@ -294,6 +310,8 @@ const initialPersistedState: PersistedState = {
   },
   staffAccounts: DEFAULT_STAFF,
   nextOrderNumber: 103,
+  cancellationRequests: [],
+  shiftTimeline: [],
 };
 
 const SofraContext = createContext<SofraContextValue | null>(null);
@@ -739,7 +757,15 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         void syncOnce(true);
       },
       {
-        topics: ["billing_decision", "direct_notice", "plans", "kill_switch", "maintenance", "broadcasts"],
+        topics: [
+          "billing_decision",
+          "direct_notice",
+          "plans",
+          "kill_switch",
+          "maintenance",
+          "broadcasts",
+          "pos_governance",
+        ],
         tenantSlug: state.restaurant.slug,
       }
     );
@@ -1248,7 +1274,13 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateOrderStatus = useCallback(
-    (orderId: string, status: OrderStatus, rejectionReason?: string, isComp?: boolean) => {
+    (
+      orderId: string,
+      status: OrderStatus,
+      rejectionReason?: string,
+      isComp?: boolean,
+      cancelledByCustomer?: boolean
+    ) => {
       const nowTs = Date.now();
       commitState((prev) => ({
         ...prev,
@@ -1264,10 +1296,106 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 ...(status === "completed" ? { completedAt: o.completedAt ?? nowTs } : {}),
                 ...(status === "rejected" && rejectionReason ? { rejectionReason } : {}),
                 ...(isComp ? { isComp: true } : {}),
+                ...(cancelledByCustomer ? { cancelledByCustomer: true } : {}),
               }
             : o
         ),
       }));
+    },
+    [commitState]
+  );
+
+  const appendTimelineEvent = useCallback(
+    (event: Omit<ShiftTimelineEvent, "id" | "atIso"> & { id?: string; atIso?: string }) => {
+      const entry: ShiftTimelineEvent = {
+        ...event,
+        id: event.id || `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        atIso: event.atIso || new Date().toISOString(),
+      };
+      commitState((prev) => ({
+        ...prev,
+        shiftTimeline: [entry, ...(prev.shiftTimeline || [])].slice(0, 150),
+      }));
+    },
+    [commitState]
+  );
+
+  const createCancellationRequest = useCallback(
+    (req: Omit<CancellationRequest, "id" | "requestedAt" | "status">) => {
+      const nowTs = Date.now();
+      const created: CancellationRequest = {
+        ...req,
+        id: `creq-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
+        requestedAt: nowTs,
+        status: "pending",
+      };
+      commitState((prev) => ({
+        ...prev,
+        cancellationRequests: [created, ...(prev.cancellationRequests || [])].slice(0, 60),
+        shiftTimeline: [
+          {
+            id: `tl-${nowTs}-req`,
+            action: "cancel_request" as const,
+            orderId: req.orderId,
+            orderNumber: req.orderNumber,
+            reason: req.reason,
+            customerPhone: req.customerPhone,
+            approvedBy: "cashier" as const,
+            actorName: req.requestedBy,
+            atIso: new Date(nowTs).toISOString(),
+            needsReview: true,
+          },
+          ...(prev.shiftTimeline || []),
+        ].slice(0, 150),
+      }));
+      return created;
+    },
+    [commitState]
+  );
+
+  const resolveCancellationRequest = useCallback(
+    (requestId: string, decision: "approved" | "rejected", resolvedBy = "المدير") => {
+      const nowTs = Date.now();
+      commitState((prev) => {
+        const target = (prev.cancellationRequests || []).find((r) => r.id === requestId);
+        if (!target || target.status !== "pending") return prev;
+        const nextRequests = (prev.cancellationRequests || []).map((r) =>
+          r.id === requestId ? { ...r, status: decision, resolvedBy, resolvedAt: nowTs } : r
+        );
+        const nextOrders =
+          decision === "approved"
+            ? prev.orders.map((o) =>
+                o.id === target.orderId
+                  ? {
+                      ...o,
+                      status: "rejected" as const,
+                      rejectionReason:
+                        target.actionType === "comp"
+                          ? `ضيافة (بموافقة ${resolvedBy}): ${target.reason}`
+                          : `ملغي (بموافقة ${resolvedBy}): ${target.reason}`,
+                      ...(target.actionType === "comp" ? { isComp: true } : {}),
+                    }
+                  : o
+              )
+            : prev.orders;
+        const tlEntry: ShiftTimelineEvent = {
+          id: `tl-${nowTs}-res`,
+          action: decision === "approved" ? "cancel_approved" : "cancel_rejected",
+          orderId: target.orderId,
+          orderNumber: target.orderNumber,
+          reason: target.reason,
+          customerPhone: target.customerPhone,
+          approvedBy: "manager_remote",
+          actorName: resolvedBy,
+          atIso: new Date(nowTs).toISOString(),
+        };
+        return {
+          ...prev,
+          cancellationRequests: nextRequests,
+          orders: nextOrders,
+          shiftTimeline: [tlEntry, ...(prev.shiftTimeline || [])].slice(0, 150),
+        };
+      });
     },
     [commitState]
   );
@@ -1767,6 +1895,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         reorderCategories,
         placeOrder,
         updateOrderStatus,
+        appendTimelineEvent,
+        createCancellationRequest,
+        resolveCancellationRequest,
         rateOrder,
         markOrderPrinted,
         triggerWaiterCall,

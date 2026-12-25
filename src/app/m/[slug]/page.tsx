@@ -99,6 +99,8 @@ function CustomerMenuPage() {
     orders,
     shift,
     placeOrder,
+    updateOrderStatus,
+    appendTimelineEvent,
     triggerWaiterCall,
     rateOrder,
     refreshRemoteNow,
@@ -113,6 +115,7 @@ function CustomerMenuPage() {
 
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const isAr = lang === "ar";
+  const [confirmCustomerCancel, setConfirmCustomerCancel] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [orderType, setOrderType] = useState<OrderType>(
@@ -1057,7 +1060,14 @@ function CustomerMenuPage() {
                   {activeOrder.status === "preparing" && (isAr ? "جاري التحضير 🔥" : "Preparing")}
                   {activeOrder.status === "ready" && (isAr ? "طلبك جاهز! 🎉" : "Ready!")}
                   {activeOrder.status === "completed" && (isAr ? "تم التسليم ✓" : "Completed")}
-                  {activeOrder.status === "rejected" && (isAr ? "تم الرفض" : "Rejected")}
+                  {activeOrder.status === "rejected" &&
+                    (activeOrder.cancelledByCustomer
+                      ? isAr
+                        ? "ملغي من العميل"
+                        : "Cancelled by you"
+                      : isAr
+                      ? "تم الرفض"
+                      : "Rejected")}
                 </span>
                 <Link
                   href="/queue"
@@ -1084,6 +1094,62 @@ function CustomerMenuPage() {
                 )}
               </div>
             </div>
+
+            {/* Customer Self-Cancel while pending and not yet sent to kitchen */}
+            {activeOrder.status === "pending" && !activeOrder.printedAt && (
+              <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                {!confirmCustomerCancel ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCustomerCancel(true)}
+                    className="text-[11px] font-bold text-rose-400/90 hover:text-rose-300 underline underline-offset-4 transition"
+                  >
+                    {isAr ? "إلغاء الطلب (قبل إرساله للمطبخ)" : "Cancel order (before kitchen)"}
+                  </button>
+                ) : (
+                  <div className="w-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2">
+                    <span className="text-[11px] font-bold text-rose-200">
+                      {isAr ? "تأكيد إلغاء طلبك؟" : "Confirm cancelling your order?"}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateOrderStatus(
+                            activeOrder.id,
+                            "rejected",
+                            "ألغاه العميل بنفسه",
+                            false,
+                            true
+                          );
+                          appendTimelineEvent({
+                            action: "customer_cancel",
+                            orderId: activeOrder.id,
+                            orderNumber: activeOrder.orderNumber,
+                            reason: "ألغاه العميل بنفسه",
+                            customerPhone: activeOrder.customerPhone,
+                            approvedBy: "customer",
+                            actorName: activeOrder.customerName || "العميل",
+                            needsReview: false,
+                          });
+                          setConfirmCustomerCancel(false);
+                        }}
+                        className="rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-black text-white hover:bg-rose-500 transition"
+                      >
+                        {isAr ? "نعم، إلغاء الطلب" : "Yes, Cancel"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCustomerCancel(false)}
+                        className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:text-white transition"
+                      >
+                        {isAr ? "تراجع" : "Keep"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Progress Steps */}
             <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold">
