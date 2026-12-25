@@ -38,30 +38,55 @@ export function verifyPassword(plain: string, stored: string): boolean {
 /**
  * Create a signed HMAC session token for an authenticated restaurant owner.
  */
-export function createSessionToken(slug: string): string {
+export function createSessionToken(slug: string, sessionVersion = 1): string {
   const exp = Date.now() + 30 * 24 * 3600 * 1000;
-  const payload = `${slug}|${exp}`;
+  const ver = Math.max(1, Math.floor(Number(sessionVersion) || 1));
+  const payload = `${slug}|${exp}|${ver}`;
   const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
   return Buffer.from(`${payload}|${sig}`).toString("base64url");
 }
 
-export function verifySessionToken(cookieHeader: string | null, expectedSlug: string): boolean {
+export function verifySessionToken(
+  cookieHeader: string | null,
+  expectedSlug: string,
+  expectedSessionVersion?: number
+): boolean {
   if (!cookieHeader || !expectedSlug) return false;
   const match = cookieHeader.match(/(?:^|;\s*)sofra_session=([^;]+)/);
   if (!match) return false;
   try {
     const decoded = Buffer.from(match[1], "base64url").toString("utf8");
-    const [slug, expStr, sig] = decoded.split("|");
+    const parts = decoded.split("|");
+    let slug = "";
+    let expStr = "";
+    let verStr = "";
+    let sig = "";
+    let signedPayload = "";
+    if (parts.length === 3) {
+      [slug, expStr, sig] = parts;
+      verStr = "1";
+      signedPayload = `${slug}|${expStr}`;
+    } else if (parts.length === 4) {
+      [slug, expStr, verStr, sig] = parts;
+      signedPayload = `${slug}|${expStr}|${verStr}`;
+    } else {
+      return false;
+    }
     if (!slug || !expStr || !sig || slug !== expectedSlug) return false;
     if (Date.now() > Number(expStr)) return false;
     const expectedSig = crypto
       .createHmac("sha256", getSecret())
-      .update(`${slug}|${expStr}`)
+      .update(signedPayload)
       .digest("hex");
-    return (
+    const sigOk =
       sig.length === expectedSig.length &&
-      crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
-    );
+      crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig));
+    if (!sigOk) return false;
+    if (typeof expectedSessionVersion === "number" && expectedSessionVersion > 1) {
+      const tokenVer = Number(verStr) || 1;
+      if (tokenVer < expectedSessionVersion) return false;
+    }
+    return true;
   } catch {
     return false;
   }

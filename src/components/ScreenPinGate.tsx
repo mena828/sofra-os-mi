@@ -21,14 +21,21 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const expectedPin = restaurant.screenPins?.[screenKey] || "1122";
+  const demoFallbackPin = screenKey === "kds" ? "3344" : screenKey === "queue" ? "5566" : "1122";
+  const rawPin = (restaurant.screenPins?.[screenKey] || "").trim();
+  const expectedPin = isDemoMode ? rawPin || demoFallbackPin : rawPin;
   const storageKey = `sofra_pin_session_${screenKey}`;
 
   // Restore saved PIN session if slug + PIN still match; auto-invalidate if owner changed PIN or slug
   useEffect(() => {
     if (!requiresPin) return;
+    if (!isDemoMode && (!expectedPin || expectedPin === "202600")) {
+      localStorage.removeItem(storageKey);
+      setUnlocked(false);
+      return;
+    }
     try {
       const raw = localStorage.getItem(storageKey);
       if (!raw) {
@@ -45,7 +52,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
     } catch {
       setUnlocked(false);
     }
-  }, [requiresPin, storageKey, restaurant.slug, expectedPin]);
+  }, [requiresPin, isDemoMode, storageKey, restaurant.slug, expectedPin]);
 
   if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin) {
     return (
@@ -83,9 +90,18 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === expectedPin) {
+    const entered = pinInput.trim();
+    if (!isDemoMode && entered === "202600") {
+      setError("غير مسموح باستخدام الرمز التجريبي لمطعم حقيقي");
+      return;
+    }
+    if (!isDemoMode && !expectedPin) {
+      setError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه");
+      return;
+    }
+    if (entered && entered === expectedPin) {
       setUnlocked(true);
-      setError(false);
+      setError(null);
       try {
         localStorage.setItem(
           storageKey,
@@ -95,7 +111,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
         // ignore
       }
     } else {
-      setError(true);
+      setError("رمز الـ PIN غير صحيح — تأكد من الرمز المعتمد من صاحب المطعم");
     }
   };
 
@@ -116,20 +132,18 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
             <input
               type="password"
               inputMode="numeric"
-              maxLength={4}
+              maxLength={6}
               value={pinInput}
               onChange={(e) => {
                 setPinInput(e.target.value);
-                setError(false);
+                setError(null);
               }}
               placeholder="••••"
               className="w-full rounded-xl border border-white/15 bg-zinc-950 py-2.5 px-10 text-center text-xl font-mono font-black tracking-[0.4em] text-amber-400 focus:border-amber-500 focus:outline-none"
             />
           </div>
           {error && (
-            <p className="text-xs font-bold text-rose-400">
-              رمز الـ PIN غير صحيح — تأكد من الرمز المعتمد من صاحب المطعم
-            </p>
+            <p className="text-xs font-bold text-rose-400">{error}</p>
           )}
           <button
             type="submit"

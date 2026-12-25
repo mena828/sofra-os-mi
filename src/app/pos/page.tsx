@@ -3850,6 +3850,7 @@ function CloudPOSInner() {
                   } else if (
                     configuredPin &&
                     rejectManagerPin.trim() &&
+                    (isDemoMode || rejectManagerPin.trim() !== "202600") &&
                     (await verifyManagerPin(rejectManagerPin, configuredPin))
                   ) {
                     appendTimelineEvent({
@@ -4335,14 +4336,22 @@ function CloudPOSInner() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!deleteExpenseReason.trim()) {
                         setDeleteExpenseError("يجب كتابة سبب الحذف");
                         return;
                       }
                       if (!isDemoMode) {
                         const expected = (restaurant.managerPasscode || "").trim();
-                        if (!expected || deleteExpensePin.trim() !== expected) {
+                        if (deleteExpensePin.trim() === "202600") {
+                          setDeleteExpenseError("غير مسموح باستخدام الرمز التجريبي لمطعم حقيقي");
+                          return;
+                        }
+                        if (!expected) {
+                          setDeleteExpenseError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه");
+                          return;
+                        }
+                        if (!(await verifyManagerPin(deleteExpensePin, expected))) {
                           setDeleteExpenseError("باسورد المدير غير صحيح");
                           return;
                         }
@@ -4589,8 +4598,12 @@ function CloudPOSInner() {
             onSubmit={async (e) => {
               e.preventDefault();
               const expected = (restaurant.managerPasscode || "").trim();
+              if (!isDemoMode && managerPassInput.trim() === "202600") {
+                setManagerPassError("غير مسموح باستخدام الرمز التجريبي 202600 لمطعم حقيقي");
+                return;
+              }
               if (!isDemoMode && !expected) {
-                setManagerPassError("لم يتم تعيين باسورد مدير لهذا المطعم — افتح لوحة التحكم من حساب المالك وعيّن رمزاً في تبويب الأمان.");
+                setManagerPassError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه");
                 return;
               }
               const ok = expected

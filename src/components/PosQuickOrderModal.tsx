@@ -337,7 +337,12 @@ export function PosQuickOrderModal({
         return null;
       }
       if (requiresManagerForDiscount) {
+        const isDemo = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
         const expectedPass = (restaurant.managerPasscode || "").trim();
+        if (!isDemo && discountPin.trim() === "202600") {
+          setDiscountError("غير مسموح باستخدام الرمز التجريبي لمطعم حقيقي");
+          return null;
+        }
         if (!expectedPass || discountPin.trim() !== expectedPass) {
           setDiscountError("الخصم يتطلب كود/باسورد المدير الصحيح");
           return null;

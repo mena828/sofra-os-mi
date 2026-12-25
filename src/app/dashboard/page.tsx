@@ -4530,6 +4530,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           type="button"
                           disabled={managerPinDraft.trim().length < 4}
                           onClick={async () => {
+                            if (!isDemoMode && managerPinDraft.trim() === "202600") {
+                              setManagerPinSaved("⚠️ لا يمكن استخدام الرمز التجريبي 202600 لمطعم حقيقي — اختر رمزاً خاصاً.");
+                              return;
+                            }
                             const hashed = await hashManagerPin(managerPinDraft, restaurant.slug);
                             updateRestaurant({ managerPasscode: hashed });
                             setManagerPinDraft("");
@@ -5453,8 +5457,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     },
                   ].map((scr) => {
                     const Icon = scr.icon;
-                    const pinVal =
-                      restaurant.screenPins?.[scr.key as "pos" | "kds" | "queue"] || "1122";
+                    const pinVal = isDemoMode
+                      ? restaurant.screenPins?.[scr.key as "pos" | "kds" | "queue"] ||
+                        (scr.key === "kds" ? "3344" : scr.key === "queue" ? "5566" : "1122")
+                      : restaurant.screenPins?.[scr.key as "pos" | "kds" | "queue"] || "";
                     const fullLink = `${baseUrl}${scr.path}`;
                     const isUltraScreen = scr.key === "kds" || scr.key === "queue";
                     const isScreenLocked = isUltraScreen && restaurant.plan !== "business";
@@ -5491,18 +5497,21 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                               <label className="block text-[11px] text-zinc-400 mb-1">كود الـ PIN</label>
                               <input
                                 type="text"
-                                maxLength={4}
+                                maxLength={6}
+                                placeholder="4-6 أرقام"
                                 value={pinVal}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextPin = e.target.value;
+                                  if (!isDemoMode && nextPin.trim() === "202600") return;
                                   updateRestaurant({
                                     screenPins: {
-                                      pos: restaurant.screenPins?.pos || "1122",
-                                      kds: restaurant.screenPins?.kds || "3344",
-                                      queue: restaurant.screenPins?.queue || "5566",
-                                      [scr.key]: e.target.value,
+                                      pos: restaurant.screenPins?.pos || (isDemoMode ? "1122" : ""),
+                                      kds: restaurant.screenPins?.kds || (isDemoMode ? "3344" : ""),
+                                      queue: restaurant.screenPins?.queue || (isDemoMode ? "5566" : ""),
+                                      [scr.key]: nextPin,
                                     },
-                                  })
-                                }
+                                  });
+                                }}
                                 className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-base font-black text-amber-400 tracking-widest text-center focus:border-amber-500 focus:outline-none"
                               />
                             </div>

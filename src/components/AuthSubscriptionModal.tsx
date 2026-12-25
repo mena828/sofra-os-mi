@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
+import { DEFAULT_STAFF } from "@/lib/seed";
 import { clearLastGuestMenu } from "@/lib/guestMenuGuard";
 import { uploadCompressedImage } from "@/lib/imageCompress";
 import {
@@ -158,6 +159,7 @@ export function AuthSubscriptionModal({
   initialBilling = "monthly",
 }: Props) {
   const router = useRouter();
+  const pathname = usePathname() || "/";
   const { restaurant, staffAccounts, createNewRestaurant, switchRestaurantState, toggleShift } = useSofra();
 
   const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
@@ -642,7 +644,16 @@ export function AuthSubscriptionModal({
     }
 
     if (mode === "staff") {
-      const found = staffAccounts.find(
+      const isDemoStaffContext =
+        pathname === "/" ||
+        restaurant.slug === "nile-grill" ||
+        Boolean(restaurant.is_demo);
+      if (!isDemoStaffContext && staffPass.trim() === "202600") {
+        setFormError("غير مسموح باستخدام الرمز التجريبي 202600 لمطعم حقيقي");
+        return;
+      }
+      const pool = isDemoStaffContext ? DEFAULT_STAFF : staffAccounts;
+      const found = pool.find(
         (s) =>
           s.active &&
           s.username.toLowerCase() === staffUser.trim().toLowerCase() &&
@@ -650,30 +661,37 @@ export function AuthSubscriptionModal({
       );
       if (!found) {
         setFormError(
-          "بيانات الموظف غير صحيحة أو الحساب موقوف (جرب: kareem / 1234 للكاشير أو chef / 1234 للمطبخ)"
+          isDemoStaffContext
+            ? "بيانات الموظف غير صحيحة أو الحساب موقوف (جرب: kareem / 1234 للكاشير أو chef / 1234 للمطبخ)"
+            : "بيانات الموظف غير صحيحة أو الحساب موقوف"
         );
         return;
       }
       if (found.role === "cashier") {
         toggleShift(1000, found.name);
       }
-      try {
-        localStorage.setItem("sofra_session_role", found.role);
-      } catch {
-        // ignore
+      if (!isDemoStaffContext) {
+        try {
+          localStorage.setItem("sofra_session_role", found.role);
+        } catch {
+          // ignore
+        }
       }
       onClose();
+      const targetQuery = isDemoStaffContext
+        ? "?slug=nile-grill&demo=1"
+        : `?slug=${encodeURIComponent(restaurant.slug)}`;
       if (found.role === "kitchen") {
-        router.push("/kds");
+        router.push(`/kds${targetQuery}`);
       } else if (found.role === "manager") {
         try {
           sessionStorage.setItem("sofra_welcome_intro", "1");
         } catch {
           // ignore
         }
-        router.push("/dashboard");
+        router.push(`/dashboard${targetQuery}`);
       } else {
-        router.push("/pos");
+        router.push(`/pos${targetQuery}`);
       }
       return;
     }
@@ -1408,9 +1426,11 @@ export function AuthSubscriptionModal({
 
                   {mode === "staff" ? (
                     <div className="space-y-3">
-                      <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
-                        حسابات تجريبية جاهزة: كاشير (<span className="font-mono font-bold">kareem / 1234</span>) — مطبخ (<span className="font-mono font-bold">chef / 1234</span>)
-                      </div>
+                      {(pathname === "/" || restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo)) && (
+                        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
+                          حسابات تجريبية جاهزة (نايل جريل): كاشير (<span className="font-mono font-bold">kareem / 1234</span>) — مطبخ (<span className="font-mono font-bold">chef / 1234</span>)
+                        </div>
+                      )}
                       <div>
                         <label className="block text-xs font-bold text-zinc-300 mb-1">
                           اسم المستخدم (Username)

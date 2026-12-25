@@ -448,7 +448,8 @@ export async function GET(req: Request) {
     });
   }
   const cookieHeader = req.headers.get("cookie");
-  const isOwner = verifySessionToken(cookieHeader, slug);
+  const serverVer = Number((remote.state as TenantSyncState)?.restaurant?.sessionVersion) || 1;
+  const isOwner = verifySessionToken(cookieHeader, slug, serverVer);
   const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
   return NextResponse.json({
     configured: true,
@@ -945,6 +946,12 @@ export async function POST(req: Request) {
       const devId = deviceSessionId || req.headers.get("x-sofra-device-id") || "";
       const rawVer = clientSessionVersion ?? Number(req.headers.get("x-sofra-session-version") || "0");
       const serverVer = Number((existing.state.restaurant as { sessionVersion?: number } | undefined)?.sessionVersion) || 1;
+      if (!verifySessionToken(cookieHeader, slug, serverVer)) {
+        return NextResponse.json(
+          { ok: false, sessionRevoked: true, error: "تم إنهاء الجلسة — يرجى إعادة تسجيل الدخول" },
+          { status: 401 }
+        );
+      }
       const sessions = Array.isArray((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions)
         ? ((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions as ConnectedDeviceSession[])
         : [];
@@ -953,6 +960,22 @@ export async function POST(req: Request) {
         return NextResponse.json(
           { ok: false, sessionRevoked: true, error: "تم إنهاء جلسة هذا الجهاز من قِبل المدير" },
           { status: 401 }
+        );
+      }
+    }
+
+    // Block saving demo passcode 202600 on real (is_demo !== true) tenants
+    const isRealTenant = !existing.state.restaurant?.is_demo && slug !== "nile-grill";
+    if (isRealTenant && incoming.restaurant) {
+      const inMgr = String((incoming.restaurant as { managerPasscode?: string }).managerPasscode || "").trim();
+      const inPins = (incoming.restaurant as { screenPins?: Record<string, string> }).screenPins;
+      if (
+        inMgr === "202600" ||
+        (inPins && Object.values(inPins).some((p) => String(p || "").trim() === "202600"))
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "لا يمكن استخدام الرمز التجريبي 202600 كرمز دخول لمطعم حقيقي" },
+          { status: 400 }
         );
       }
     }

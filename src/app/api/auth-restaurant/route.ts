@@ -283,7 +283,10 @@ export async function POST(req: Request) {
         );
       }
 
-      const token = createSessionToken(match.slug);
+      const token = createSessionToken(
+        match.slug,
+        Number(match.state.restaurant.sessionVersion) || 1
+      );
       const res = NextResponse.json({
         ok: true,
         slug: match.slug,
@@ -308,6 +311,10 @@ export async function POST(req: Request) {
       const match = await findTenantByEmailOrSlug<TenantPersisted>(slug);
       if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
         return NextResponse.json({ ok: false, error: "الحساب غير موجود" }, { status: 404 });
+      }
+      const serverVer = Number(match.state.restaurant.sessionVersion) || 1;
+      if (!verifySessionToken(req.headers.get("cookie"), slug, serverVer)) {
+        return NextResponse.json({ ok: false, error: "غير مصرح — يرجى إعادة تسجيل الدخول" }, { status: 401 });
       }
       const currentPassword = String((body as { currentPassword?: string }).currentPassword || "");
       const newEmail = String((body as { newEmail?: string }).newEmail || "").trim().toLowerCase();
@@ -368,6 +375,89 @@ export async function POST(req: Request) {
         ownerEmail: updatedState.restaurant.ownerEmail || "",
         mustChangePassword: Boolean(updatedState.restaurant.mustChangePassword),
       });
+    }
+
+    if (body.action === "pin-login" || body.action === "staff-login" || body.action === "verify-manager-pin") {
+      const targetSlug = String((body as { slug?: string }).slug || "").trim().toLowerCase();
+      const enteredPin = String(
+        (body as { pin?: string; passcode?: string }).pin ??
+          (body as { passcode?: string }).passcode ??
+          body.password ??
+          ""
+      ).trim();
+      const screen = String((body as { screen?: string }).screen || "pos").trim().toLowerCase();
+
+      if (!targetSlug || targetSlug === ADMIN_ROW_SLUG) {
+        return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
+      }
+      if (targetSlug === "nile-grill") {
+        const isDemoValid =
+          body.action === "verify-manager-pin"
+            ? enteredPin === "202600"
+            : enteredPin === "202600" || enteredPin === "1122" || enteredPin === "3344" || enteredPin === "5566";
+        if (!isDemoValid) {
+          return NextResponse.json({ ok: false, error: "رمز الدخول التجريبي غير صحيح" }, { status: 401 });
+        }
+        return NextResponse.json({ ok: true, isDemo: true, slug: "nile-grill" });
+      }
+
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(targetSlug);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "المطعم غير موجود" }, { status: 404 });
+      }
+      const rest = match.state.restaurant;
+      const isDemo = Boolean(rest.is_demo) || match.slug === "nile-grill";
+      if (!isDemo && enteredPin === "202600") {
+        return NextResponse.json(
+          { ok: false, error: "غير مسموح باستخدام الرمز التجريبي 202600 لمطعم حقيقي" },
+          { status: 403 }
+        );
+      }
+
+      if (body.action === "verify-manager-pin") {
+        const storedMgr = String(rest.managerPasscode || "").trim();
+        if (!isDemo && !storedMgr) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: "لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه",
+            },
+            { status: 403 }
+          );
+        }
+        let valid = false;
+        if (storedMgr.startsWith("sha256$")) {
+          const [, salt, expectedHex] = storedMgr.split("$");
+          if (salt && expectedHex) {
+            const actualHex = crypto.createHash("sha256").update(`${salt}:${enteredPin}`).digest("hex");
+            valid =
+              actualHex.length === expectedHex.length &&
+              crypto.timingSafeEqual(Buffer.from(actualHex), Buffer.from(expectedHex));
+          }
+        } else {
+          valid = Boolean(storedMgr) && storedMgr === enteredPin;
+        }
+        if (!valid) {
+          return NextResponse.json({ ok: false, error: "باسورد المدير غير صحيح" }, { status: 401 });
+        }
+        return NextResponse.json({ ok: true, slug: match.slug });
+      }
+
+      const screenPins = rest.screenPins as Record<string, string | undefined> | undefined;
+      const expectedScreenPin = String(screenPins?.[screen] || "").trim();
+      if (!isDemo && !expectedScreenPin) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه",
+          },
+          { status: 403 }
+        );
+      }
+      if (!expectedScreenPin || enteredPin !== expectedScreenPin) {
+        return NextResponse.json({ ok: false, error: "رمز الدخول غير صحيح" }, { status: 401 });
+      }
+      return NextResponse.json({ ok: true, slug: match.slug, screen });
     }
 
     if (body.action === "logout") {
@@ -453,7 +543,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const token = createSessionToken(match.slug);
+    const token = createSessionToken(
+      match.slug,
+      Number(match.state.restaurant.sessionVersion) || 1
+    );
     const res = NextResponse.json({
       ok: true,
       slug: match.slug,
