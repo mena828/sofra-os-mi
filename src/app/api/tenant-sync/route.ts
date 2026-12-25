@@ -736,6 +736,10 @@ export async function POST(req: Request) {
           ...(existing.state.restaurant.ownerEmail && !incoming.restaurant.ownerEmail
             ? { ownerEmail: existing.state.restaurant.ownerEmail }
             : {}),
+          ...(existing.state.restaurant.ownerEmailVerified !== undefined &&
+          incoming.restaurant.ownerEmailVerified === undefined
+            ? { ownerEmailVerified: existing.state.restaurant.ownerEmailVerified }
+            : {}),
           ...(existing.state.restaurant.ownerPhone && !incoming.restaurant.ownerPhone
             ? { ownerPhone: existing.state.restaurant.ownerPhone }
             : {}),
@@ -747,6 +751,9 @@ export async function POST(req: Request) {
             : {}),
           ...(existing.state.restaurant.screenPins && !incoming.restaurant.screenPins
             ? { screenPins: existing.state.restaurant.screenPins }
+            : {}),
+          ...(existing.state.restaurant.bannerUrl && incoming.restaurant.bannerUrl === undefined
+            ? { bannerUrl: existing.state.restaurant.bannerUrl }
             : {}),
           // Never allow non-admin callers to tamper with platform billing/plan fields
           ...(!isAdmin
