@@ -59,7 +59,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/og-image.jpg?v=3",
+        url: "/og-image.jpg?v=4",
         width: 1200,
         height: 630,
         type: "image/jpeg",
@@ -72,7 +72,7 @@ export const metadata: Metadata = {
     title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
     description:
       "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
-    images: ["/og-image.jpg?v=3"],
+    images: ["/og-image.jpg?v=4"],
   },
 };
 

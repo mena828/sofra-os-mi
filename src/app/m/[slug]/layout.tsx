@@ -21,7 +21,7 @@ export async function generateMetadata({
   const description =
     rest?.taglineAr || "تصفح المنيو واطلب مباشرة بـ 0% عمولة عبر منصة سُفرة";
   const customImage = rest?.bannerUrl || rest?.logoUrl;
-  const ogImage = customImage || "/og-image.jpg?v=3";
+  const ogImage = customImage || "/og-image.jpg?v=4";
 
   return {
     title,
