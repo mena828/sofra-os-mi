@@ -7,6 +7,31 @@ export type PaymentMethod = "cash" | "instapay" | "card";
 export type PlanTier = "free" | "growth" | "business";
 export type StaffRole = "cashier" | "kitchen" | "manager";
 
+/**
+ * Normalizes legacy or display plan identifiers ("ULTRA", "ultra", "business")
+ * to the canonical internal/DB PlanTier ("free" | "growth" | "business").
+ */
+export function normalizePlanTier(raw?: string | null): PlanTier {
+  const val = (raw || "").trim().toLowerCase();
+  if (val === "ultra" || val === "business" || val === "سُفرة ultra" || val === "سفرة ultra") {
+    return "business";
+  }
+  if (val === "pro" || val === "growth" || val === "سُفرة pro" || val === "سفرة pro") {
+    return "growth";
+  }
+  return "free";
+}
+
+/**
+ * Returns the unified user-facing plan name ("ULTRA" instead of legacy "business").
+ */
+export function formatPlanDisplayName(raw?: string | null, withBrand = false): string {
+  const tier = normalizePlanTier(raw);
+  if (tier === "business") return withBrand ? "سُفرة ULTRA" : "ULTRA";
+  if (tier === "growth") return withBrand ? "سُفرة PRO" : "PRO";
+  return withBrand ? "Sofra-Starter" : "Starter";
+}
+
 export interface StaffPermissions {
   canOpenCloseStore?: boolean;
   canAcceptRejectOrders?: boolean;

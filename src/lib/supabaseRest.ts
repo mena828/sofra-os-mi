@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { BillingRequest } from "./superAdminTypes";
+import { normalizePlanTier } from "./types";
 
 const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
 const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
@@ -380,6 +382,282 @@ export async function upsertOrdersBatch(
       body: JSON.stringify(rows),
     });
     return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function insertSecurityEvent(params: {
+  id: string;
+  tenantSlug?: string | null;
+  eventType: string;
+  details: string;
+  createdAt?: number;
+}): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_security_events`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "return=minimal" }),
+      body: JSON.stringify({
+        id: params.id,
+        tenant_slug: params.tenantSlug ?? null,
+        event_type: params.eventType,
+        details: params.details.slice(0, 4000),
+        created_at: new Date(params.createdAt || Date.now()).toISOString(),
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// ============================================================================
+// Billing Requests Table CRUD (public.sofra_billing_requests)
+// ============================================================================
+
+export interface SofraBillingRequestRow {
+  id: string;
+  tenant_slug: string | null;
+  target_plan: string;
+  billing_cycle: string;
+  amount_egp: number | string;
+  payment_method: string;
+  tx_ref: string;
+  coupon_code: string | null;
+  status: string;
+  reject_reason: string | null;
+  reviewed_by: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  screenshot_public_id: string | null;
+  screenshot_url: string | null;
+  previous_plan: string | null;
+  previous_plan_expires_at: string | null;
+  is_test: boolean;
+  admin_note: string | null;
+  tenant_slug_snapshot: string | null;
+  tenant_name_snapshot: string | null;
+  updated_at: string;
+}
+
+export function mapBillingRowToDomain(row: SofraBillingRequestRow): BillingRequest {
+  const slug = row.tenant_slug || row.tenant_slug_snapshot || "";
+  const cycle = row.billing_cycle === "yearly" ? "yearly" : "monthly";
+  const status: BillingRequest["status"] =
+    row.status === "approved" || row.status === "rejected" ? row.status : "pending";
+  const screenshotUrl = row.screenshot_url || undefined;
+
+  return {
+    id: row.id,
+    tenantSlug: slug,
+    restaurantName: row.tenant_name_snapshot || slug,
+    ownerEmail: "",
+    ownerPhone: "",
+    targetPlan: normalizePlanTier(row.target_plan),
+    billingCycle: cycle,
+    months: cycle === "yearly" ? 12 : 1,
+    amountEgp: Number(row.amount_egp) || 0,
+    paymentMethod: row.payment_method === "wallet" ? "wallet" : "instapay",
+    txRef: row.tx_ref,
+    couponCode: row.coupon_code || undefined,
+    screenshotUrl,
+    screenshotPublicId: row.screenshot_public_id || undefined,
+    screenshotTempDataUrl: status === "pending" ? screenshotUrl : undefined,
+    status,
+    rejectReason: row.reject_reason || undefined,
+    reviewedBy: row.reviewed_by || undefined,
+    adminNote: row.admin_note || undefined,
+    isLegacy: false,
+    createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+    reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).getTime() : undefined,
+  };
+}
+
+export async function listBillingRequestsFromTable(limit = 100): Promise<BillingRequest[]> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?select=*&order=created_at.desc&limit=${Math.max(1, Math.min(200, limit))}`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    return Array.isArray(rows) ? rows.map(mapBillingRowToDomain) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchBillingRequestById(id: string): Promise<BillingRequest | null> {
+  if (!isSupabaseConfigured() || !id) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?id=eq.${encodeURIComponent(id)}&select=*&limit=1`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return mapBillingRowToDomain(rows[0]);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPendingBillingRequestBySlug(slug: string): Promise<BillingRequest | null> {
+  if (!isSupabaseConfigured() || !slug) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?tenant_slug=eq.${encodeURIComponent(slug)}&status=eq.pending&select=*&order=created_at.desc&limit=1`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return mapBillingRowToDomain(rows[0]);
+  } catch {
+    return null;
+  }
+}
+
+export async function findActiveBillingByTxRef(
+  txRef: string,
+  excludeId?: string
+): Promise<BillingRequest | null> {
+  if (!isSupabaseConfigured() || !txRef.trim()) return null;
+  try {
+    const clean = txRef.trim();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?tx_ref=ilike.${encodeURIComponent(clean)}&status=neq.rejected&select=*&limit=5`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    if (!Array.isArray(rows)) return null;
+    const match = rows.find(
+      (r) => r.tx_ref.trim().toLowerCase() === clean.toLowerCase() && (!excludeId || r.id !== excludeId)
+    );
+    return match ? mapBillingRowToDomain(match) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function createBillingRequestInTable(params: {
+  id: string;
+  tenantSlug: string;
+  restaurantName: string;
+  targetPlan: string;
+  billingCycle: "monthly" | "yearly";
+  amountEgp: number;
+  paymentMethod: "instapay" | "wallet";
+  txRef: string;
+  couponCode?: string | null;
+  screenshotUrl?: string | null;
+  screenshotPublicId?: string | null;
+  createdAt?: number;
+}): Promise<boolean> {
+  if (!isSupabaseConfigured() || !params.id || !params.tenantSlug) return false;
+  try {
+    const nowIso = new Date(params.createdAt || Date.now()).toISOString();
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_billing_requests`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "return=minimal" }),
+      body: JSON.stringify({
+        id: params.id,
+        tenant_slug: params.tenantSlug,
+        tenant_slug_snapshot: params.tenantSlug,
+        tenant_name_snapshot: params.restaurantName || params.tenantSlug,
+        target_plan: normalizePlanTier(params.targetPlan),
+        billing_cycle: params.billingCycle === "yearly" ? "yearly" : "monthly",
+        amount_egp: Number(params.amountEgp) || 0,
+        payment_method: params.paymentMethod === "wallet" ? "wallet" : "instapay",
+        tx_ref: params.txRef.trim(),
+        coupon_code: params.couponCode?.trim().toUpperCase() || null,
+        status: "pending",
+        screenshot_url: params.screenshotUrl || null,
+        screenshot_public_id: params.screenshotPublicId || null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function updatePendingBillingProofInTable(params: {
+  id: string;
+  tenantSlug: string;
+  txRef?: string;
+  screenshotUrl?: string;
+  screenshotPublicId?: string | null;
+}): Promise<BillingRequest | null> {
+  if (!isSupabaseConfigured() || !params.id || !params.tenantSlug) return null;
+  try {
+    const patch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+    if (params.txRef?.trim()) patch.tx_ref = params.txRef.trim();
+    if (params.screenshotUrl) {
+      patch.screenshot_url = params.screenshotUrl;
+      patch.screenshot_public_id = params.screenshotPublicId ?? null;
+    }
+
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?id=eq.${encodeURIComponent(
+        params.id
+      )}&tenant_slug=eq.${encodeURIComponent(params.tenantSlug)}&status=eq.pending`,
+      {
+        method: "PATCH",
+        headers: getHeaders({ Prefer: "return=representation" }),
+        body: JSON.stringify(patch),
+      }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return mapBillingRowToDomain(rows[0]);
+  } catch {
+    return null;
+  }
+}
+
+export async function decideBillingRequestInTable(params: {
+  id: string;
+  status: "approved" | "rejected";
+  rejectReason?: string | null;
+  reviewedBy: string;
+  adminNote?: string | null;
+}): Promise<boolean> {
+  if (!isSupabaseConfigured() || !params.id) return false;
+  try {
+    const nowIso = new Date().toISOString();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?id=eq.${encodeURIComponent(
+        params.id
+      )}&status=eq.pending`,
+      {
+        method: "PATCH",
+        headers: getHeaders({ Prefer: "return=representation" }),
+        body: JSON.stringify({
+          status: params.status,
+          reject_reason: params.status === "rejected" ? params.rejectReason || null : null,
+          reviewed_by: params.reviewedBy,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+          screenshot_url: null,
+          screenshot_public_id: null,
+          ...(params.adminNote !== undefined ? { admin_note: params.adminNote } : {}),
+        }),
+      }
+    );
+    if (!res.ok) return false;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    return Array.isArray(rows) && rows.length > 0;
   } catch {
     return false;
   }

@@ -7,15 +7,27 @@ import {
   OWNER_NAME_EN,
 } from "@/lib/contacts";
 import {
+  decideBillingRequestInTable,
   deleteTenantState,
   fetchAllTenants,
+  fetchBillingRequestById,
   fetchTenantState,
+  insertSecurityEvent,
   isServiceRoleConfigured,
   isSupabaseConfigured,
+  listBillingRequestsFromTable,
   purgeStaleGpsPairs,
   upsertTenantState,
 } from "@/lib/supabaseRest";
-import { PlanTier, RestaurantConfig } from "@/lib/types";
+import { deleteCloudinaryAsset, extractCloudinaryPublicId } from "@/lib/cloudinary";
+import {
+  escapeHtml,
+  extractRequestTelemetry,
+  formatTelemetrySummaryText,
+  renderTelemetryEmailBlockHtml,
+  RequestTelemetry,
+} from "@/lib/requestTelemetry";
+import { formatPlanDisplayName, normalizePlanTier, PlanTier, RestaurantConfig } from "@/lib/types";
 import {
   AbuseLogEntry,
   AffiliateRep,
@@ -79,6 +91,63 @@ interface AdminConfig {
 }
 
 const LOG_RETENTION_MS = 48 * 3600000;
+const ADMIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_LOCKOUT_MS = 15 * 60 * 1000;
+const ADMIN_MAX_FAILS = 5;
+const FAILED_ALERT_DEDUP_MS = 15 * 60 * 1000;
+
+interface IpRateEntry {
+  count: number;
+  firstFailAt: number;
+  lockedUntil: number;
+}
+
+const adminIpFailures = new Map<string, IpRateEntry>();
+const adminIpAlertCooldown = new Map<string, number>();
+
+function checkAdminIpLockout(ip: string): { locked: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const entry = adminIpFailures.get(ip);
+  if (!entry) return { locked: false, retryAfterSec: 0 };
+  if (entry.lockedUntil > now) {
+    return { locked: true, retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)) };
+  }
+  if (now - entry.firstFailAt > ADMIN_FAIL_WINDOW_MS) {
+    adminIpFailures.delete(ip);
+  }
+  return { locked: false, retryAfterSec: 0 };
+}
+
+function recordAdminIpFailure(ip: string): { locked: boolean; retryAfterSec: number; count: number } {
+  const now = Date.now();
+  const existing = adminIpFailures.get(ip);
+  if (!existing || now - existing.firstFailAt > ADMIN_FAIL_WINDOW_MS) {
+    const next: IpRateEntry = { count: 1, firstFailAt: now, lockedUntil: 0 };
+    adminIpFailures.set(ip, next);
+    return { locked: false, retryAfterSec: 0, count: 1 };
+  }
+  const nextCount = existing.count + 1;
+  const lockedUntil = nextCount >= ADMIN_MAX_FAILS ? now + ADMIN_LOCKOUT_MS : 0;
+  adminIpFailures.set(ip, { ...existing, count: nextCount, lockedUntil });
+  return {
+    locked: lockedUntil > now,
+    retryAfterSec: lockedUntil > now ? Math.ceil(ADMIN_LOCKOUT_MS / 1000) : 0,
+    count: nextCount,
+  };
+}
+
+function clearAdminIpFailures(ip: string): void {
+  adminIpFailures.delete(ip);
+}
+
+function shouldSendFailedAlertForIp(ip: string, cfgLastFailedAlertAt?: number): boolean {
+  const now = Date.now();
+  const lastIpAlert = adminIpAlertCooldown.get(ip) || 0;
+  if (now - lastIpAlert < FAILED_ALERT_DEDUP_MS) return false;
+  if (cfgLastFailedAlertAt && now - cfgLastFailedAlertAt < FAILED_ALERT_DEDUP_MS) return false;
+  adminIpAlertCooldown.set(ip, now);
+  return true;
+}
 
 function pruneSecurityLogs(logs?: SecurityLogEntry[]): SecurityLogEntry[] {
   const cutoff = Date.now() - LOG_RETENTION_MS;
@@ -91,14 +160,15 @@ function buildSecurityEmailHtml(opts: {
   title: string;
   summary: string;
   details: Array<{ label: string; value: string }>;
+  telemetry?: RequestTelemetry;
   isTest?: boolean;
 }) {
   const rowsHtml = opts.details
     .map(
       (d) => `
       <tr>
-        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:12px;font-weight:700;width:36%;">${d.label}</td>
-        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#ffffff;font-size:13px;font-weight:700;font-family:monospace,sans-serif;">${d.value}</td>
+        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:12px;font-weight:700;width:36%;">${escapeHtml(d.label)}</td>
+        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#ffffff;font-size:13px;font-weight:700;font-family:monospace,sans-serif;">${escapeHtml(d.value)}</td>
       </tr>`
     )
     .join("");
@@ -109,18 +179,20 @@ function buildSecurityEmailHtml(opts: {
        </div>`
     : "";
 
+  const telemetryBlock = opts.telemetry ? renderTelemetryEmailBlockHtml(opts.telemetry) : "";
+
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <body style="margin:0;padding:24px;background-color:#05070b;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#f4f4f5;">
-  <div style="max-width:560px;margin:0 auto;border-radius:20px;overflow:hidden;border:1px solid #27272a;background-color:#0b0e15;box-shadow:0 24px 60px rgba(0,0,0,0.7);">
+  <div style="max-width:600px;margin:0 auto;border-radius:20px;overflow:hidden;border:1px solid #27272a;background-color:#0b0e15;box-shadow:0 24px 60px rgba(0,0,0,0.7);">
     <div style="padding:22px 24px;background:linear-gradient(135deg,#18130a 0%,#0b0e15 65%);border-bottom:1px solid #27272a;">
       <table width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
           <td style="text-align:right;">
-            <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${opts.badgeColor};color:#09090b;font-size:11px;font-weight:900;">
-              ${opts.badge}
+            <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${escapeHtml(opts.badgeColor)};color:#09090b;font-size:11px;font-weight:900;">
+              ${escapeHtml(opts.badge)}
             </span>
-            <h1 style="margin:10px 0 4px;font-size:20px;font-weight:900;color:#ffffff;">${opts.title}</h1>
+            <h1 style="margin:10px 0 4px;font-size:20px;font-weight:900;color:#ffffff;">${escapeHtml(opts.title)}</h1>
             <p style="margin:0;font-size:12px;color:#fbbf24;font-weight:700;">SofraOS • مركز أمان لوحة تحكم المطور</p>
           </td>
         </tr>
@@ -130,14 +202,16 @@ function buildSecurityEmailHtml(opts: {
     <div style="padding:24px;">
       ${testBanner}
       <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#e4e4e7;">
-        ${opts.summary}
+        ${escapeHtml(opts.summary)}
       </p>
 
-      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:12px;overflow:hidden;border:1px solid #1f2430;background-color:#07090e;margin-bottom:20px;">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:12px;overflow:hidden;border:1px solid #1f2430;background-color:#07090e;margin-bottom:12px;">
         ${rowsHtml}
       </table>
 
-      <div style="text-align:center;margin-top:8px;">
+      ${telemetryBlock}
+
+      <div style="text-align:center;margin-top:18px;">
         <a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;padding:12px 26px;border-radius:12px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#09090b;font-size:13px;font-weight:900;text-decoration:none;">
           فتح لوحة تحكم المطور ←
         </a>
@@ -145,7 +219,7 @@ function buildSecurityEmailHtml(opts: {
     </div>
 
     <div style="padding:14px 24px;border-top:1px solid #1f2430;background-color:#07090e;text-align:center;font-size:11px;color:#71717a;">
-      © 2026 SofraOS Security • رسالة تلقائية مشفرة لحساب المالك ${OWNER_NAME_EN}
+      © 2026 SofraOS Security • رسالة تلقائية مشفرة لحساب المالك ${escapeHtml(OWNER_NAME_EN)}
     </div>
   </div>
 </body>
@@ -153,12 +227,16 @@ function buildSecurityEmailHtml(opts: {
 }
 
 async function sendSecurityEmail(to: string, subject: string, html: string) {
-  return sendSofraEmail({
-    to,
-    subject,
-    html,
-    senderName: "SofraOS Security | سُفرة",
-  });
+  try {
+    return await sendSofraEmail({
+      to,
+      subject,
+      html,
+      senderName: "SofraOS Security | سُفرة",
+    });
+  } catch {
+    return false;
+  }
 }
 
 interface TenantPersisted {
@@ -270,12 +348,25 @@ export async function GET(req: Request) {
 
   const mrr = restaurants.reduce((sum, r) => {
     if (r.isSuspended) return sum;
-    if (r.plan === "growth") return sum + (platformPlans.growth?.monthlyPrice ?? 499);
-    if (r.plan === "business") return sum + (platformPlans.business?.monthlyPrice ?? 1199);
+    const normPlan = normalizePlanTier(r.plan);
+    if (normPlan === "growth") return sum + (platformPlans.growth?.monthlyPrice ?? 499);
+    if (normPlan === "business") return sum + (platformPlans.business?.monthlyPrice ?? 1199);
     return sum;
   }, 0);
 
-  const billingRequests = (cfg.billingRequests || []).slice(0, 80);
+  const tableBillingRequests = await listBillingRequestsFromTable(100);
+  const tableIds = new Set(tableBillingRequests.map((b) => b.id));
+  const legacyBillingRequests = (cfg.billingRequests || [])
+    .filter((b) => !tableIds.has(b.id))
+    .map((b) => ({
+      ...b,
+      targetPlan: normalizePlanTier(b.targetPlan),
+      isLegacy: true,
+    }));
+  const billingRequests = [...tableBillingRequests, ...legacyBillingRequests]
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 100);
+
   const totalRevenueApproved = billingRequests
     .filter((b) => b.status === "approved")
     .reduce((s, b) => s + (b.amountEgp || 0), 0);
@@ -345,8 +436,38 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const telemetry = extractRequestTelemetry(req, "/api/admin");
     const body = await req.json();
     const cfg = await getAdminConfig();
+    const alertRecipient =
+      cfg.alertEmail ||
+      process.env.OWNER_ALERT_EMAIL ||
+      process.env.ADMIN_OWNER_EMAIL ||
+      process.env.GMAIL_USER ||
+      "";
+
+    if (
+      body.action === "google-login" ||
+      body.action === "login" ||
+      body.action === "verify-pin"
+    ) {
+      const lockState = checkAdminIpLockout(telemetry.ip);
+      if (lockState.locked) {
+        await insertSecurityEvent({
+          id: `sec-lock-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+          tenantSlug: null,
+          eventType: "admin_login_locked",
+          details: `action=${String(body.action)} | status=429_LOCKED | retryAfter=${lockState.retryAfterSec}s | ${formatTelemetrySummaryText(telemetry)}`,
+        });
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `تم إيقاف محاولات الدخول مؤقتاً من هذا العنوان لمدة ${Math.ceil(lockState.retryAfterSec / 60)} دقيقة بسبب تكرار المحاولات الفاشلة.`,
+          },
+          { status: 429, headers: { "Retry-After": String(lockState.retryAfterSec) } }
+        );
+      }
+    }
 
     if (body.action === "google-login") {
       const accessToken = String(body.accessToken || "").trim();
@@ -375,19 +496,32 @@ export async function POST(req: Request) {
 
       if (!verifiedEmail || !ownerEmails.has(verifiedEmail)) {
         const now = Date.now();
+        const failState = recordAdminIpFailure(telemetry.ip);
+        const shouldEmail = Boolean(alertRecipient) && shouldSendFailedAlertForIp(telemetry.ip, cfg.lastFailedAlertAt);
         const nextLogs = pruneSecurityLogs([
           ...(cfg.securityLogs || []),
           {
             id: `sec-${now}`,
             type: "failed_login",
             createdAt: now,
-            message: `محاولة دخول بلوحة المطور عبر Google غير مصرح به: ${verifiedEmail || "unknown"}`,
+            message: `محاولة دخول بلوحة المطور عبر Google غير مصرح به: ${verifiedEmail || "unknown"} (${telemetry.ip})`,
           },
         ]);
-        await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs });
-        if (cfg.alertEmail) {
+        await upsertTenantState(ADMIN_ROW_SLUG, {
+          ...cfg,
+          securityLogs: nextLogs,
+          ...(shouldEmail ? { lastFailedAlertAt: now } : {}),
+        });
+        await insertSecurityEvent({
+          id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
+          tenantSlug: null,
+          eventType: "admin_google_login_failed",
+          details: `status=FAILED_UNAUTHORIZED_GOOGLE | email=${verifiedEmail || "unknown"} | failCount=${failState.count} | ${formatTelemetrySummaryText(telemetry)}`,
+          createdAt: now,
+        });
+        if (shouldEmail && alertRecipient) {
           await sendSecurityEmail(
-            cfg.alertEmail,
+            alertRecipient,
             "🚨 تنبيه أمني: محاولة دخول عبر Google غير مصرح بها | SofraOS",
             buildSecurityEmailHtml({
               badge: "تحذير أمني • UNAUTHORIZED GOOGLE",
@@ -395,10 +529,12 @@ export async function POST(req: Request) {
               title: "محاولة دخول مرفوضة عبر حساب Google غير مالك",
               summary: `تم رصد محاولة دخول للوحة المطور باستخدام حساب Google غير مصرح به (${verifiedEmail || "غير معروف"}) وتم رفضها تلقائياً.`,
               details: [
+                { label: "الحالة", value: "فاشلة / مرفوضة (403)" },
+                { label: "السبب", value: "حساب Google غير مدرج في قائمة المالك" },
                 { label: "الحساب المستخدم", value: verifiedEmail || "غير معروف" },
-                { label: "الإجراء", value: "رفض الدخول فوراً" },
-                { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
+                { label: "عدد المحاولات من نفس IP", value: String(failState.count) },
               ],
+              telemetry,
             })
           );
         }
@@ -408,29 +544,40 @@ export async function POST(req: Request) {
         );
       }
 
+      const now = Date.now();
+      clearAdminIpFailures(telemetry.ip);
       const nextLogs = pruneSecurityLogs([
         ...(cfg.securityLogs || []),
         {
-          id: `sec-${Date.now()}`,
+          id: `sec-${now}`,
           type: "login",
-          createdAt: Date.now(),
-          message: `دخول المطور بنجاح عبر Google (${verifiedEmail})`,
+          createdAt: now,
+          message: `دخول المطور بنجاح عبر Google (${verifiedEmail}) • ${telemetry.ip}`,
         },
       ]);
       await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs });
-      if (cfg.notifyOnLogin && cfg.alertEmail) {
+      await insertSecurityEvent({
+        id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
+        tenantSlug: null,
+        eventType: "admin_google_login_success",
+        details: `status=SUCCESS_GOOGLE | email=${verifiedEmail} | ${formatTelemetrySummaryText(telemetry)}`,
+        createdAt: now,
+      });
+      if (cfg.notifyOnLogin && alertRecipient) {
         await sendSecurityEmail(
-          cfg.alertEmail,
+          alertRecipient,
           "🔓 تم تسجيل الدخول عبر Google — لوحة تحكم المطور | SofraOS",
           buildSecurityEmailHtml({
             badge: "دخول موثق • GOOGLE OWNER",
             badgeColor: "#10b981",
             title: "تم تسجيل الدخول للوحة المطور بحساب Google المالك",
-            summary: `أهلاً <b>${OWNER_NAME_EN}</b>، تم الدخول بنجاح إلى لوحة تحكم المطور عبر حسابك الموثق (${verifiedEmail}).`,
+            summary: `أهلاً ${OWNER_NAME_EN}، تم الدخول بنجاح إلى لوحة تحكم المطور عبر حسابك الموثق (${verifiedEmail}).`,
             details: [
+              { label: "الحالة", value: "ناجحة (Authorized via Google)" },
+              { label: "السبب / الطريقة", value: "Google OAuth Owner Verification" },
               { label: "الحساب", value: verifiedEmail },
-              { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
             ],
+            telemetry,
           })
         );
       }
@@ -439,44 +586,55 @@ export async function POST(req: Request) {
 
     if (body.action === "login") {
       if (body.username === cfg.username && body.password === cfg.password) {
+        const now = Date.now();
+        clearAdminIpFailures(telemetry.ip);
         const nextLogs = pruneSecurityLogs([
           {
-            id: `log-${Date.now()}`,
+            id: `log-${now}`,
             type: "login" as const,
-            message: "تم تسجيل دخول المالك بنجاح إلى لوحة المطور",
-            createdAt: Date.now(),
+            message: `تم تسجيل دخول المالك بنجاح إلى لوحة المطور (${telemetry.ip})`,
+            createdAt: now,
           },
           ...(cfg.securityLogs || []),
         ]);
-        await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs, updatedAt: Date.now() });
-        if (cfg.notifyOnLogin && cfg.alertEmail) {
+        await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs, updatedAt: now });
+        await insertSecurityEvent({
+          id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
+          tenantSlug: null,
+          eventType: "admin_login_success",
+          details: `status=SUCCESS | username=${cfg.username} | ${formatTelemetrySummaryText(telemetry)}`,
+          createdAt: now,
+        });
+        if (cfg.notifyOnLogin && alertRecipient) {
           await sendSecurityEmail(
-            cfg.alertEmail,
+            alertRecipient,
             "🔔 تنبيه دخول — لوحة تحكم المطور | SofraOS",
             buildSecurityEmailHtml({
               badge: "دخول ناجح ✓",
               badgeColor: "#34d399",
               title: "تم تسجيل الدخول إلى لوحة تحكم المطور",
-              summary: `أهلاً <b>${OWNER_NAME_EN}</b>، نُعلمك أنه تم تسجيل الدخول بنجاح إلى لوحة تحكم المطور الخاصة بمنصة سُفرة.`,
+              summary: `أهلاً ${OWNER_NAME_EN}، نُعلمك أنه تم تسجيل الدخول بنجاح إلى لوحة تحكم المطور الخاصة بمنصة سُفرة.`,
               details: [
+                { label: "الحالة", value: "ناجحة (Authorized)" },
+                { label: "السبب / الطريقة", value: "تطابق اسم المستخدم وكلمة المرور" },
                 { label: "الحساب", value: cfg.username },
-                { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
-                { label: "حالة الجلسة", value: "مصرح بها (Authorized)" },
               ],
+              telemetry,
             })
           );
         }
         return NextResponse.json({ ok: true });
       }
 
-      // Failed login: send AT MOST ONE alert email per 6 hours even on 1,000,000 attempts
       const now = Date.now();
-      const shouldEmail = Boolean(cfg.alertEmail) && now - (cfg.lastFailedAlertAt || 0) > 6 * 3600000;
+      const enteredUser = String(body.username || "").slice(0, 32);
+      const failState = recordAdminIpFailure(telemetry.ip);
+      const shouldEmail = Boolean(alertRecipient) && shouldSendFailedAlertForIp(telemetry.ip, cfg.lastFailedAlertAt);
       const nextLogs = pruneSecurityLogs([
         {
           id: `log-${now}`,
           type: "failed_login" as const,
-          message: `محاولة دخول فاشلة باسم: "${String(body.username || "").slice(0, 32)}"`,
+          message: `محاولة دخول فاشلة باسم: "${enteredUser}" (${telemetry.ip})`,
           createdAt: now,
         },
         ...(cfg.securityLogs || []),
@@ -487,21 +645,30 @@ export async function POST(req: Request) {
         ...(shouldEmail ? { lastFailedAlertAt: now } : {}),
         updatedAt: now,
       });
-      if (shouldEmail && cfg.alertEmail) {
+      await insertSecurityEvent({
+        id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
+        tenantSlug: null,
+        eventType: "admin_login_failed",
+        details: `status=FAILED | enteredUser=${enteredUser || "unknown"} | failCount=${failState.count} | locked=${failState.locked} | ${formatTelemetrySummaryText(telemetry)}`,
+        createdAt: now,
+      });
+      if (shouldEmail && alertRecipient) {
         await sendSecurityEmail(
-          cfg.alertEmail,
+          alertRecipient,
           "🚨 تحذير أمان: محاولة دخول غير مصرح بها | SofraOS",
           buildSecurityEmailHtml({
             badge: "تحذير أمني 🚨",
             badgeColor: "#fb7185",
             title: "محاولة دخول فاشلة إلى لوحة المطور",
             summary:
-              "رصد نظام الحماية محاولة دخول غير مصرح بها بكلمة مرور خاطئة. لن يتم إرسال رسائل متكررة لنفس الحادثة لمدة 6 ساعات لمنع الإزعاج.",
+              "رصد نظام الحماية محاولة دخول غير مصرح بها بكلمة مرور خاطئة. يتم تطبيق حظر مؤقت بعد 5 محاولات وتهدئة التنبيهات المتكررة لنفس الـ IP لمدة 15 دقيقة.",
             details: [
-              { label: "الاسم المُدخل", value: String(body.username || "غير معروف").slice(0, 32) },
-              { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
-              { label: "الإجراء", value: "تم حظر الدخول وتسجيل المحاولة" },
+              { label: "الحالة", value: failState.locked ? "فاشلة + حظر مؤقت (429)" : "فاشلة (401)" },
+              { label: "السبب", value: "اسم المستخدم أو كلمة المرور غير صحيحة" },
+              { label: "الاسم المُدخل", value: enteredUser || "غير معروف" },
+              { label: "عدد المحاولات من نفس IP", value: String(failState.count) },
             ],
+            telemetry,
           })
         );
       }
@@ -514,15 +681,17 @@ export async function POST(req: Request) {
       }
       const expectedPin = cfg.settingsPin || "1024";
       if (String(body.pin || "").trim() === expectedPin) {
+        clearAdminIpFailures(telemetry.ip);
         return NextResponse.json({ ok: true });
       }
       const now = Date.now();
-      const shouldEmail = Boolean(cfg.alertEmail) && now - (cfg.lastFailedAlertAt || 0) > 6 * 3600000;
+      const failState = recordAdminIpFailure(telemetry.ip);
+      const shouldEmail = Boolean(alertRecipient) && shouldSendFailedAlertForIp(telemetry.ip, cfg.lastFailedAlertAt);
       const nextLogs = pruneSecurityLogs([
         {
           id: `log-${now}`,
           type: "failed_pin" as const,
-          message: "محاولة إدخال PIN خاطئ لإعدادات المطور الآمن",
+          message: `محاولة إدخال PIN خاطئ لإعدادات المطور الآمن (${telemetry.ip})`,
           createdAt: now,
         },
         ...(cfg.securityLogs || []),
@@ -533,9 +702,16 @@ export async function POST(req: Request) {
         ...(shouldEmail ? { lastFailedAlertAt: now } : {}),
         updatedAt: now,
       });
-      if (shouldEmail && cfg.alertEmail) {
+      await insertSecurityEvent({
+        id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
+        tenantSlug: null,
+        eventType: "admin_pin_failed",
+        details: `status=FAILED_PIN | failCount=${failState.count} | ${formatTelemetrySummaryText(telemetry)}`,
+        createdAt: now,
+      });
+      if (shouldEmail && alertRecipient) {
         await sendSecurityEmail(
-          cfg.alertEmail,
+          alertRecipient,
           "🚨 تحذير أمان: محاولة فتح إعدادات المطور بـ PIN خاطئ | SofraOS",
           buildSecurityEmailHtml({
             badge: "تنبيه PIN 🚨",
@@ -544,10 +720,12 @@ export async function POST(req: Request) {
             summary:
               "تم رصد محاولة لإدخال كود الـ PIN الخاطئ لقسم «إعدادات المطور والأمان».",
             details: [
+              { label: "الحالة", value: "فاشلة (401)" },
+              { label: "السبب", value: "كود الـ PIN غير صحيح" },
               { label: "القسم المستهدف", value: "إعدادات المطور والأمان" },
-              { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
-              { label: "الحماية", value: "قفل 30 ثانية بعد 3 محاولات" },
+              { label: "عدد المحاولات من نفس IP", value: String(failState.count) },
             ],
+            telemetry,
           })
         );
       }
@@ -719,20 +897,68 @@ export async function POST(req: Request) {
       if (!(await isAuthorized(req))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
-      const reqId = String(body.id || "");
+      const reqId = String(body.id || "").trim();
       const rejectReason = String(body.rejectReason || "").trim();
-      const billingList = [...(cfg.billingRequests || [])];
-      const idx = billingList.findIndex((b) => b.id === reqId);
-      if (idx < 0) return NextResponse.json({ error: "Billing request not found" }, { status: 404 });
-
-      const target = { ...billingList[idx] };
       const isApprove = body.action === "approve-billing";
-      // CRITICAL POLICY: Purge temporary screenshot immediately after review (Gmail keeps permanent copy)
-      delete target.screenshotTempDataUrl;
-      target.status = isApprove ? "approved" : "rejected";
-      if (!isApprove && rejectReason) target.rejectReason = rejectReason;
-      target.reviewedAt = Date.now();
-      billingList[idx] = target;
+
+      const tableRow = await fetchBillingRequestById(reqId);
+      const billingList = [...(cfg.billingRequests || [])];
+      const legacyIdx = billingList.findIndex((b) => b.id === reqId);
+
+      const target: BillingRequest | null = tableRow
+        ? { ...tableRow }
+        : legacyIdx >= 0
+          ? { ...billingList[legacyIdx], isLegacy: true }
+          : null;
+
+      if (!target) {
+        return NextResponse.json({ error: "Billing request not found" }, { status: 404 });
+      }
+      if (target.status !== "pending") {
+        return NextResponse.json({ error: "تم البت في هذا الطلب مسبقاً" }, { status: 409 });
+      }
+
+      const normalizedPlan = normalizePlanTier(target.targetPlan);
+      const publicIdToDelete =
+        target.screenshotPublicId ||
+        extractCloudinaryPublicId(target.screenshotUrl || target.screenshotTempDataUrl);
+
+      // 1. Commit decision cleanly first & purge stored screenshot URL / Base64
+      if (tableRow) {
+        const decided = await decideBillingRequestInTable({
+          id: reqId,
+          status: isApprove ? "approved" : "rejected",
+          rejectReason: !isApprove && rejectReason ? rejectReason : null,
+          reviewedBy: cfg.username,
+        });
+        if (!decided) {
+          return NextResponse.json({ error: "تعذر حفظ قرار المراجعة" }, { status: 500 });
+        }
+      }
+
+      if (legacyIdx >= 0) {
+        const legacyUpdated: BillingRequest = {
+          ...billingList[legacyIdx],
+          targetPlan: normalizedPlan,
+          status: isApprove ? "approved" : "rejected",
+          reviewedBy: cfg.username,
+          reviewedAt: Date.now(),
+        };
+        delete legacyUpdated.screenshotTempDataUrl;
+        delete legacyUpdated.screenshotUrl;
+        delete legacyUpdated.screenshotPublicId;
+        if (!isApprove && rejectReason) legacyUpdated.rejectReason = rejectReason;
+        billingList[legacyIdx] = legacyUpdated;
+      }
+
+      // 2. Best-effort Cloudinary cleanup after decision is committed (never fail/rollback decision)
+      if (publicIdToDelete) {
+        try {
+          await deleteCloudinaryAsset(publicIdToDelete);
+        } catch {
+          // Best-effort cleanup only
+        }
+      }
 
       let updatedCoupons = cfg.coupons || [];
       if (isApprove && target.couponCode) {
@@ -756,12 +982,12 @@ export async function POST(req: Request) {
             ...tenant.state,
             restaurant: {
               ...prevRest,
-              plan: target.targetPlan,
+              plan: normalizedPlan,
               isSuspended: false,
               subscriptionMonths: (prevRest.subscriptionMonths || 0) + (target.months || 1),
               subscriptionEndsAt: base + addDays * 86400000,
               directNotice: {
-                message: `🎉 تم اعتماد تحويلك وتفعيل باقة ${target.targetPlan === "business" ? "سُفرة ULTRA" : "سُفرة PRO"} لمدة ${target.months || 1} شهر بنجاح!`,
+                message: `🎉 تم اعتماد تحويلك وتفعيل باقة ${formatPlanDisplayName(normalizedPlan, true)} لمدة ${target.months || 1} شهر بنجاح!`,
                 createdAt: Date.now(),
               },
             },
@@ -789,7 +1015,7 @@ export async function POST(req: Request) {
         actor: cfg.username,
         action: isApprove ? "approve_billing" : "reject_billing",
         targetSlug: target.tenantSlug,
-        details: `${isApprove ? "اعتماد" : "رفض"} تحويل ${target.amountEgp} ج.م (${target.txRef}) — تم حذف الصورة المؤقتة من القاعدة`,
+        details: `${isApprove ? "اعتماد" : "رفض"} تحويل ${target.amountEgp} ج.م (${target.txRef}) — باقة ${formatPlanDisplayName(normalizedPlan)} — تم حذف صورة الإثبات`,
       };
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,

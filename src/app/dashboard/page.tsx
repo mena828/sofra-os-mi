@@ -26,13 +26,15 @@ import {
   RestaurantConfig,
   StaffRole,
 } from "@/lib/types";
+import { DEFAULT_PLATFORM_PLANS, PlatformPlansMap } from "@/lib/superAdminTypes";
 import {
   LayoutDashboard,
   Palette,
   UtensilsCrossed,
   ShieldCheck,
   QrCode,
-  ArrowRight,
+  Menu,
+  LogOut,
   ExternalLink,
   Plus,
   Trash2,
@@ -89,6 +91,23 @@ const TAB_REQUIRED_PLAN: Partial<Record<TabId, PlanTier>> = {
   promos: "growth",
   delivery: "growth",
 };
+
+const DASHBOARD_TABS: Array<{
+  id: TabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: "overview", label: "التقارير والأرباح", icon: LayoutDashboard },
+  { id: "branding", label: "شكل المنيو والهوية", icon: Palette },
+  { id: "menu", label: "المنيو والأصناف", icon: UtensilsCrossed },
+  { id: "operations", label: "المطبخ والأمان", icon: ShieldCheck },
+  { id: "receipt", label: "مصمم البون", icon: Receipt },
+  { id: "staff", label: "الموظفين والشاشات", icon: Users },
+  { id: "qr", label: "الترابيزات والـ QR", icon: QrCode },
+  { id: "promos", label: "الخصومات والـ AI", icon: Sparkles },
+  { id: "delivery", label: "التوصيل والمناطق", icon: Bike },
+  { id: "plans", label: "الباقات والاشتراك", icon: Crown },
+];
 
 function NumericInput({
   value,
@@ -176,6 +195,16 @@ export default function OwnerDashboardPage() {
   } = useSofra();
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileDrawerOpen]);
   const [previewFont, setPreviewFont] = useState<FontFamilyKey | null>(null);
   const [brandingError, setBrandingError] = useState<string | null>(null);
   const [floatingToast, setFloatingToast] = useState<string | null>(null);
@@ -199,6 +228,26 @@ export default function OwnerDashboardPage() {
   const [upSubmitting, setUpSubmitting] = useState(false);
   const [upError, setUpError] = useState<string | null>(null);
   const [upCopied, setUpCopied] = useState<string | null>(null);
+  const [upCouponCode, setUpCouponCode] = useState("");
+  const [upCouponApplied, setUpCouponApplied] = useState<{
+    code: string;
+    discountType: "percent" | "fixed";
+    discountPercent: number;
+    discountAmountEgp: number;
+  } | null>(null);
+  const [upCouponError, setUpCouponError] = useState<string | null>(null);
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
+  const [platformPayments, setPlatformPayments] = useState<{
+    instapayNumber: string;
+    walletNumber: string;
+    instapayHandle: string;
+    paymentName: string;
+  }>({
+    instapayNumber: INSTAPAY_NUMBER,
+    walletNumber: DEV_WHATSAPP,
+    instapayHandle: "",
+    paymentName: OWNER_NAME_AR,
+  });
   const [pendingUpgrade, setPendingUpgrade] = useState<{
     id: string;
     targetPlan: PlanTier;
@@ -495,6 +544,21 @@ export default function OwnerDashboardPage() {
         if (r.ok) backoffIdx = -1;
         if (!disposed && typeof d?.platformAnnouncement === "string") {
           setPlatformAnnouncement(d.platformAnnouncement);
+        }
+        if (!disposed && d?.platformPlans) {
+          setPlatformPlans({
+            free: { ...DEFAULT_PLATFORM_PLANS.free, ...(d.platformPlans.free || {}) },
+            growth: { ...DEFAULT_PLATFORM_PLANS.growth, ...(d.platformPlans.growth || {}) },
+            business: { ...DEFAULT_PLATFORM_PLANS.business, ...(d.platformPlans.business || {}) },
+          });
+        }
+        if (!disposed && (d?.instapayNumber || d?.walletNumber || d?.paymentName)) {
+          setPlatformPayments({
+            instapayNumber: d.instapayNumber || INSTAPAY_NUMBER,
+            walletNumber: d.walletNumber || DEV_WHATSAPP,
+            instapayHandle: d.instapayHandle || "",
+            paymentName: d.paymentName || OWNER_NAME_AR,
+          });
         }
       } catch {
         // keep relaxed cadence
@@ -898,24 +962,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       />
       {/* Executive Glass Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-5 no-print">
-        <div className="mx-auto max-w-[1600px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-            <Link
-              href="/"
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition shrink-0"
+        <div className="mx-auto max-w-[1600px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 min-w-0 w-full xl:w-auto">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="أقسام لوحة التحكم"
+              className="lg:hidden rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-200 hover:bg-white/10 hover:text-white transition shrink-0"
             >
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <SofraBrandLogo className="h-10 w-10" />
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-black flex items-center gap-1.5 whitespace-nowrap">
-                <span className="bg-gradient-to-l from-amber-300 via-amber-400 to-amber-500 bg-clip-text text-transparent">
+              <Menu className="h-5 w-5" />
+            </button>
+            <SofraBrandLogo className="h-10 w-10 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm sm:text-base font-black flex items-center gap-1.5 whitespace-nowrap min-w-0">
+                <span className="bg-gradient-to-l from-amber-300 via-amber-400 to-amber-500 bg-clip-text text-transparent shrink-0">
                   لوحة التحكم
                 </span>
-                <span className="text-zinc-500">—</span>
-                <span className="text-white truncate max-w-[180px] sm:max-w-xs">{restaurant.nameAr}</span>
+                <span className="text-zinc-500 shrink-0">—</span>
+                <span className="text-white truncate">{restaurant.nameAr}</span>
               </h1>
-              <div className="flex items-center gap-2 flex-wrap mt-0.5">
+              <div className="flex items-center gap-1.5 flex-wrap mt-1">
                 <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 whitespace-nowrap">
                   <LivePulseDot size="sm" />
                   تحديثات لحظية مباشرة
@@ -967,14 +1033,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap xl:flex-nowrap shrink-0">
+          <div className="no-scrollbar w-full xl:w-auto min-w-0 flex items-center justify-start gap-2 overflow-x-auto xl:overflow-visible flex-nowrap overscroll-x-contain touch-pan-x snap-x pb-0.5 xl:pb-0 pl-4 xl:pl-0">
             {/* Header Branch Switcher right next to Menu Link */}
-            <div className="relative">
+            <div className="relative shrink-0 snap-start">
               <button
                 type="button"
                 disabled={branchSwitching}
                 onClick={() => setBranchMenuOpen((v) => !v)}
-                className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-2.5 py-2 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 transition whitespace-nowrap"
+                className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-2.5 py-2 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 transition whitespace-nowrap shrink-0"
               >
                 <MapPin className="h-3.5 w-3.5 text-sky-300" />
                 <span className="max-w-[110px] truncate">
@@ -984,7 +1050,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </button>
 
               {branchMenuOpen && (
-                <div className="absolute left-0 sm:right-0 mt-2 z-50 w-64 rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
+                <div className="fixed top-[118px] right-3 xl:absolute xl:top-auto xl:left-0 xl:right-auto xl:mt-2 z-[70] w-64 rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
                   <p className="px-2.5 py-1 text-[10px] font-black text-zinc-400">
                     اختر الفرع لإدارة إعداداته ومنيوه:
                   </p>
@@ -1044,7 +1110,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 setCopiedOnlineLink(true);
                 setTimeout(() => setCopiedOnlineLink(false), 2000);
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25 transition whitespace-nowrap"
+              className="shrink-0 snap-start flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25 transition whitespace-nowrap"
             >
               <Copy className="h-3.5 w-3.5" />
               <span>{copiedOnlineLink ? "تم النسخ ✓" : "لينك المنيو"}</span>
@@ -1052,22 +1118,24 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             <Link
               href={`/m/${restaurant.slug}?table=4`}
               target="_blank"
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition whitespace-nowrap"
+              className="shrink-0 snap-start flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition whitespace-nowrap"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>معاينة المنيو</span>
             </Link>
             <Link
               href="/pos"
-              className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition whitespace-nowrap"
+              className="shrink-0 snap-start rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition whitespace-nowrap"
             >
               الكاشير POS
             </Link>
-            <PwaInstallButton />
+            <div className="shrink-0 snap-start">
+              <PwaInstallButton />
+            </div>
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
-              className="lg:hidden flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 transition"
+              className="lg:hidden shrink-0 snap-start flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 transition whitespace-nowrap"
               title="تواصل مع المطور والدعم الفني"
             >
               <MessageCircle className="h-3.5 w-3.5 text-sky-300" />
@@ -1080,7 +1148,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 setSaveToast(true);
                 setTimeout(() => setSaveToast(false), 2500);
               }}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+              className="shrink-0 snap-start flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition whitespace-nowrap"
             >
               <Check className="h-3.5 w-3.5" />
               <span>{saveToast ? "تم حفظ البيانات ✓" : "حفظ التغييرات"}</span>
@@ -1094,7 +1162,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   }
                 }}
                 title="إعادة ضبط بيانات الديمو (تحذير: يرجع كل شيء للوضع الافتراضي)"
-                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-rose-400 transition"
+                className="shrink-0 snap-start rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-rose-400 transition"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -1107,7 +1175,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   setTimeout(() => setFloatingToast(null), 2500);
                 }}
                 title="تحديث البيانات من السحابة"
-                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-emerald-400 transition"
+                className="shrink-0 snap-start rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-emerald-400 transition"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -1139,20 +1207,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       )}
 
       <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
-        {/* Sticky Right Sidebar Navigation */}
-        <aside className="no-scrollbar lg:col-span-3 lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 no-print min-w-0">
-          {[
-            { id: "overview", label: "التقارير والأرباح", icon: LayoutDashboard },
-            { id: "branding", label: "شكل المنيو والهوية", icon: Palette },
-            { id: "menu", label: "المنيو والأصناف", icon: UtensilsCrossed },
-            { id: "operations", label: "المطبخ والأمان", icon: ShieldCheck },
-            { id: "receipt", label: "مصمم البون", icon: Receipt },
-            { id: "staff", label: "الموظفين والشاشات", icon: Users },
-            { id: "qr", label: "الترابيزات والـ QR", icon: QrCode },
-            { id: "promos", label: "الخصومات والـ AI", icon: Sparkles },
-            { id: "delivery", label: "التوصيل والمناطق", icon: Bike },
-            { id: "plans", label: "الباقات والاشتراك", icon: Crown },
-          ].map((tab) => {
+        {/* Sticky Right Sidebar Navigation (Desktop) */}
+        <aside className="no-scrollbar hidden lg:flex lg:flex-col lg:col-span-3 lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto gap-2 no-print min-w-0">
+          {DASHBOARD_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
@@ -2334,7 +2391,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 {/* Clickable Category Pills (No ugly <select>!) */}
                 <div>
                   <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">اختر القسم:</label>
-                  <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+                  <div className="no-scrollbar w-full min-w-0 flex items-center justify-start gap-2 overflow-x-auto flex-nowrap overscroll-x-contain touch-pan-x snap-x pb-1">
                     {categories.map((c) => (
                       <button
                         key={c.id}
@@ -4816,49 +4873,38 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 {[
                   {
                     id: "free" as PlanTier,
-                    name: "Sofra Starter",
-                    price: "مجانية",
-                    period: "ابدأ فوراً بدون تكلفة",
+                    name: platformPlans.free.label || "Sofra Starter",
+                    price: platformPlans.free.monthlyPrice > 0 ? `${platformPlans.free.monthlyPrice.toLocaleString("en-US")} ج.م` : "مجانية",
+                    period: platformPlans.free.subtitle || "ابدأ فوراً بدون تكلفة",
                     highlight: false,
-                    features: [
-                      "منيو QR تفاعلي بتصميم 3D + 3 قوالب",
-                      "شاشة الكاشير (POS) + إضافة الكاشيرات",
-                      "حماية الصالة بالـ GPS + نداء الويتر",
-                      "تقارير Z-Report اللحظية + استيراد بالـ AI",
-                      "تأكيد إيميل (OTP) + ضغط تلقائي للصور",
-                    ],
+                    features: platformPlans.free.features?.length
+                      ? platformPlans.free.features
+                      : DEFAULT_PLATFORM_PLANS.free.features || [],
                   },
                   {
                     id: "growth" as PlanTier,
-                    name: "Sofra PRO",
-                    price: "499 ج.م",
-                    period: "شهرياً — الأكثر طلباً",
+                    name: platformPlans.growth.label || "Sofra PRO",
+                    price: `${platformPlans.growth.monthlyPrice.toLocaleString("en-US")} ج.م`,
+                    period: `شهرياً — ${platformPlans.growth.subtitle || "الأكثر طلباً"}`,
                     highlight: true,
-                    features: [
-                      "كل مميزات Starter + حتى 3 فروع",
-                      "مصمم البون الحراري (80mm / 58mm / A4)",
-                      "المساعد الذكي سُفرة AI + محرك Upsell",
-                      "كوبونات الخصم + برومبت Gemini للعروض",
-                      "مناطق التوصيل بالكيلو + مواعيد العمل + OTP",
-                    ],
+                    features: platformPlans.growth.features?.length
+                      ? platformPlans.growth.features
+                      : DEFAULT_PLATFORM_PLANS.growth.features || [],
                   },
                   {
                     id: "business" as PlanTier,
-                    name: "Sofra ULTRA",
-                    price: "1199 ج.م",
-                    period: "شهرياً — للمطاعم الاحترافية",
+                    name: platformPlans.business.label || "Sofra ULTRA",
+                    price: `${platformPlans.business.monthlyPrice.toLocaleString("en-US")} ج.م`,
+                    period: `شهرياً — ${platformPlans.business.subtitle || "للمطاعم الاحترافية"}`,
                     highlight: false,
-                    features: [
-                      "فروع غير محدودة + كل مميزات PRO بالكامل",
-                      "شاشة المطبخ التفاعلية (KDS) بكود PIN",
-                      "شاشة انتظار العملاء (Queue TV) بـ PIN",
-                      "صلاحيات متعددة للطاقم والمطبخ",
-                      "تخصيص متقدم للزوايا والإيموجي وأولوية دعم",
-                    ],
+                    features: platformPlans.business.features?.length
+                      ? platformPlans.business.features
+                      : DEFAULT_PLATFORM_PLANS.business.features || [],
                   },
                 ].map((tier) => {
                   const isCurrent = (restaurant.plan || "free") === tier.id;
                   const isHigher = PLAN_ORDER[tier.id] > PLAN_ORDER[restaurant.plan || "free"];
+                  const tierCfg = platformPlans[tier.id];
                   return (
                     <div
                       key={tier.id}
@@ -4904,11 +4950,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             setUpError(null);
                             setUpTxRef("");
                             setUpScreenshot("");
+                            setUpCouponCode("");
+                            setUpCouponApplied(null);
+                            setUpCouponError(null);
                             setUpgradeTarget({
                               plan: tier.id,
                               name: tier.name,
-                              monthly: tier.id === "business" ? 1199 : 499,
-                              yearly: tier.id === "business" ? 11508 : 4788,
+                              monthly: tierCfg.monthlyPrice,
+                              yearly: tierCfg.yearlyTotal,
                             });
                           }}
                           className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-center text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
@@ -4991,13 +5040,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     : "border-white/10 bg-black/40"
                 }`}
               >
-                <p className="text-[11px] font-bold text-zinc-300">فودافون كاش</p>
-                <p dir="ltr" className="font-mono font-black text-white text-sm">{DEV_WHATSAPP}</p>
+                <p className="text-[11px] font-bold text-zinc-300">محفظة إلكترونية ({platformPayments.paymentName})</p>
+                <p dir="ltr" className="font-mono font-black text-white text-sm">{platformPayments.walletNumber}</p>
                 <button
                   type="button"
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    navigator.clipboard?.writeText(DEV_WHATSAPP);
+                    navigator.clipboard?.writeText(platformPayments.walletNumber);
                     setUpCopied("wallet");
                     setTimeout(() => setUpCopied(null), 1500);
                   }}
@@ -5016,22 +5065,86 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     : "border-white/10 bg-black/40"
                 }`}
               >
-                <p className="text-[11px] font-bold text-zinc-300">إنستاباي (InstaPay)</p>
-                <p dir="ltr" className="font-mono font-black text-white text-sm">{INSTAPAY_NUMBER}</p>
+                <p className="text-[11px] font-bold text-zinc-300">إنستاباي ({platformPayments.paymentName})</p>
+                <p dir="ltr" className="font-mono font-black text-white text-sm">{platformPayments.instapayNumber}</p>
+                {platformPayments.instapayHandle && (
+                  <p dir="ltr" className="font-mono text-[10px] text-amber-300">{platformPayments.instapayHandle}</p>
+                )}
                 <button
                   type="button"
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    navigator.clipboard?.writeText(INSTAPAY_NUMBER);
+                    navigator.clipboard?.writeText(platformPayments.instapayHandle || platformPayments.instapayNumber);
                     setUpCopied("instapay");
                     setTimeout(() => setUpCopied(null), 1500);
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-amber-300"
                 >
                   <Copy className="h-3 w-3" />
-                  {upCopied === "instapay" ? "تم النسخ ✓" : "نسخ الرقم"}
+                  {upCopied === "instapay" ? "تم النسخ ✓" : "نسخ الحساب"}
                 </button>
               </div>
+            </div>
+
+            {/* Optional Coupon Input */}
+            <div className="space-y-1.5">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={upCouponCode}
+                  onChange={(e) => {
+                    setUpCouponCode(e.target.value.toUpperCase());
+                    setUpCouponError(null);
+                  }}
+                  placeholder="كود خصم (اختياري)"
+                  className="flex-1 rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-white uppercase focus:border-amber-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!upCouponCode.trim() || !upgradeTarget) return;
+                    setUpCouponError(null);
+                    try {
+                      const r = await fetch("/api/platform-config", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "validate-coupon",
+                          code: upCouponCode.trim(),
+                          targetPlan: upgradeTarget.plan,
+                        }),
+                      });
+                      const d = await r.json();
+                      if (!r.ok || !d.ok) {
+                        setUpCouponApplied(null);
+                        setUpCouponError(d.error || "كود غير صالح");
+                        return;
+                      }
+                      setUpCouponApplied({
+                        code: d.code,
+                        discountType: d.discountType || "percent",
+                        discountPercent: d.discountPercent || 0,
+                        discountAmountEgp: d.discountAmountEgp || 0,
+                      });
+                    } catch {
+                      setUpCouponError("تعذر التحقق من الكود");
+                    }
+                  }}
+                  className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
+                >
+                  تطبيق
+                </button>
+              </div>
+              {upCouponError && <p className="text-[11px] text-rose-400">{upCouponError}</p>}
+              {upCouponApplied && (
+                <p className="text-[11px] text-emerald-400 font-bold">
+                  ✓ تم تطبيق الكوبون ({upCouponApplied.code}): خصم{" "}
+                  {upCouponApplied.discountType === "fixed"
+                    ? `${upCouponApplied.discountAmountEgp} ج.م`
+                    : `${upCouponApplied.discountPercent}%`}
+                </p>
+              )}
             </div>
 
             <form
@@ -5044,7 +5157,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 }
                 setUpSubmitting(true);
                 setUpError(null);
-                const amount = upCycle === "yearly" ? upgradeTarget.yearly : upgradeTarget.monthly;
+                const baseAmount = upCycle === "yearly" ? upgradeTarget.yearly : upgradeTarget.monthly;
+                const amount = upCouponApplied
+                  ? upCouponApplied.discountType === "fixed"
+                    ? Math.max(0, baseAmount - upCouponApplied.discountAmountEgp)
+                    : Math.max(0, Math.round(baseAmount * (1 - upCouponApplied.discountPercent / 100)))
+                  : baseAmount;
                 try {
                   const res = await fetch("/api/billing", {
                     method: "POST",
@@ -5058,6 +5176,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       billingCycle: upCycle,
                       months: upCycle === "yearly" ? 12 : 1,
                       amountEgp: amount,
+                      couponCode: upCouponApplied?.code || undefined,
                       paymentMethod: upMethod,
                       txRef: upTxRef.trim(),
                       screenshotDataUrl: upScreenshot || undefined,
@@ -5933,9 +6052,127 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       )}
 
+      {/* Mobile RTL Slide-Over Sections Drawer */}
+      <AnimatePresence>
+        {mobileDrawerOpen && (
+          <div className="lg:hidden fixed inset-0 z-[100] no-print">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileDrawerOpen(false)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            />
+            <motion.aside
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 34 }}
+              className="fixed top-0 right-0 bottom-0 z-[101] w-[82vw] max-w-[320px] bg-slate-950/95 backdrop-blur-xl border-l border-white/15 flex flex-col shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-white/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <SofraBrandLogo className="h-9 w-9 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-amber-300 truncate">{restaurant.nameAr}</p>
+                    <p className="text-[10px] text-zinc-400">أقسام لوحة التحكم</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="إغلاق القائمة"
+                  onClick={() => setMobileDrawerOpen(false)}
+                  className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white transition"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="no-scrollbar flex-1 overflow-y-auto p-3 space-y-1.5">
+                {DASHBOARD_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        setMobileDrawerOpen(false);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className={`w-full flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-xs font-bold transition border ${
+                        active
+                          ? "bg-gradient-to-r from-amber-400 to-amber-500 border-amber-300 text-zinc-950 font-black shadow-lg shadow-amber-500/20"
+                          : "bg-white/[0.03] border-white/10 text-zinc-200 hover:border-white/20 hover:text-white"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-white/10 p-3 space-y-1.5 bg-black/30">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Link
+                    href="/pos"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition"
+                  >
+                    <Monitor className="h-3.5 w-3.5 text-amber-400" />
+                    <span>الكاشير POS</span>
+                  </Link>
+                  <Link
+                    href="/kds"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition"
+                  >
+                    <ChefHat className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>شاشة المطبخ KDS</span>
+                  </Link>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem("sofra_google_user_v1");
+                      localStorage.removeItem("sofra_google_access_token");
+                      localStorage.removeItem("sofra_active_tenant_slug");
+                      window.dispatchEvent(new CustomEvent("sofra:google-logout"));
+                    } catch {
+                      // ignore
+                    }
+                    setMobileDrawerOpen(false);
+                    window.location.href = "/";
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 transition"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>تسجيل الخروج</span>
+                </button>
+
+                <div className="pt-1.5 mt-1 border-t border-white/10">
+                  <Link
+                    href="/?preview_site=1"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>معاينة الموقع التسويقي</span>
+                  </Link>
+                </div>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
       <MelorAiWidget
-        orbBottomClass="bottom-28 lg:bottom-14"
-        windowBottomClass="bottom-48 lg:bottom-36"
+        orbBottomClass="bottom-[66px] lg:bottom-14"
+        windowBottomClass="bottom-[118px] lg:bottom-36"
         context="dashboard"
         activeSection={activeTab}
         tenantSlug={restaurant.slug}

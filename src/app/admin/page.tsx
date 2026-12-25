@@ -2687,6 +2687,9 @@ export default function SuperAdminPage() {
                               onChange={(e) => setEditPayNumber(e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300 outline-none focus:border-amber-400"
                             />
+                            <span className="text-[10px] text-zinc-500 block mt-1">
+                              يظهر مباشرة في نافذة ترقية الباقة بـ /dashboard
+                            </span>
                           </div>
                           <div>
                             <label className="text-[11px] font-bold text-zinc-400 block mb-1">
@@ -2699,6 +2702,9 @@ export default function SuperAdminPage() {
                               onChange={(e) => setEditWalletNumber(e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300 outline-none focus:border-amber-400"
                             />
+                            <span className="text-[10px] text-zinc-500 block mt-1">
+                              رقم المحفظة الإلكترونية المعتمد لتحويل الاشتراكات
+                            </span>
                           </div>
                           <div>
                             <label className="text-[11px] font-bold text-zinc-400 block mb-1">
@@ -2713,6 +2719,9 @@ export default function SuperAdminPage() {
                               placeholder="mena@instapay"
                               className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-mono text-white outline-none focus:border-amber-400"
                             />
+                            <span className="text-[10px] text-zinc-500 block mt-1">
+                              عنوان IPA للتحويل السريع عبر تطبيق إنستاباي
+                            </span>
                           </div>
                           <div>
                             <label className="text-[11px] font-bold text-zinc-400 block mb-1">
@@ -2724,6 +2733,9 @@ export default function SuperAdminPage() {
                               onChange={(e) => setEditPayName(e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-amber-400"
                             />
+                            <span className="text-[10px] text-zinc-500 block mt-1">
+                              الاسم الذي يظهر للمطعم للتأكد قبل إتمام التحويل
+                            </span>
                           </div>
                         </div>
                       </div>

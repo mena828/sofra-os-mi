@@ -14,6 +14,7 @@ import { LivePulseDot } from "@/components/LivePulseDot";
 import { PwaInstallButton, PwaEntryRedirect } from "@/components/PwaInstallButton";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
+import { DEFAULT_PLATFORM_PLANS, PlatformPlansMap } from "@/lib/superAdminTypes";
 import {
   Sparkles,
   QrCode,
@@ -43,6 +44,7 @@ const HERO_STYLE_PRESET: 1 | 2 = 2;
 export default function LandingPage() {
   const router = useRouter();
   const [redirectingToRole, setRedirectingToRole] = useState(false);
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const [monthlySales, setMonthlySales] = useState(120000);
   const [commissionRate, setCommissionRate] = useState(25);
@@ -106,6 +108,20 @@ export default function LandingPage() {
       });
     };
     window.addEventListener("sofra:open-auth", handleOpenAuth);
+
+    fetch("/api/platform-config", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.platformPlans) {
+          setPlatformPlans({
+            free: { ...DEFAULT_PLATFORM_PLANS.free, ...(d.platformPlans.free || {}) },
+            growth: { ...DEFAULT_PLATFORM_PLANS.growth, ...(d.platformPlans.growth || {}) },
+            business: { ...DEFAULT_PLATFORM_PLANS.business, ...(d.platformPlans.business || {}) },
+          });
+        }
+      })
+      .catch(() => {});
+
     return () => window.removeEventListener("sofra:open-auth", handleOpenAuth);
   }, [router]);
   const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
@@ -119,8 +135,16 @@ export default function LandingPage() {
   const monthlySaved = Math.round((monthlySales * commissionRate) / 100);
   const yearlySaved = monthlySaved * 12;
 
-  const priceGrowth = billingCycle === "monthly" ? 499 : 399;
-  const priceBusiness = billingCycle === "monthly" ? 1199 : 959;
+  const freeCfg = platformPlans.free;
+  const growthCfg = platformPlans.growth;
+  const businessCfg = platformPlans.business;
+  const priceGrowth = billingCycle === "monthly" ? growthCfg.monthlyPrice : growthCfg.yearlyPerMonth;
+  const priceBusiness = billingCycle === "monthly" ? businessCfg.monthlyPrice : businessCfg.yearlyPerMonth;
+  const growthSavings = Math.max(0, growthCfg.monthlyPrice * 12 - growthCfg.yearlyTotal);
+  const businessSavings = Math.max(0, businessCfg.monthlyPrice * 12 - businessCfg.yearlyTotal);
+  const freeFeatures = freeCfg.features?.length ? freeCfg.features : DEFAULT_PLATFORM_PLANS.free.features || [];
+  const growthFeatures = growthCfg.features?.length ? growthCfg.features : DEFAULT_PLATFORM_PLANS.growth.features || [];
+  const businessFeatures = businessCfg.features?.length ? businessCfg.features : DEFAULT_PLATFORM_PLANS.business.features || [];
 
   const toggleLang = () => {
     const next = lang === "ar" ? "en" : "ar";
@@ -1008,18 +1032,18 @@ export default function LandingPage() {
           <div className="rounded-[28px] border border-white/15 border-t-white/30 bg-gradient-to-b from-white/[0.07] via-[#0E1016]/90 to-[#08090C]/95 backdrop-blur-2xl p-7 sm:p-8 flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-500 ease-out lg:[transform:rotateY(-8deg)_scale(0.97)] lg:hover:[transform:rotateY(0deg)_scale(1.01)]">
             <div>
               <div className="flex items-center justify-between">
-                <h3 className="text-xl font-black text-white">{isAr ? "Sofra-Starter" : "Sofra-Starter"}</h3>
+                <h3 className="text-xl font-black text-white">{freeCfg.label || "Sofra-Starter"}</h3>
                 <span className="rounded-lg bg-white/10 border border-white/10 px-2.5 py-1 text-[10px] font-mono font-bold text-zinc-300">
                   FREE
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-zinc-400">
-                {isAr ? "فرع واحد — تشغيل كامل للمنيو والكاشير وأوردرات الصالة" : "1 Branch — Digital Menu + Cloud POS"}
+                {isAr ? (freeCfg.subtitle || "فرع واحد — تشغيل كامل للمنيو والكاشير وأوردرات الصالة") : "1 Branch — Digital Menu + Cloud POS"}
               </p>
 
               <div className="my-6 pb-6 border-b border-white/10 flex items-baseline gap-2">
                 <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums text-white">
-                  0
+                  {freeCfg.monthlyPrice}
                 </span>
                 <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-extrabold text-zinc-300">
                   {isAr ? "ج.م" : "EGP"}
@@ -1027,12 +1051,11 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> منيو QR 3D (حتى 15 صنف و3 ترابيزات) + 3 قوالب وخطين عربيين</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> كاشير سحابي (POS) بالوضع الأوفلاين + تبديل الكاشير وترقيم يومي من #1</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> البون الحراري الأساسي + إيقاف الدليفري وقت الذروة + مناطق التوصيل اليدوية</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> حماية الصالة بالـ GPS + نداء الويتر وتقييم الطلبات + تقارير Z-Report</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> استيراد المنيو بنسخ برومبت Gemini + ضغط تلقائي للصور بدون عمولة</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> توثيق فوري بحساب Google (بدون OTP) + استرداد كلمة المرور</li>
+                {freeFeatures.map((feat, idx) => (
+                  <li key={idx} className="flex items-center gap-3">
+                    <AnimatedCheck3D variant="emerald" index={idx} /> {feat}
+                  </li>
+                ))}
               </ul>
             </div>
             <button
@@ -1051,24 +1074,24 @@ export default function LandingPage() {
             </div>
             <div>
               <div className="flex items-center justify-between">
-                <h3 className="text-xl font-black text-white">{isAr ? "سُفرة PRO" : "Sofra PRO"}</h3>
+                <h3 className="text-xl font-black text-white">{isAr ? (growthCfg.label || "سُفرة PRO") : "Sofra PRO"}</h3>
                 <span className="rounded-lg bg-amber-500/20 border border-amber-400/40 px-2.5 py-1 text-[10px] font-mono font-black text-amber-300">
                   PRO
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-zinc-300">
-                {isAr ? "النظام التشغيلي الكامل للمطاعم والكافيهات النشطة" : "Full operations for active venues"}
+                {isAr ? (growthCfg.subtitle || "النظام التشغيلي الكامل للمطاعم والكافيهات النشطة") : "Full operations for active venues"}
               </p>
 
               <div className="my-6 pb-6 border-b border-white/10">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   {billingCycle === "yearly" && (
                     <span className="text-xl font-bold text-zinc-500 line-through tabular-nums">
-                      499
+                      {growthCfg.monthlyPrice.toLocaleString()}
                     </span>
                   )}
                   <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
-                    {priceGrowth}
+                    {priceGrowth.toLocaleString()}
                   </span>
                   <span className="rounded-md bg-amber-500/20 border border-amber-400/30 px-2 py-0.5 text-xs font-black text-amber-300">
                     {isAr ? "ج.م" : "EGP"}
@@ -1076,7 +1099,7 @@ export default function LandingPage() {
                 </div>
                 {billingCycle === "yearly" ? (
                   <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    الإجمالي السنوي: 4,788 ج.م (وفر 1,200 ج.م)
+                    الإجمالي السنوي: {growthCfg.yearlyTotal.toLocaleString()} ج.م{growthSavings > 0 ? ` (وفر ${growthSavings.toLocaleString()} ج.م)` : ""}
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-semibold text-amber-300/90">
@@ -1086,12 +1109,11 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-100">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={0} /> كل مميزات Starter + أصناف غير محدودة وحتى 12 ترابيزة QR</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={1} /> الـ 4 خطوط العربية + تعديل الأصناف وترتيب الأقسام + رفع صور المنيو بالـ AI مباشرة</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={2} /> مصمم البون الحراري الاحترافي (لوجو + QR + بون مطبخ تلقائي بدون أسعار)</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={3} /> المساعد الذكي «سُفرة AI» بالمخزون اللحظي + كوبونات الخصم وإعلانات Gemini</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={4} /> التسعير التلقائي بالمسافة (GPS/كم) + مواعيد العمل الذكية وتنبيه تأخر الأوردر</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="amber" index={5} /> الدفع كاش وإنستاباي + OTP للدليفري + هدية الفاتورة وإذن الكاشير</li>
+                {growthFeatures.map((feat, idx) => (
+                  <li key={idx} className="flex items-center gap-3">
+                    <AnimatedCheck3D variant="amber" index={idx} /> {feat}
+                  </li>
+                ))}
               </ul>
             </div>
             <button
@@ -1106,20 +1128,20 @@ export default function LandingPage() {
           <div className="rounded-[28px] border border-emerald-500/35 border-t-emerald-300/50 bg-gradient-to-b from-emerald-500/[0.12] via-[#0E1016]/90 to-[#08090C]/95 backdrop-blur-2xl p-7 sm:p-8 flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-500 ease-out lg:[transform:rotateY(8deg)_scale(0.97)] lg:hover:[transform:rotateY(0deg)_scale(1.01)]">
             <div>
               <div className="flex items-center justify-between">
-                <h3 className="text-xl font-black text-white">{isAr ? "سُفرة ULTRA" : "Sofra ULTRA"}</h3>
+                <h3 className="text-xl font-black text-white">{isAr ? (businessCfg.label || "سُفرة ULTRA") : "Sofra ULTRA"}</h3>
                 <span className="rounded-lg bg-emerald-500/20 border border-emerald-400/35 px-2.5 py-1 text-[10px] font-mono font-black text-emerald-300">
                   ULTRA
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-zinc-400">
-                {isAr ? "كل أدوات الذكاء الاصطناعي والمطبخ والشاشات" : "Full AI + KDS + Queue Suite"}
+                {isAr ? (businessCfg.subtitle || "كل أدوات الذكاء الاصطناعي والمطبخ والشاشات") : "Full AI + KDS + Queue Suite"}
               </p>
 
               <div className="my-6 pb-6 border-b border-white/10">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   {billingCycle === "yearly" && (
                     <span className="text-xl font-bold text-zinc-500 line-through tabular-nums">
-                      1,199
+                      {businessCfg.monthlyPrice.toLocaleString()}
                     </span>
                   )}
                   <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums text-white">
@@ -1131,7 +1153,7 @@ export default function LandingPage() {
                 </div>
                 {billingCycle === "yearly" ? (
                   <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    الإجمالي السنوي: 11,508 ج.م (وفر 2,880 ج.م)
+                    الإجمالي السنوي: {businessCfg.yearlyTotal.toLocaleString()} ج.م{businessSavings > 0 ? ` (وفر ${businessSavings.toLocaleString()} ج.م)` : ""}
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-semibold text-zinc-400">
@@ -1141,12 +1163,11 @@ export default function LandingPage() {
               </div>
 
               <ul className="space-y-3.5 text-xs sm:text-sm font-medium text-zinc-200">
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={0} /> فروع متعددة مستقلة (لكل فرع لوحة تحكم ومنيو وبون وتوصيل خاص)</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={1} /> ترابيزات QR غير محدودة ∞ + تبديل الفروع من الهيدر بضغطة واحدة</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={2} /> شاشة المطبخ التفاعلية المباشرة (KDS) بكود PIN ومؤقت التأخير</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={3} /> شاشة انتظار العملاء (Queue TV) للمناداة على الأرقام الجاهزة</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={4} /> صلاحيات دقيقة للطاقم والمطبخ + كل مميزات سُفرة PRO بالكامل</li>
-                <li className="flex items-center gap-3"><AnimatedCheck3D variant="emerald" index={5} /> أولوية الدعم الفني المباشر وتحديثات المنصة اللحظية</li>
+                {businessFeatures.map((feat, idx) => (
+                  <li key={idx} className="flex items-center gap-3">
+                    <AnimatedCheck3D variant="emerald" index={idx} /> {feat}
+                  </li>
+                ))}
               </ul>
             </div>
             <button

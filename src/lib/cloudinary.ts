@@ -67,6 +67,35 @@ function applyDeliveryTransform(secureUrl: string): string {
   return `${prefix}f_auto,q_auto,c_limit,w_1200/${rest}`;
 }
 
+/**
+ * Extracts a Cloudinary public_id from a secure delivery URL (skipping transforms and version).
+ */
+export function extractCloudinaryPublicId(url?: string | null): string | null {
+  const trimmed = (url || "").trim();
+  if (!trimmed || !/^https:\/\/res\.cloudinary\.com\//i.test(trimmed)) return null;
+  const marker = "/image/upload/";
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) return null;
+  const afterUpload = trimmed.slice(idx + marker.length).split("?")[0];
+  const segments = afterUpload.split("/").filter(Boolean);
+  if (segments.length === 0) return null;
+  // Skip delivery transform segment(s) (contain commas or known transform prefixes)
+  let i = 0;
+  while (
+    i < segments.length &&
+    (segments[i].includes(",") || /^(c|w|h|f|q|dpr|e)_/i.test(segments[i]))
+  ) {
+    i++;
+  }
+  // Skip optional version segment (v1234567890)
+  if (i < segments.length && /^v\d+$/i.test(segments[i])) {
+    i++;
+  }
+  if (i >= segments.length) return null;
+  const joined = segments.slice(i).join("/");
+  return joined.replace(/\.[a-z0-9]+$/i, "") || null;
+}
+
 export async function uploadImageToCloudinary(params: {
   buffer: Buffer;
   mimeType: string;

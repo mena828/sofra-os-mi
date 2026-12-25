@@ -291,7 +291,7 @@ export function MelorAiWidget({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className={`fixed ${windowBottomClass} left-4 z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
+            className={`fixed ${windowBottomClass} ${isDashboard ? "right-3 lg:right-auto lg:left-4" : "left-4"} z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
           >
             {/* Header with 3D Glowing Glass Logo */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
@@ -518,8 +518,10 @@ export function MelorAiWidget({
 
       {/* 3D Concave Rotating Glass Orb Button for Melor */}
       <button
+        type="button"
+        aria-label="اسأل ميلور"
         onClick={() => setOpen((v) => !v)}
-        className={`fixed ${orbBottomClass} left-4 z-40 group flex flex-col items-center ${isDashboard ? "gap-1 lg:gap-1.5" : "gap-1.5"} focus:outline-none`}
+        className={`fixed ${orbBottomClass} ${isDashboard ? "right-3 lg:right-auto lg:left-4" : "left-4"} z-40 group flex flex-col items-center ${isDashboard ? "gap-1 lg:gap-1.5" : "gap-1.5"} focus:outline-none`}
       >
         <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:scale-105 group-active:scale-95">
           {/* Ambient Back Glow */}
@@ -546,7 +548,7 @@ export function MelorAiWidget({
         </div>
         <span
           className={`rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 py-0.5 font-extrabold text-white shadow-lg ${
-            isDashboard ? "px-2 text-[9.5px] lg:px-2.5 lg:text-[10px]" : "px-2.5 text-[10px]"
+            isDashboard ? "hidden lg:inline-flex px-2.5 text-[10px]" : "px-2.5 text-[10px]"
           }`}
         >
           اسأل ميلور
