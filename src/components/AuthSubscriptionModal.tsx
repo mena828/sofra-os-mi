@@ -11,6 +11,8 @@ import {
   DEV_WHATSAPP_INTL,
   INSTAPAY_NUMBER,
   OWNER_NAME_AR,
+  SUPPORT_WHATSAPP,
+  SUPPORT_WHATSAPP_INTL,
 } from "@/lib/contacts";
 import { PlanTier } from "@/lib/types";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
@@ -1526,14 +1528,14 @@ export function AuthSubscriptionModal({
                         نسيت كلمة السر؟
                       </button>
                       <a
-                        href={`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(
+                        href={`https://wa.me/${SUPPORT_WHATSAPP_INTL}?text=${encodeURIComponent(
                           "مرحباً، نسيت الإيميل والباسورد معاً وأحتاج مساعدة لاسترجاع حساب مطعمي على سُفرة"
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block mt-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition"
+                        className="inline-flex items-center gap-1 mt-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition whitespace-nowrap"
                       >
-                        نسيت الإيميل والباسورد معاً؟ تواصل مع الدعم لاسترجاع حسابك (01282892924)
+                        استرجاع الحساب المفقود عبر الدعم ({SUPPORT_WHATSAPP})
                       </a>
                     </div>
                   )}

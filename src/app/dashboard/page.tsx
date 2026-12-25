@@ -17,6 +17,8 @@ import {
   DEV_WHATSAPP_INTL,
   INSTAPAY_NUMBER,
   OWNER_NAME_AR,
+  SUPPORT_WHATSAPP,
+  SUPPORT_WHATSAPP_INTL,
 } from "@/lib/contacts";
 import { compressImageFile } from "@/lib/imageUtils";
 import {
@@ -3059,17 +3061,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     مش فاضي ترفع المنيو؟ فريق سُفرة يرفعهولك بالكامل خلال ساعات
                   </p>
                   <p className="text-xs text-zinc-300">
-                    ابعت صور المنيو الورقي أو ملف الأسعار على واتساب <span className="font-mono text-emerald-300" dir="ltr">{DEV_WHATSAPP}</span> وهنجهزهولك جاهز للتشغيل.
+                    ابعت صور المنيو الورقي أو ملف الأسعار على واتساب <span className="font-mono text-emerald-300" dir="ltr">{SUPPORT_WHATSAPP}</span> وهنجهزهولك جاهز للتشغيل.
                   </p>
                 </div>
                 <a
-                  href={`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(`مرحباً فريق سُفرة، أرغب في خدمة رفع المنيو لمطعم ${restaurant.nameAr}`)}`}
+                  href={`https://wa.me/${SUPPORT_WHATSAPP_INTL}?text=${encodeURIComponent(`مرحباً فريق سُفرة، أرغب في خدمة رفع المنيو لمطعم ${restaurant.nameAr}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition shrink-0"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  تواصل واتساب ({DEV_WHATSAPP})
+                  تواصل واتساب ({SUPPORT_WHATSAPP})
                 </a>
               </div>
 

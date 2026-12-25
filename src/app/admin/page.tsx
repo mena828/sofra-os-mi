@@ -425,6 +425,20 @@ export default function SuperAdminPage() {
     setTimeout(() => setToast(null), 2600);
   };
 
+  const [lockoutSec, setLockoutSec] = useState(0);
+  const [ownerOtpStep, setOwnerOtpStep] = useState<"idle" | "sent">("idle");
+  const [ownerOtpCode, setOwnerOtpCode] = useState("");
+  const [ownerOtpMasked, setOwnerOtpMasked] = useState("");
+  const [ownerOtpLoading, setOwnerOtpLoading] = useState(false);
+
+  useEffect(() => {
+    if (lockoutSec <= 0) return;
+    const t = setInterval(() => {
+      setLockoutSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [lockoutSec]);
+
   useEffect(() => {
     if (pinLockUntil <= Date.now()) {
       setPinCountdown(0);
@@ -807,6 +821,7 @@ export default function SuperAdminPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || lockoutSec > 0) return;
     setAuthError(null);
     setLoading(true);
     try {
@@ -832,7 +847,13 @@ export default function SuperAdminPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setAuthError(data.error || "بيانات الدخول غير صحيحة");
+        if (res.status === 429 || data.locked) {
+          const secs = Number(data.retryAfterSec) || 300;
+          setLockoutSec(secs);
+          setAuthError(data.error || "تم إيقاف محاولات الدخول مؤقتاً بسبب تكرار المحاولات.");
+        } else {
+          setAuthError(data.error || "اسم المستخدم أو كلمة المرور غير صحيحة (401)");
+        }
         return;
       }
       try {
@@ -842,10 +863,76 @@ export default function SuperAdminPage() {
       } catch {
         // ignore
       }
+      setLockoutSec(0);
       setPassword("");
       await fetchDashboard(username.trim(), "");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRequestOwnerOtp = async () => {
+    if (ownerOtpLoading) return;
+    setAuthError(null);
+    setOwnerOtpLoading(true);
+    try {
+      const activeGps = gpsPayload || (await acquireFreshGps());
+      if (!activeGps) {
+        setAuthError("يجب تفعيل الموقع الجغرافي (GPS) لإرسال كود البريد.");
+        return;
+      }
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request-owner-otp", clientGps: activeGps }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAuthError(data.error || "تعذر إرسال كود الدخول");
+        return;
+      }
+      setOwnerOtpMasked(data.maskedEmail || "بريد المالك");
+      setOwnerOtpStep("sent");
+    } finally {
+      setOwnerOtpLoading(false);
+    }
+  };
+
+  const handleVerifyOwnerOtp = async () => {
+    if (ownerOtpLoading || !/^\d{6}$/.test(ownerOtpCode.trim())) return;
+    setAuthError(null);
+    setOwnerOtpLoading(true);
+    try {
+      const activeGps = gpsPayload || (await acquireFreshGps());
+      if (!activeGps) {
+        setAuthError("يجب تفعيل الموقع الجغرافي (GPS) للمتابعة.");
+        return;
+      }
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify-owner-otp",
+          code: ownerOtpCode.trim(),
+          clientGps: activeGps,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAuthError(data.error || "كود التحقق غير صحيح");
+        return;
+      }
+      try {
+        sessionStorage.setItem("sofra_admin_active", "1");
+      } catch {
+        // ignore
+      }
+      setLockoutSec(0);
+      setOwnerOtpStep("idle");
+      setOwnerOtpCode("");
+      await fetchDashboard(data.username || "", "");
+    } finally {
+      setOwnerOtpLoading(false);
     }
   };
 
@@ -1535,7 +1622,8 @@ export default function SuperAdminPage() {
               </div>
               <Link
                 href="/"
-                className="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
+                aria-label="العودة للرئيسية"
+                className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition"
               >
                 <ArrowRight className="h-4 w-4" />
               </Link>
@@ -1629,6 +1717,21 @@ export default function SuperAdminPage() {
                 />
               </div>
 
+              {lockoutSec > 0 && (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-bold text-amber-200 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span>قفل مؤقت لحماية الحساب (429)</span>
+                    <span className="font-mono text-amber-300" dir="ltr">
+                      {String(Math.floor(lockoutSec / 60)).padStart(2, "0")}:
+                      {String(lockoutSec % 60).padStart(2, "0")}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-200/80 font-normal">
+                    يمكنك الدخول فوراً عبر Google أو كود البريد (Email OTP) أو رابط فك القفل المرسل لبريدك.
+                  </p>
+                </div>
+              )}
+
               {authError && (
                 <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-bold text-rose-300">
                   {authError}
@@ -1637,12 +1740,57 @@ export default function SuperAdminPage() {
 
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2"
+                disabled={loading || lockoutSec > 0}
+                className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Lock className="h-4 w-4" />
-                <span>{loading ? "جاري التحقق..." : "دخول المطور الآمن"}</span>
+                <span>
+                  {lockoutSec > 0
+                    ? `مقفول مؤقتاً (${Math.floor(lockoutSec / 60)}:${String(lockoutSec % 60).padStart(2, "0")})`
+                    : loading
+                    ? "جاري التحقق..."
+                    : "دخول المطور الآمن"}
+                </span>
               </button>
+
+              <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.06] p-3 space-y-2.5">
+                {ownerOtpStep === "idle" ? (
+                  <button
+                    type="button"
+                    disabled={ownerOtpLoading}
+                    onClick={handleRequestOwnerOtp}
+                    className="w-full rounded-lg border border-sky-400/35 bg-sky-500/15 py-2 text-xs font-black text-sky-200 hover:bg-sky-500/25 transition disabled:opacity-60"
+                  >
+                    {ownerOtpLoading ? "جاري إرسال الكود..." : "إرسال كود دخول لبريد المالك (Email OTP)"}
+                  </button>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-sky-200 font-bold">
+                      تم إرسال كود من 6 أرقام إلى <span dir="ltr">{ownerOtpMasked}</span> (صالح 5 دقائق)
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={ownerOtpCode}
+                        onChange={(e) => setOwnerOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="000000"
+                        dir="ltr"
+                        className="flex-1 rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-center font-mono text-sm tracking-[0.3em] text-white outline-none focus:border-sky-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={ownerOtpLoading || ownerOtpCode.length !== 6}
+                        onClick={handleVerifyOwnerOtp}
+                        className="rounded-lg bg-sky-400 px-3.5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
+                      >
+                        تأكيد
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -2071,11 +2219,11 @@ export default function SuperAdminPage() {
                         };
                       })(),
                       {
-                        name: "Firebase SMS OTP",
-                        ok: health?.firebaseOtp,
+                        name: "Firebase SMS OTP (اختياري)",
+                        ok: true,
                         desc: health?.firebaseOtp
                           ? "مفعل (رسائل SMS حقيقية)"
-                          : "وضع التجربة جاهز — أضف مفاتيح Firebase لتفعيل الـ SMS الحقيقي",
+                          : "اختياري (النظام يعتمد Email OTP حالياً)",
                       },
                       {
                         name: "تنبيهات الأمان بالإيميل",
@@ -3741,11 +3889,9 @@ export default function SuperAdminPage() {
         )}
       </AnimatePresence>
 
-      {/* Mobile App-Like Bottom Navigation Bar (All tabs reachable via horizontal snap scroll + edge fade cues) */}
+      {/* Mobile App-Like Bottom Navigation Bar (All 8 tabs fit visibly on 375px) */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#080B11]/95 backdrop-blur-2xl shadow-[0_-12px_35px_rgba(0,0,0,0.7)]">
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#080B11] to-transparent z-10" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#080B11] to-transparent z-10" />
-        <nav className="flex items-center justify-start sm:justify-around gap-1 overflow-x-auto no-scrollbar snap-x snap-mandatory px-2.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+        <nav className="grid grid-cols-8 gap-0.5 px-1 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -3757,12 +3903,12 @@ export default function SuperAdminPage() {
                   setActiveTab(item.id);
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
-                className={`shrink-0 snap-start min-w-[60px] flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition whitespace-nowrap ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9px] leading-tight font-bold transition whitespace-nowrap min-w-0 ${
                   active ? "text-amber-400 bg-amber-500/10" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.shortLabel}</span>
+                <span className="truncate max-w-full">{item.shortLabel}</span>
               </button>
             );
           })}

@@ -215,6 +215,8 @@ interface PersistedState {
 }
 
 interface SofraContextValue extends PersistedState {
+  hydrated: boolean;
+  remoteSynced: boolean;
   updateRestaurant: (patch: Partial<RestaurantConfig>) => void;
   createNewRestaurant: (patch: {
     nameAr: string;
@@ -364,6 +366,7 @@ export function playNotificationChime(type: "order" | "waiter" | "ready" = "orde
 export function SofraProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(initialPersistedState);
   const [hydrated, setHydrated] = useState(false);
+  const [remoteSynced, setRemoteSynced] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
   const lastRemoteUpdatedRef = React.useRef<string>("");
@@ -470,6 +473,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     setHydrated(true);
 
     if (activeSlug === DEFAULT_RESTAURANT.slug) {
+      setRemoteSynced(true);
       return;
     }
 
@@ -498,7 +502,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           }).catch(() => {});
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        setRemoteSynced(true);
+      });
   }, []);
 
   // BroadcastChannel + storage event + Supabase Cloud Realtime Sync
@@ -1773,6 +1780,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         isOnline,
         pendingCount,
         syncNow,
+        hydrated,
+        remoteSynced,
       }}
     >
       {children}

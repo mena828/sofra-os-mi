@@ -103,9 +103,12 @@ function CustomerMenuPage() {
     rateOrder,
     refreshRemoteNow,
     resetDemoData,
+    hydrated,
+    remoteSynced,
   } = useSofra();
 
   const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+  const isStatusReady = hydrated && (isDemoMode || remoteSynced);
   const isDeliveryPaused = Boolean(restaurant.deliveryPaused ?? restaurant.delivery_paused);
 
   const [lang, setLang] = useState<"ar" | "en">("ar");
@@ -520,14 +523,16 @@ function CustomerMenuPage() {
   };
 
   const isOutsideWorkingHours =
+    isStatusReady &&
     !isDemoMode &&
     restaurant.plan !== "free" &&
     restaurant.workingHoursEnabled !== false &&
     !isWithinWorkingHours(restaurant.openTime || "10:00", restaurant.closeTime || "02:00");
   const isManuallyClosed =
+    isStatusReady &&
     !isDemoMode &&
     (!restaurant.isOpen || (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen));
-  const isRestaurantClosedNow = !isDemoMode && (isManuallyClosed || isOutsideWorkingHours);
+  const isRestaurantClosedNow = isStatusReady && !isDemoMode && (isManuallyClosed || isOutsideWorkingHours);
 
   const [heartbeatNow, setHeartbeatNow] = useState(() => Date.now());
   React.useEffect(() => {
@@ -872,15 +877,21 @@ function CustomerMenuPage() {
               >
                 {isAr ? restaurant.nameAr : restaurant.nameEn}
               </h1>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
-                  !isRestaurantClosedNow
-                    ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400"
-                    : "bg-rose-500/20 border-rose-500/40 text-rose-300"
-                }`}
-              >
-                {!isRestaurantClosedNow ? (isAr ? "مفتوح الآن" : "Open") : isAr ? "مغلق الآن" : "Closed"}
-              </span>
+              {!isStatusReady ? (
+                <span className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold border border-white/15 bg-white/5 text-zinc-400 animate-pulse">
+                  {isAr ? "جاري التحقق..." : "Checking..."}
+                </span>
+              ) : (
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                    !isRestaurantClosedNow
+                      ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400"
+                      : "bg-rose-500/20 border-rose-500/40 text-rose-300"
+                  }`}
+                >
+                  {!isRestaurantClosedNow ? (isAr ? "مفتوح الآن" : "Open") : isAr ? "مغلق الآن" : "Closed"}
+                </span>
+              )}
             </div>
             <p className={`truncate text-xs mt-0.5 ${isLight ? "text-zinc-600" : "text-zinc-300"}`}>
               {isAr ? restaurant.taglineAr : restaurant.taglineEn}

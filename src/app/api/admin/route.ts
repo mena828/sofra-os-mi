@@ -105,6 +105,14 @@ interface AdminConfig {
   landingCms?: LandingCmsConfig;
   landingCmsDraft?: LandingCmsConfig;
   landingCmsPrev?: LandingCmsConfig;
+  ipUnlockCutoffs?: Record<string, number>;
+  ownerOtp?: {
+    codeHash: string;
+    expiresAt: number;
+    used: boolean;
+    requestedAt: number;
+  };
+  usedUnlockNonces?: string[];
   gpsLockEnabled: boolean;
   recoveryLat?: number;
   recoveryLng?: number;
@@ -181,10 +189,76 @@ async function cleanupExpiredBillingProofs(
 }
 
 const LOG_RETENTION_MS = 48 * 3600000;
-const ADMIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
-const ADMIN_LOCKOUT_MS = 15 * 60 * 1000;
+const ADMIN_FAIL_WINDOW_MS = 5 * 60 * 1000;
+const ADMIN_LOCKOUT_MS = 5 * 60 * 1000;
 const ADMIN_MAX_FAILS = 5;
 const FAILED_ALERT_DEDUP_MS = 15 * 60 * 1000;
+const OWNER_OTP_TTL_MS = 5 * 60 * 1000;
+const OWNER_OTP_COOLDOWN_MS = 45 * 1000;
+const UNLOCK_TOKEN_TTL_MS = 45 * 60 * 1000;
+
+function getUnlockSigningSecret(): string {
+  return (
+    process.env.ADMIN_RECOVERY_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "SOFRA-UNLOCK-2026"
+  );
+}
+
+function createSignedUnlockToken(ip: string): string {
+  const payload = {
+    ip,
+    exp: Date.now() + UNLOCK_TOKEN_TTL_MS,
+    nonce: crypto.randomBytes(8).toString("hex"),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getUnlockSigningSecret())
+    .update(encoded)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+function verifySignedUnlockToken(
+  token: string
+): { valid: true; ip: string; nonce: string } | { valid: false; reason: string } {
+  const parts = String(token || "").trim().split(".");
+  if (parts.length !== 2) return { valid: false, reason: "invalid_format" };
+  const [encoded, sig] = parts;
+  const expectedSig = crypto
+    .createHmac("sha256", getUnlockSigningSecret())
+    .update(encoded)
+    .digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return { valid: false, reason: "invalid_signature" };
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as {
+      ip?: string;
+      exp?: number;
+      nonce?: string;
+    };
+    if (!parsed?.ip || !parsed?.exp || !parsed?.nonce) {
+      return { valid: false, reason: "malformed_payload" };
+    }
+    if (Date.now() > parsed.exp) {
+      return { valid: false, reason: "expired" };
+    }
+    return { valid: true, ip: parsed.ip, nonce: parsed.nonce };
+  } catch {
+    return { valid: false, reason: "decode_error" };
+  }
+}
+
+function hashOwnerOtp(code: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(`${code.trim()}:${getUnlockSigningSecret()}`)
+    .digest("hex");
+}
 
 interface IpRateEntry {
   count: number;
@@ -195,18 +269,27 @@ interface IpRateEntry {
 const adminIpFailures = new Map<string, IpRateEntry>();
 const adminIpAlertCooldown = new Map<string, number>();
 
-async function checkAdminIpLockout(ip: string): Promise<{ locked: boolean; retryAfterSec: number }> {
+async function checkAdminIpLockout(
+  ip: string,
+  cfg?: AdminConfig
+): Promise<{ locked: boolean; retryAfterSec: number }> {
   const now = Date.now();
+  const unlockCutoff = cfg?.ipUnlockCutoffs?.[ip] || 0;
   const entry = adminIpFailures.get(ip);
   if (entry) {
-    if (entry.lockedUntil > now) {
+    if (unlockCutoff > entry.firstFailAt && unlockCutoff >= now - ADMIN_FAIL_WINDOW_MS) {
+      adminIpFailures.delete(ip);
+    } else if (entry.lockedUntil > now) {
       return { locked: true, retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)) };
-    }
-    if (now - entry.firstFailAt > ADMIN_FAIL_WINDOW_MS) {
+    } else if (now - entry.firstFailAt > ADMIN_FAIL_WINDOW_MS) {
       adminIpFailures.delete(ip);
     }
   }
-  const dbFails = await countRecentFailedAdminLogins(ip, ADMIN_FAIL_WINDOW_MS);
+  const effectiveWindowMs =
+    unlockCutoff > 0 && now - unlockCutoff < ADMIN_FAIL_WINDOW_MS
+      ? Math.max(1000, now - unlockCutoff)
+      : ADMIN_FAIL_WINDOW_MS;
+  const dbFails = await countRecentFailedAdminLogins(ip, effectiveWindowMs);
   if (dbFails >= ADMIN_MAX_FAILS) {
     return { locked: true, retryAfterSec: Math.ceil(ADMIN_LOCKOUT_MS / 1000) };
   }
@@ -289,6 +372,8 @@ function buildSecurityEmailHtml(opts: {
   clientGps?: ClientGpsTelemetry | null;
   summaryCards?: { status: string; username: string; attempts: string };
   isTest?: boolean;
+  actionUrl?: string;
+  actionLabel?: string;
 }) {
   const rowsHtml = opts.details
     .map(
@@ -364,6 +449,16 @@ function buildSecurityEmailHtml(opts: {
       </table>
 
       ${telemetryBlock}
+
+      ${
+        opts.actionUrl && opts.actionLabel
+          ? `<div style="text-align:center;margin-top:16px;">
+        <a href="${escapeHtml(opts.actionUrl)}" style="display:inline-block;padding:12px 24px;border-radius:12px;background:linear-gradient(90deg,#10b981,#34d399);color:#052e16;font-size:13px;font-weight:900;text-decoration:none;">
+          ${escapeHtml(opts.actionLabel)}
+        </a>
+      </div>`
+          : ""
+      }
 
       <div style="text-align:center;margin-top:18px;">
         <a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;padding:12px 24px;border-radius:12px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#09090b;font-size:13px;font-weight:900;text-decoration:none;">
@@ -468,6 +563,45 @@ function attachAdminCookie(res: NextResponse, username: string) {
 }
 
 export async function GET(req: Request) {
+  const unlockToken = new URL(req.url).searchParams.get("unlock");
+  if (unlockToken) {
+    const verified = verifySignedUnlockToken(unlockToken);
+    if (!verified.valid) {
+      return new NextResponse(
+        `<!DOCTYPE html><html lang="ar" dir="rtl"><body style="background:#07090e;color:#f4f4f5;font-family:Tahoma,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;"><div style="max-width:440px;background:#0f121a;border:1px solid #f43f5e;border-radius:18px;padding:24px;text-align:center;"><h2 style="color:#fb7185;margin:0 0 10px;">رابط فك القفل غير صالح أو منتهي</h2><p style="color:#a1a1aa;font-size:13px;line-height:1.7;">انتهت صلاحية الرابط أو تم استخدامه مسبقاً. يمكنك استخدام الدخول بحساب Google أو كود البريد (OTP).</p><a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;margin-top:14px;padding:10px 20px;border-radius:10px;background:#fbbf24;color:#09090b;font-weight:bold;text-decoration:none;font-size:13px;">العودة إلى لوحة المطور</a></div></body></html>`,
+        { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } }
+      );
+    }
+    const cfg = await getAdminConfig();
+    const usedNonces = cfg.usedUnlockNonces || [];
+    if (usedNonces.includes(verified.nonce)) {
+      return new NextResponse(
+        `<!DOCTYPE html><html lang="ar" dir="rtl"><body style="background:#07090e;color:#f4f4f5;font-family:Tahoma,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;"><div style="max-width:440px;background:#0f121a;border:1px solid #f59e0b;border-radius:18px;padding:24px;text-align:center;"><h2 style="color:#fbbf24;margin:0 0 10px;">تم استخدام هذا الرابط مسبقاً</h2><p style="color:#a1a1aa;font-size:13px;">الحظر مرفوع بالفعل — يمكنك تسجيل الدخول الآن.</p><a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;margin-top:14px;padding:10px 20px;border-radius:10px;background:#10b981;color:#052e16;font-weight:bold;text-decoration:none;font-size:13px;">فتح لوحة المطور</a></div></body></html>`,
+        { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
+      );
+    }
+    const now = Date.now();
+    clearAdminIpFailures(verified.ip);
+    const nextCutoffs = { ...(cfg.ipUnlockCutoffs || {}), [verified.ip]: now };
+    await upsertTenantState(ADMIN_ROW_SLUG, {
+      ...cfg,
+      ipUnlockCutoffs: nextCutoffs,
+      usedUnlockNonces: [verified.nonce, ...usedNonces].slice(0, 40),
+      updatedAt: now,
+    });
+    await insertSecurityEvent({
+      id: `sec-unlock-${now}-${Math.floor(Math.random() * 999)}`,
+      tenantSlug: null,
+      eventType: "admin_lockout_unlocked",
+      details: `ip=${verified.ip} | method=signed_email_link`,
+      createdAt: now,
+    });
+    return new NextResponse(
+      `<!DOCTYPE html><html lang="ar" dir="rtl"><body style="background:#07090e;color:#f4f4f5;font-family:Tahoma,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;"><div style="max-width:440px;background:#0f121a;border:1px solid #10b981;border-radius:18px;padding:24px;text-align:center;"><h2 style="color:#34d399;margin:0 0 10px;">تم فك القفل بنجاح</h2><p style="color:#d4d4d8;font-size:13px;line-height:1.7;">تم رفع الحظر المؤقت عن عنوانك ويمكنك الآن تسجيل الدخول إلى لوحة المطور فوراً.</p><a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;margin-top:14px;padding:12px 24px;border-radius:12px;background:#10b981;color:#052e16;font-weight:900;text-decoration:none;font-size:13px;">تسجيل الدخول الآن ←</a></div></body></html>`,
+      { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
+    );
+  }
+
   if (!(await isAuthorized(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -726,10 +860,13 @@ export async function POST(req: Request) {
       body.action === "login" ||
       body.action === "verify-pin"
     ) {
-      const lockState = await checkAdminIpLockout(telemetry.ip);
+      const lockState = await checkAdminIpLockout(telemetry.ip, cfg);
       if (lockState.locked) {
         const lockedGps = parseClientGps(body.clientGps);
         const now = Date.now();
+        const unlockUrl = `https://sofra-os-mi.vercel.app/api/admin?unlock=${encodeURIComponent(
+          createSignedUnlockToken(telemetry.ip)
+        )}`;
         await insertSecurityEvent({
           id: `sec-lock-${now}-${Math.floor(Math.random() * 999)}`,
           tenantSlug: null,
@@ -741,12 +878,12 @@ export async function POST(req: Request) {
           await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, lastFailedAlertAt: now });
           await sendSecurityEmail(
             alertRecipient,
-            "🚨 حظر مؤقت (429): محاولات دخول متكررة | SofraOS",
+            "حظر مؤقت (429): محاولات دخول متكررة | SofraOS",
             buildSecurityEmailHtml({
               badge: "حظر مؤقت • 429 LOCKED",
               badgeColor: "#f43f5e",
               title: "تم حظر محاولات دخول متكررة مؤقتاً",
-              summary: "رصد نظام الحماية محاولة دخول أثناء فترة الحظر المؤقت (429) بعد تجاوز الحد المسموح.",
+              summary: "رصد نظام الحماية محاولة دخول أثناء فترة الحظر المؤقت (429) بعد تجاوز الحد المسموح. يمكنك فك القفل فوراً عبر الرابط أدناه.",
               summaryCards: {
                 status: "محظورة (429)",
                 username: String(body.username || "unknown").slice(0, 32),
@@ -759,13 +896,17 @@ export async function POST(req: Request) {
               ],
               telemetry,
               clientGps: lockedGps,
+              actionUrl: unlockUrl,
+              actionLabel: "فك القفل فوراً (رابط صالح لمرة واحدة)",
             })
           );
         }
         return NextResponse.json(
           {
             ok: false,
-            error: `تم إيقاف محاولات الدخول مؤقتاً من هذا العنوان لمدة ${Math.ceil(lockState.retryAfterSec / 60)} دقيقة بسبب تكرار المحاولات الفاشلة.`,
+            locked: true,
+            retryAfterSec: lockState.retryAfterSec,
+            error: `تم إيقاف محاولات الدخول مؤقتاً لمدة ${Math.ceil(lockState.retryAfterSec / 60)} دقائق بسبب تكرار المحاولات الفاشلة.`,
           },
           { status: 429, headers: { "Retry-After": String(lockState.retryAfterSec) } }
         );
@@ -868,6 +1009,7 @@ export async function POST(req: Request) {
 
       const now = Date.now();
       clearAdminIpFailures(telemetry.ip);
+      const nextCutoffs = { ...(cfg.ipUnlockCutoffs || {}), [telemetry.ip]: now };
       const nextLogs = pruneSecurityLogs([
         ...(cfg.securityLogs || []),
         {
@@ -877,7 +1019,12 @@ export async function POST(req: Request) {
           message: `دخول المطور بنجاح عبر Google (${verifiedEmail}) • ${telemetry.ip}`,
         },
       ]);
-      await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs });
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        ipUnlockCutoffs: nextCutoffs,
+        securityLogs: nextLogs,
+        updatedAt: now,
+      });
       await insertSecurityEvent({
         id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
         tenantSlug: null,
@@ -928,9 +1075,17 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      if (body.username === cfg.username && body.password === cfg.password) {
+      const enteredUserTrimmed = String(body.username || "").trim();
+      const cfgUserTrimmed = String(cfg.username || "").trim();
+      const rawEnteredPass = String(body.password || "");
+      const cfgPass = String(cfg.password || "");
+      const passwordMatches =
+        rawEnteredPass === cfgPass ||
+        (rawEnteredPass.trim().length > 0 && rawEnteredPass.trim() === cfgPass.trim());
+      if (enteredUserTrimmed === cfgUserTrimmed && passwordMatches) {
         const now = Date.now();
         clearAdminIpFailures(telemetry.ip);
+        const nextCutoffs = { ...(cfg.ipUnlockCutoffs || {}), [telemetry.ip]: now };
         const nextLogs = pruneSecurityLogs([
           {
             id: `log-${now}`,
@@ -940,7 +1095,12 @@ export async function POST(req: Request) {
           },
           ...(cfg.securityLogs || []),
         ]);
-        await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, securityLogs: nextLogs, updatedAt: now });
+        await upsertTenantState(ADMIN_ROW_SLUG, {
+          ...cfg,
+          ipUnlockCutoffs: nextCutoffs,
+          securityLogs: nextLogs,
+          updatedAt: now,
+        });
         await insertSecurityEvent({
           id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
           tenantSlug: null,
@@ -1004,15 +1164,20 @@ export async function POST(req: Request) {
         createdAt: now,
       });
       if (shouldEmail && alertRecipient) {
+        const unlockUrl = failState.locked
+          ? `https://sofra-os-mi.vercel.app/api/admin?unlock=${encodeURIComponent(
+              createSignedUnlockToken(telemetry.ip)
+            )}`
+          : undefined;
         await sendSecurityEmail(
           alertRecipient,
-          "🚨 تحذير أمان: محاولة دخول غير مصرح بها | SofraOS",
+          "تحذير أمان: محاولة دخول غير مصرح بها | SofraOS",
           buildSecurityEmailHtml({
-            badge: "تحذير أمني 🚨",
+            badge: "تحذير أمني",
             badgeColor: "#fb7185",
             title: "محاولة دخول فاشلة إلى لوحة المطور",
             summary:
-              "رصد نظام الحماية محاولة دخول غير مصرح بها بكلمة مرور خاطئة. يتم تطبيق حظر مؤقت بعد 5 محاولات وتهدئة التنبيهات المتكررة لنفس الـ IP لمدة 15 دقيقة.",
+              "رصد نظام الحماية محاولة دخول غير مصرح بها بكلمة مرور خاطئة. يتم تطبيق حظر مؤقت لمدة 5 دقائق بعد 5 محاولات وتهدئة التنبيهات المتكررة لنفس الـ IP.",
             summaryCards: {
               status: failState.locked ? "محظورة (429)" : "فاشلة (401)",
               username: enteredUser || "unknown",
@@ -1026,10 +1191,146 @@ export async function POST(req: Request) {
             ],
             telemetry,
             clientGps,
+            actionUrl: unlockUrl,
+            actionLabel: unlockUrl ? "فك القفل فوراً (رابط صالح لمرة واحدة)" : undefined,
           })
         );
       }
-      return NextResponse.json({ ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة" }, { status: 401 });
+      return NextResponse.json(
+        {
+          ok: false,
+          locked: failState.locked,
+          retryAfterSec: failState.retryAfterSec,
+          error: failState.locked
+            ? `تم قفل المحاولات مؤقتاً لمدة ${Math.ceil(failState.retryAfterSec / 60)} دقائق. يمكنك الدخول عبر Email OTP أو Google أو فك القفل من الإيميل.`
+            : "اسم المستخدم أو كلمة المرور غير صحيحة",
+        },
+        {
+          status: failState.locked ? 429 : 401,
+          ...(failState.locked ? { headers: { "Retry-After": String(failState.retryAfterSec) } } : {}),
+        }
+      );
+    }
+
+    if (body.action === "request-owner-otp") {
+      const clientGps = parseClientGps(body.clientGps);
+      if (!clientGps) {
+        return NextResponse.json(
+          { ok: false, error: "يجب تفعيل وتوثيق الموقع الجغرافي (GPS) للمتابعة" },
+          { status: 400 }
+        );
+      }
+      const recipient = (
+        process.env.OWNER_ALERT_EMAIL ||
+        process.env.ADMIN_OWNER_EMAIL ||
+        process.env.GMAIL_USER ||
+        cfg.alertEmail ||
+        ""
+      ).trim();
+      if (!recipient) {
+        return NextResponse.json(
+          { ok: false, error: "لم يتم ضبط بريد المالك (ADMIN_OWNER_EMAIL / OWNER_ALERT_EMAIL)" },
+          { status: 503 }
+        );
+      }
+      const now = Date.now();
+      if (cfg.ownerOtp?.requestedAt && now - cfg.ownerOtp.requestedAt < OWNER_OTP_COOLDOWN_MS) {
+        const waitSec = Math.ceil((OWNER_OTP_COOLDOWN_MS - (now - cfg.ownerOtp.requestedAt)) / 1000);
+        return NextResponse.json(
+          { ok: false, error: `انتظر ${waitSec} ثانية قبل طلب كود جديد.` },
+          { status: 429 }
+        );
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const nextOtp = {
+        codeHash: hashOwnerOtp(code),
+        expiresAt: now + OWNER_OTP_TTL_MS,
+        used: false,
+        requestedAt: now,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, ownerOtp: nextOtp, updatedAt: now });
+      const sent = await sendSecurityEmail(
+        recipient,
+        `كود دخول لوحة تحكم المطور (OTP): ${code} | SofraOS`,
+        buildSecurityEmailHtml({
+          badge: "كود التحقق • Email OTP",
+          badgeColor: "#38bdf8",
+          title: "كود الدخول السريع لحساب المالك",
+          summary: `أهلاً ${OWNER_NAME_EN}، استخدم الكود التالي للدخول الفوري إلى لوحة المطور (صالح لمدة 5 دقائق ولمرة واحدة فقط):`,
+          summaryCards: {
+            status: "OTP نشط",
+            username: cfg.username,
+            attempts: "5 دقائق",
+          },
+          details: [
+            { label: "الكود", value: code },
+            { label: "الصلاحية", value: "5 دقائق • استخدام واحد" },
+          ],
+          telemetry,
+          clientGps,
+        })
+      );
+      if (!sent && process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          { ok: false, error: "تعذر إرسال كود البريد — تحقق من إعدادات البريد" },
+          { status: 500 }
+        );
+      }
+      const masked = recipient.replace(/(^[^@]{2})[^@]*(@.*$)/, "$1****$2");
+      return NextResponse.json({ ok: true, maskedEmail: masked });
+    }
+
+    if (body.action === "verify-owner-otp") {
+      const clientGps = parseClientGps(body.clientGps);
+      if (!clientGps) {
+        return NextResponse.json(
+          { ok: false, error: "يجب تفعيل وتوثيق الموقع الجغرافي (GPS) للمتابعة" },
+          { status: 400 }
+        );
+      }
+      const code = String(body.code || "").trim();
+      const now = Date.now();
+      const otp = cfg.ownerOtp;
+      if (
+        !otp ||
+        otp.used ||
+        now > otp.expiresAt ||
+        !/^\d{6}$/.test(code) ||
+        hashOwnerOtp(code) !== otp.codeHash
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "كود التحقق غير صحيح أو منتهي الصلاحية" },
+          { status: 401 }
+        );
+      }
+      clearAdminIpFailures(telemetry.ip);
+      const nextCutoffs = { ...(cfg.ipUnlockCutoffs || {}), [telemetry.ip]: now };
+      const nextLogs = pruneSecurityLogs([
+        {
+          id: `log-${now}`,
+          type: "login" as const,
+          message: `تم دخول المالك عبر Email OTP وفك أي حظر مؤقت (${telemetry.ip})`,
+          createdAt: now,
+        },
+        ...(cfg.securityLogs || []),
+      ]);
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        ownerOtp: { ...otp, used: true },
+        ipUnlockCutoffs: nextCutoffs,
+        securityLogs: nextLogs,
+        updatedAt: now,
+      });
+      await insertSecurityEvent({
+        id: `sec-otp-${now}-${Math.floor(Math.random() * 999)}`,
+        tenantSlug: null,
+        eventType: "admin_otp_login_success",
+        details: `status=SUCCESS_OTP | username=${cfg.username}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
+        createdAt: now,
+      });
+      const res = NextResponse.json({ ok: true, username: cfg.username });
+      attachAdminCookie(res, cfg.username);
+      return res;
     }
 
     if (body.action === "verify-pin") {
