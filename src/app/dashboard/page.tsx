@@ -171,6 +171,7 @@ export default function OwnerDashboardPage() {
     toggleCategory,
     deleteCategory,
     reorderCategories,
+    refreshRemoteNow,
     resetDemoData,
   } = useSofra();
 
@@ -948,7 +949,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <span className="text-sky-300/80 underline">تعديل</span>
                   </button>
                 )}
-                {restaurant.slug === "nile-grill" && (
+                {isDemoMode && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1084,17 +1085,33 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <Check className="h-3.5 w-3.5" />
               <span>{saveToast ? "تم حفظ البيانات ✓" : "حفظ التغييرات"}</span>
             </button>
-            <button
-              onClick={() => {
-                if (window.confirm("تحذير: ده هيرجع كل البيانات والتعديلات للإعدادات الافتراضية (الديمو). متأكد؟")) {
-                  resetDemoData();
-                }
-              }}
-              title="إعادة ضبط بيانات الديمو (تحذير: يرجع كل شيء للوضع الافتراضي)"
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-rose-400 transition"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
+            {isDemoMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm("تحذير: ده هيرجع كل البيانات والتعديلات للإعدادات الافتراضية (الديمو). متأكد؟")) {
+                    resetDemoData();
+                  }
+                }}
+                title="إعادة ضبط بيانات الديمو (تحذير: يرجع كل شيء للوضع الافتراضي)"
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-rose-400 transition"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  await refreshRemoteNow();
+                  setFloatingToast("✓ تم تحديث البيانات من السحابة");
+                  setTimeout(() => setFloatingToast(null), 2500);
+                }}
+                title="تحديث البيانات من السحابة"
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-emerald-400 transition"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>

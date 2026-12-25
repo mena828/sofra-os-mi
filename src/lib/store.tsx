@@ -1343,6 +1343,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetDemoData = useCallback(() => {
+    if (!isDemoRestaurant(state.restaurant)) return;
     try {
       sessionStorage.removeItem(DEMO_SANDBOX_KEY);
     } catch {
@@ -1364,7 +1365,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       nextOrderNumber: 108,
     };
     commitState(() => freshDemo);
-  }, [commitState]);
+  }, [commitState, state.restaurant]);
 
   return (
     <SofraContext.Provider
