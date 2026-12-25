@@ -385,7 +385,7 @@ export default function LandingPage() {
             className="lg:col-span-6 min-w-0 space-y-6"
           >
             <div className="flex flex-col items-center w-full lg:w-fit space-y-5">
-              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap lg:self-start lg:mr-3">
+              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap self-center mx-auto">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
@@ -408,7 +408,7 @@ export default function LandingPage() {
                     <span className="block overflow-visible">النظام السحابي</span>
                     <span className="block overflow-visible">
                       المتكامل{" "}
-                      <span className="inline-block px-3 sm:px-4 pt-3 sm:pt-4 pb-2 sm:pb-3 -my-3 sm:-my-4 -mx-1 sm:-mx-2 mr-1.5 overflow-visible bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="inline-block pt-[0.45em] sm:pt-[0.52em] pb-[0.18em] px-[0.28em] sm:px-[0.35em] -mt-[0.45em] sm:-mt-[0.52em] -mb-[0.18em] -mx-[0.22em] sm:-mx-[0.28em] mr-1.5 overflow-visible bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         لإدارة مطعمك
                       </span>
                     </span>
