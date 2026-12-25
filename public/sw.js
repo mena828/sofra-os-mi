@@ -1,13 +1,15 @@
-const STATIC_CACHE = "sofraos-static-v3";
-const PAGE_CACHE = "sofraos-pages-v3";
+const STATIC_CACHE = "sofraos-static-v4";
+const PAGE_CACHE = "sofraos-pages-v4";
 const APP_SHELL_ROUTES = [
   "/",
   "/pos",
   "/kds",
   "/dashboard",
   "/queue",
-  "/manifest.json",
-  "/images/logo.jpg",
+  "/manifest.json?v=2",
+  "/icons/icon-192.png?v=2",
+  "/icons/badge-72.png?v=2",
+  "/images/logo.jpg?v=2",
 ];
 
 self.addEventListener("install", (event) => {
@@ -183,8 +185,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: "/images/logo.jpg",
-      badge: "/images/logo.jpg",
+      icon: "/icons/icon-192.png?v=2",
+      badge: "/icons/badge-72.png?v=2",
       tag: data.tag || "sofra-manager-alert",
       renotify: true,
       data: { url },

@@ -32,18 +32,47 @@ const readex = Readex_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "سُفرة | SofraOS — نظام إدارة المطاعم والمنيو الذكي",
+  metadataBase: new URL("https://sofra-os-mi.vercel.app"),
+  title: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة | SofraOS",
   description:
-    "منصة SaaS سحابية لمطاعم وكافيهات مصر والوطن العربي: منيو 3D ذكي، كاشير سحابي، طباعة حرارية 80mm، وشاشة مطبخ بدون عمولات.",
-  manifest: "/manifest.json",
+    "نظام تشغيل المطاعم في أسوان — منيو QR، كاشير، شاشة مطبخ، وتنبيهات لحظية",
+  manifest: "/manifest.json?v=2",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "SofraOS",
   },
   icons: {
-    icon: "/images/logo.jpg",
-    apple: "/images/logo.jpg",
+    icon: [
+      { url: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png?v=2", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة | SofraOS",
+    description:
+      "نظام تشغيل المطاعم في أسوان — منيو QR، كاشير، شاشة مطبخ، وتنبيهات لحظية",
+    url: "https://sofra-os-mi.vercel.app",
+    siteName: "سُفرة من أسوان",
+    locale: "ar_EG",
+    type: "website",
+    images: [
+      {
+        url: "/og-image.jpg?v=2",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+        alt: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة | SofraOS",
+    description:
+      "نظام تشغيل المطاعم في أسوان — منيو QR، كاشير، شاشة مطبخ، وتنبيهات لحظية",
+    images: ["/og-image.jpg?v=2"],
   },
 };
 

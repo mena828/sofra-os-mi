@@ -390,7 +390,7 @@ export default function OwnerDashboardPage() {
     const fireAlert = (title: string, body: string) => {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         try {
-          new Notification(title, { body, icon: "/images/logo.jpg" });
+          new Notification(title, { body, icon: "/icons/icon-192.png?v=2" });
         } catch {
           // ignore
         }
