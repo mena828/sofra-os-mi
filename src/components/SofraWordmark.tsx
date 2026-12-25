@@ -319,10 +319,10 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان": clean visible gap below "س" with full unclipped hamza */}
+      {/* Integrated "أسوان": balanced baseline below "س" with full unclipped hamza */}
       <span
         aria-hidden="true"
-        style={{ right: "2%", width: "54%", bottom: "-0.08em" }}
+        style={{ right: "2%", width: "54%", bottom: "-0.02em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
@@ -337,10 +337,10 @@ export function SofraWordmark({
         </span>
       </span>
 
-      {/* Integrated "من": raised slightly so bottom of "م" aligns with bottom tip of "ر" */}
+      {/* Integrated "من": balanced baseline aligned with "أسوان" */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "0.08em" }}
+        style={{ left: "0%", width: "21%", bottom: "0.01em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span

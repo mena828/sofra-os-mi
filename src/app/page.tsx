@@ -409,7 +409,7 @@ export default function LandingPage() {
             transition={{ duration: 0.45 }}
             className="lg:col-span-6 min-w-0 space-y-3.5 sm:space-y-5"
           >
-            <div className="flex flex-col items-center w-full space-y-2.5 sm:space-y-4">
+            <div className="flex flex-col items-center w-full gap-3 sm:gap-4">
               <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 sm:px-4 py-1 sm:py-1.5 text-[10px] sm:text-xs font-bold text-amber-300 text-center leading-relaxed">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
@@ -424,16 +424,16 @@ export default function LandingPage() {
                   !isAr
                     ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center lg:text-right text-[clamp(1.18rem,5.2vw,1.5rem)] sm:text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.52] sm:leading-[1.9]"
+                    ? "font-hamdy text-center lg:text-right text-[clamp(1.18rem,5.2vw,1.5rem)] sm:text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.72] sm:leading-[1.9] overflow-visible px-1 sm:px-0"
                     : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.35]"
                 }`}
               >
                 {isAr ? (
-                  <span className="flex flex-col gap-1 sm:gap-2.5">
+                  <span className="flex flex-col gap-1.5 sm:gap-2.5 overflow-visible">
                     <span className="block whitespace-nowrap">النظام السحابي المتكامل</span>
                     <span className="block whitespace-nowrap">
                       لإدارة{" "}
-                      <span className="inline-block py-0.5 sm:py-1.5 px-1 sm:px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="inline-block py-0.5 sm:py-1.5 px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         مطعمك أو كافيهك
                       </span>
                     </span>
