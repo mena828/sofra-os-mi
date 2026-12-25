@@ -68,7 +68,11 @@ export function sanitizeAiError(raw: string, httpStatus?: number): string {
 const lastProviderSnapshots: Record<AiProviderId, ProviderAttemptResult> = {
   gemini: { provider: "gemini", model: getGeminiModels()[0], status: "unconfigured" },
   groq: { provider: "groq", model: "llama-3.3-70b-versatile", status: "unconfigured" },
-  openrouter: { provider: "openrouter", model: "google/gemini-2.0-flash-001", status: "unconfigured" },
+  openrouter: {
+    provider: "openrouter",
+    model: process.env.OPENROUTER_MODEL?.trim() || "google/gemini-2.0-flash-001",
+    status: "unconfigured",
+  },
   openai: { provider: "openai", model: "gpt-4o-mini", status: "unconfigured" },
   cerebras: { provider: "cerebras", model: "llama-3.3-70b", status: "unconfigured" },
   cloudflare: { provider: "cloudflare", model: "@cf/meta/llama-3.1-8b-instruct", status: "unconfigured" },
@@ -218,8 +222,9 @@ async function callOpenAiCompatibleProvider(
   model: string,
   systemInstruction: string,
   messages: RouterMessage[],
-  opts?: { jsonMode?: boolean; temperature?: number }
+  opts?: { jsonMode?: boolean; temperature?: number; maxTokens?: number; timeoutMs?: number }
 ): Promise<{ ok: boolean; text?: string; model: string; httpStatus?: number; error?: string }> {
+  const timeoutMs = opts?.timeoutMs ?? 12000;
   try {
     const res = await fetchWithTimeout(
       url,
@@ -232,6 +237,7 @@ async function callOpenAiCompatibleProvider(
         body: JSON.stringify({
           model,
           temperature: opts?.temperature ?? 0.65,
+          max_tokens: opts?.maxTokens ?? 4096,
           ...(opts?.jsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: systemInstruction },
@@ -239,7 +245,7 @@ async function callOpenAiCompatibleProvider(
           ],
         }),
       },
-      9000
+      timeoutMs
     );
     if (res.ok) {
       const data = await res.json();
@@ -305,10 +311,10 @@ function buildProviderSpecs(
         callOpenAiCompatibleProvider(
           "https://openrouter.ai/api/v1/chat/completions",
           k,
-          "google/gemini-2.0-flash-001",
+          process.env.OPENROUTER_MODEL?.trim() || "google/gemini-2.0-flash-001",
           systemInstruction,
           messages,
-          opts
+          { ...opts, maxTokens: 4096, timeoutMs: 15000 }
         ),
     },
     {
