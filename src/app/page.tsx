@@ -484,18 +484,13 @@ export default function LandingPage() {
                     color: "text-emerald-400",
                   },
                 ].map((m) => (
-                  <div key={m.num} className="relative pt-7 pb-1 text-center lg:text-start">
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
-                        WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
-                      }}
-                      className={`pointer-events-none select-none absolute top-0 right-1/2 translate-x-1/2 lg:translate-x-0 lg:right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
+                  <div key={m.num} className="text-center lg:text-start space-y-1">
+                    <p
+                      className={`text-3xl sm:text-[40px] font-black leading-normal tracking-tight tabular-nums ${m.color}`}
                     >
                       {m.num}
-                    </span>
-                    <p className="relative z-10 text-xs sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                       {m.label}
                     </p>
                   </div>
