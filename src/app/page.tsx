@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
 import {
@@ -42,8 +41,11 @@ import {
 const HERO_STYLE_PRESET: 1 | 2 = 2;
 
 export default function LandingPage() {
-  const router = useRouter();
-  const [redirectingToRole, setRedirectingToRole] = useState(false);
+  const [activeSessionLink, setActiveSessionLink] = useState<{
+    href: string;
+    labelAr: string;
+    labelEn: string;
+  } | null>(null);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const [monthlySales, setMonthlySales] = useState(120000);
@@ -58,23 +60,29 @@ export default function LandingPage() {
 
   useEffect(() => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("preview_site") !== "1") {
-        const activeSlug = localStorage.getItem("sofra_active_slug");
-        const sessionRole = localStorage.getItem("sofra_session_role");
-        const hasSession =
-          Boolean(sessionRole) || Boolean(activeSlug && activeSlug !== "nile-grill");
-        if (hasSession) {
-          setRedirectingToRole(true);
-          const targetRoute =
-            sessionRole === "kitchen"
-              ? "/kds"
-              : sessionRole === "cashier"
-                ? "/pos"
-                : "/dashboard";
-          router.replace(targetRoute);
-          return;
-        }
+      const adminCreds = sessionStorage.getItem("sofra_super_admin_creds");
+      const activeSlug = localStorage.getItem("sofra_active_slug");
+      const sessionRole = localStorage.getItem("sofra_session_role");
+      const isRealRestaurantSession = Boolean(activeSlug && activeSlug !== "nile-grill");
+
+      if (adminCreds) {
+        setActiveSessionLink({
+          href: "/admin",
+          labelAr: "أنت مسجل الدخول — لوحة المطور",
+          labelEn: "Signed in — Developer Admin",
+        });
+      } else if (isRealRestaurantSession) {
+        const targetRoute =
+          sessionRole === "kitchen"
+            ? "/kds"
+            : sessionRole === "cashier"
+              ? "/pos"
+              : "/dashboard";
+        setActiveSessionLink({
+          href: targetRoute,
+          labelAr: "أنت مسجل الدخول — العودة إلى لوحة التحكم",
+          labelEn: "Signed in — Return to Dashboard",
+        });
       }
     } catch {
       // ignore storage access issues
@@ -123,13 +131,9 @@ export default function LandingPage() {
       .catch(() => {});
 
     return () => window.removeEventListener("sofra:open-auth", handleOpenAuth);
-  }, [router]);
+  }, []);
   const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
   const [btnHovered, setBtnHovered] = useState(false);
-
-  if (redirectingToRole) {
-    return <div className="min-h-screen w-full bg-[#070709]" />;
-  }
 
   const isAr = lang === "ar";
   const monthlySaved = Math.round((monthlySales * commissionRate) / 100);
@@ -173,6 +177,20 @@ export default function LandingPage() {
       </div>
 
       {/* Floating Centered Glassmorphic Header */}
+      {activeSessionLink && (
+        <div className="relative z-50 mx-auto max-w-6xl px-3 pt-2.5 sm:px-6">
+          <div className="flex items-center justify-center">
+            <Link
+              href={activeSessionLink.href}
+              className="inline-flex items-center gap-2 rounded-full border border-amber-500/35 bg-amber-500/10 px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-amber-300 backdrop-blur-md hover:bg-amber-500/20 transition"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <span>{isAr ? activeSessionLink.labelAr : activeSessionLink.labelEn}</span>
+              <ArrowUpLeft className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            </Link>
+          </div>
+        </div>
+      )}
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           <div className="flex items-center gap-1.5 sm:gap-3">
