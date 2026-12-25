@@ -209,6 +209,9 @@ export function renderTelemetryEmailBlockHtml(
     : null;
   const gpsAccuracyRounded = clientGps ? Math.round(clientGps.accuracyMeters) : 0;
 
+  const bdiNowrap = (val: string) =>
+    `<bdi dir="ltr" style="direction:ltr;unicode-bidi:isolate;white-space:nowrap;">${escapeHtml(val)}</bdi>`;
+
   const clientGpsBlock = clientGps
     ? `
     <div style="margin-top:14px;border-radius:12px;border:1px solid #065f46;background:#052e22;overflow:hidden;">
@@ -217,15 +220,15 @@ export function renderTelemetryEmailBlockHtml(
       </div>
       <div style="padding:10px 12px;font-size:12px;line-height:1.7;color:#ecfdf5;">
         <div style="font-weight:700;color:#a7f3d0;margin-bottom:4px;">
-          موقع متصفح (${bdiLtr("GPS")}) بموافقة المستخدم — دقة ±${bdiLtr(`${gpsAccuracyRounded}`)} م
+          موقع متصفح (${bdiLtr("GPS")}) بموافقة المستخدم — دقة ${bdiNowrap(`±${gpsAccuracyRounded} م`)}
         </div>
-        <div style="font-size:11px;color:#d1fae5;font-family:monospace,sans-serif;word-break:break-all;margin-bottom:8px;">
-          الإحداثيات: ${bdiLtr(`${clientGps.lat.toFixed(6)}, ${clientGps.lng.toFixed(6)}`)}
-          ${clientGps.capturedAtIso ? ` • ${bdiLtr(clientGps.capturedAtIso)}` : ""}
+        <div style="font-size:11px;color:#d1fae5;font-family:monospace,sans-serif;margin-bottom:8px;">
+          الإحداثيات: ${bdiNowrap(`${clientGps.lat.toFixed(6)}, ${clientGps.lng.toFixed(6)}`)}
+          ${clientGps.capturedAtIso ? ` • ${bdiNowrap(clientGps.capturedAtIso)}` : ""}
         </div>
         ${
           gpsMapsUrl
-            ? `<a href="${escapeHtml(gpsMapsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 12px;border-radius:8px;background:#10b981;color:#052e22;font-size:11px;font-weight:900;text-decoration:none;">
+            ? `<a href="${escapeHtml(gpsMapsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:7px 14px;border-radius:8px;background:#10b981;color:#052e22;font-size:12px;font-weight:900;text-decoration:none;">
                 فتح موقع ${bdiLtr("GPS")} على ${bdiLtr("Google Maps")} ↗
               </a>`
             : ""
@@ -237,7 +240,7 @@ export function renderTelemetryEmailBlockHtml(
   const ipGeoBlock = `
   <div style="margin-top:14px;border-radius:12px;border:1px solid #1f2430;background:#090d16;overflow:hidden;">
     <div style="padding:9px 12px;background:#111827;border-bottom:1px solid #1f2430;font-size:11px;font-weight:800;color:#93c5fd;">
-      🌐 الموقع التقريبي حسب ${bdiLtr("IP")} (من السيرفر)
+      🌐 بيانات الشبكة و${bdiLtr("IP")} (من السيرفر)
     </div>
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
       <tr>
@@ -245,11 +248,11 @@ export function renderTelemetryEmailBlockHtml(
         <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#e4e4e7;font-size:11px;font-family:monospace,sans-serif;word-break:break-all;">${bdiLtr(t.ip)}</td>
       </tr>
       <tr>
-        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:11px;font-weight:700;width:36%;vertical-align:top;">النطاق الجغرافي</td>
-        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#e4e4e7;font-size:11px;word-break:break-word;">${wrapInlineLtrTokens(t.geoSummary)}</td>
+        <td style="padding:7px 10px;${!clientGps && t.geoMapsUrl ? "border-bottom:1px solid #1f2430;" : ""}color:#9ca3af;font-size:11px;font-weight:700;width:36%;vertical-align:top;">النطاق الجغرافي</td>
+        <td style="padding:7px 10px;${!clientGps && t.geoMapsUrl ? "border-bottom:1px solid #1f2430;" : ""}color:#e4e4e7;font-size:11px;word-break:break-word;">${wrapInlineLtrTokens(t.geoSummary)}</td>
       </tr>
       ${
-        t.geoMapsUrl
+        !clientGps && t.geoMapsUrl
           ? `<tr>
               <td style="padding:7px 10px;color:#9ca3af;font-size:11px;font-weight:700;width:36%;vertical-align:top;">خريطة ${bdiLtr("IP")}</td>
               <td style="padding:7px 10px;color:#e4e4e7;font-size:11px;word-break:break-word;">
@@ -264,9 +267,17 @@ export function renderTelemetryEmailBlockHtml(
 
   const techRows: Array<{ labelHtml: string; valueHtml: string }> = [
     { labelHtml: "الوقت (القاهرة)", valueHtml: wrapInlineLtrTokens(t.cairoTime) },
-    { labelHtml: `الوقت (${bdiLtr("UTC")})`, valueHtml: bdiLtr(t.utcIso) },
+    { labelHtml: `الوقت (${bdiLtr("UTC")})`, valueHtml: bdiNowrap(t.utcIso) },
     { labelHtml: "المسار والطريقة", valueHtml: bdiLtr(`${t.method} ${t.route}`) },
     { labelHtml: "الجهاز والمتصفح", valueHtml: wrapInlineLtrTokens(t.deviceSummary) },
+    ...(clientGps && t.geoMapsUrl
+      ? [
+          {
+            labelHtml: "مقر مزود الإنترنت التقريبي (ليس موقع الجهاز)",
+            valueHtml: `<a href="${escapeHtml(t.geoMapsUrl)}" target="_blank" rel="noopener noreferrer" style="color:#94a3b8;text-decoration:underline;">${escapeHtml(t.geoSummary)} ↗</a>`,
+          },
+        ]
+      : []),
     { labelHtml: bdiLtr("User-Agent"), valueHtml: bdiLtr(t.userAgent.slice(0, 220)) },
     {
       labelHtml: bdiLtr("Client Hints"),

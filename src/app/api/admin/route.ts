@@ -712,12 +712,40 @@ export async function POST(req: Request) {
     ) {
       const lockState = await checkAdminIpLockout(telemetry.ip);
       if (lockState.locked) {
+        const lockedGps = parseClientGps(body.clientGps);
+        const now = Date.now();
         await insertSecurityEvent({
-          id: `sec-lock-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+          id: `sec-lock-${now}-${Math.floor(Math.random() * 999)}`,
           tenantSlug: null,
           eventType: "admin_login_locked",
-          details: `action=${String(body.action)} | status=429_LOCKED | retryAfter=${lockState.retryAfterSec}s | ${formatTelemetrySummaryText(telemetry)}`,
+          details: `action=${String(body.action)} | status=429_LOCKED | retryAfter=${lockState.retryAfterSec}s${formatGpsAuditText(lockedGps)} | ${formatTelemetrySummaryText(telemetry)}`,
+          createdAt: now,
         });
+        if (alertRecipient && shouldSendFailedAlertForIp(telemetry.ip, cfg.lastFailedAlertAt)) {
+          await upsertTenantState(ADMIN_ROW_SLUG, { ...cfg, lastFailedAlertAt: now });
+          await sendSecurityEmail(
+            alertRecipient,
+            "🚨 حظر مؤقت (429): محاولات دخول متكررة | SofraOS",
+            buildSecurityEmailHtml({
+              badge: "حظر مؤقت • 429 LOCKED",
+              badgeColor: "#f43f5e",
+              title: "تم حظر محاولات دخول متكررة مؤقتاً",
+              summary: "رصد نظام الحماية محاولة دخول أثناء فترة الحظر المؤقت (429) بعد تجاوز الحد المسموح.",
+              summaryCards: {
+                status: "محظورة (429)",
+                username: String(body.username || "unknown").slice(0, 32),
+                attempts: "5+",
+              },
+              details: [
+                { label: "الحالة", value: "محظورة مؤقتاً (429)" },
+                { label: "الإجراء", value: String(body.action) },
+                { label: "مدة الحظر المتبقية", value: `${Math.ceil(lockState.retryAfterSec / 60)} دقيقة` },
+              ],
+              telemetry,
+              clientGps: lockedGps,
+            })
+          );
+        }
         return NextResponse.json(
           {
             ok: false,
@@ -730,6 +758,12 @@ export async function POST(req: Request) {
 
     if (body.action === "google-login") {
       const clientGps = parseClientGps(body.clientGps);
+      if (!clientGps) {
+        return NextResponse.json(
+          { ok: false, error: "يجب تفعيل وتوثيق الموقع الجغرافي (GPS) للمتابعة" },
+          { status: 400 }
+        );
+      }
       const accessToken = String(body.accessToken || "").trim();
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -860,6 +894,18 @@ export async function POST(req: Request) {
 
     if (body.action === "login") {
       const clientGps = parseClientGps(body.clientGps);
+      if (!clientGps) {
+        await insertSecurityEvent({
+          id: `sec-nogps-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+          tenantSlug: null,
+          eventType: "admin_login_missing_gps",
+          details: `status=400_MISSING_GPS | enteredUser=${String(body.username || "").slice(0, 32)} | ${formatTelemetrySummaryText(telemetry)}`,
+        });
+        return NextResponse.json(
+          { ok: false, error: "يجب تفعيل وتوثيق الموقع الجغرافي (GPS) للمتابعة" },
+          { status: 400 }
+        );
+      }
       if (body.username === cfg.username && body.password === cfg.password) {
         const now = Date.now();
         clearAdminIpFailures(telemetry.ip);
@@ -1024,7 +1070,27 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "recover") {
+      const clientGps =
+        parseClientGps(body.clientGps) ||
+        (typeof body.lat === "number" && typeof body.lng === "number"
+          ? { lat: body.lat, lng: body.lng, accuracyMeters: 0 }
+          : null);
       if ((body.recoveryKey || "").trim() !== getRecoveryKey()) {
+        if (alertRecipient && shouldSendFailedAlertForIp(telemetry.ip, cfg.lastFailedAlertAt)) {
+          await sendSecurityEmail(
+            alertRecipient,
+            "🚨 تنبيه أمني: محاولة استرداد فاشلة — لوحة المطور | SofraOS",
+            buildSecurityEmailHtml({
+              badge: "استرداد مرفوض • 401",
+              badgeColor: "#f43f5e",
+              title: "محاولة استرداد حساب المطور بمفتاح خاطئ",
+              summary: "تم رصد محاولة استخدام مفتاح استرداد غير صحيح للوحة المطور.",
+              details: [{ label: "الحالة", value: "مرفوضة (401)" }],
+              telemetry,
+              clientGps,
+            })
+          );
+        }
         return NextResponse.json({ ok: false, error: "مفتاح الاسترداد السري غير صحيح" }, { status: 401 });
       }
       if (cfg.gpsLockEnabled && cfg.recoveryLat && cfg.recoveryLng) {
@@ -1036,6 +1102,21 @@ export async function POST(req: Request) {
         }
         const dist = haversineMeters(body.lat, body.lng, cfg.recoveryLat, cfg.recoveryLng);
         if (dist > cfg.recoveryRadiusMeters) {
+          if (alertRecipient) {
+            await sendSecurityEmail(
+              alertRecipient,
+              "🚨 تنبيه أمني: محاولة استرداد خارج النطاق الجغرافي | SofraOS",
+              buildSecurityEmailHtml({
+                badge: "خارج النطاق • 403",
+                badgeColor: "#f43f5e",
+                title: "محاولة استرداد مرفوضة لخروجها عن نطاق GPS",
+                summary: `المسافة المرصودة: ${dist}م (الحد المسموح ${cfg.recoveryRadiusMeters}م).`,
+                details: [{ label: "الحالة", value: "مرفوضة (403)" }],
+                telemetry,
+                clientGps,
+              })
+            );
+          }
           return NextResponse.json(
             { ok: false, error: `أنت خارج النطاق الجغرافي المسموح للاسترداد (${dist}م)` },
             { status: 403 }
@@ -1049,6 +1130,21 @@ export async function POST(req: Request) {
         updatedAt: Date.now(),
       };
       await upsertTenantState(ADMIN_ROW_SLUG, nextCfg);
+      if (alertRecipient) {
+        await sendSecurityEmail(
+          alertRecipient,
+          "🔑 تم استرداد وتحديث بيانات دخول المطور | SofraOS",
+          buildSecurityEmailHtml({
+            badge: "استرداد ناجح • 200",
+            badgeColor: "#10b981",
+            title: "تم تحديث بيانات دخول المطور عبر الاسترداد",
+            summary: "تم التحقق من مفتاح الاسترداد وتحديث بيانات الدخول بنجاح.",
+            details: [{ label: "الحساب", value: nextCfg.username }],
+            telemetry,
+            clientGps,
+          })
+        );
+      }
       return NextResponse.json({ ok: true, username: nextCfg.username });
     }
 

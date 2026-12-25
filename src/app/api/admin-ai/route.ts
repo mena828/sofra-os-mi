@@ -3,6 +3,7 @@ import { OWNER_NAME_AR, OWNER_NAME_EN } from "@/lib/contacts";
 import { fetchAllTenants, fetchTenantState } from "@/lib/supabaseRest";
 import { RestaurantConfig } from "@/lib/types";
 import { runAiWithFailover } from "@/lib/aiRouter";
+import { verifyAdminSessionToken } from "@/lib/security";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 
@@ -28,8 +29,6 @@ interface TenantPersisted {
 }
 
 async function isAuthorized(req: Request): Promise<boolean> {
-  const user = req.headers.get("x-admin-user") || "";
-  const pass = req.headers.get("x-admin-pass") || "";
   const defaultUser = process.env.ADMIN_DEFAULT_USER || "Mena_828";
   const defaultPass = process.env.ADMIN_DEFAULT_PASS || "Sofa_Mina2026";
   const remote = await fetchTenantState<AdminConfig>(ADMIN_ROW_SLUG);
@@ -41,7 +40,16 @@ async function isAuthorized(req: Request): Promise<boolean> {
     remote?.state?.password && remote.state.password !== "SofraMaster2026"
       ? remote.state.password
       : defaultPass;
-  return user === expectedUser && pass === expectedPass;
+
+  const cookieHeader = req.headers.get("cookie") || "";
+  const match = cookieHeader.match(/(?:^|;\s*)sofra_admin_session=([^;]+)/);
+  if (match?.[1]) {
+    const token = decodeURIComponent(match[1]);
+    if (await verifyAdminSessionToken(token, expectedUser)) return true;
+  }
+  const user = req.headers.get("x-admin-user") || "";
+  const pass = req.headers.get("x-admin-pass") || "";
+  return Boolean(user && pass && user === expectedUser && pass === expectedPass);
 }
 
 export async function POST(req: Request) {
@@ -256,11 +264,17 @@ ${JSON.stringify(telemetrySnapshot)}`;
     });
 
     if (!aiRes.ok || !aiRes.text) {
+      const diagSummary = aiRes.attempts
+        .filter((a) => a.status !== "unconfigured")
+        .map((a) => `${a.provider}${a.httpStatus ? ` (${a.httpStatus})` : ""}: ${a.error || a.status}`)
+        .join(" | ");
       return NextResponse.json(
         {
           ok: false,
           allFailed: true,
-          reply: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          reply: diagSummary
+            ? `تعذر الاتصال بمحركات الذكاء الاصطناعي حالياً (${diagSummary}).`
+            : "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
           attempts: aiRes.attempts,
         },
         { status: 503 }

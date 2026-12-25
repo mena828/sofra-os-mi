@@ -39,10 +39,9 @@ interface CircuitState {
 }
 
 const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.8-flash",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
-  "gemini-1.5-flash",
 ];
 
 export function getGeminiModels(): string[] {
@@ -70,7 +69,7 @@ const lastProviderSnapshots: Record<AiProviderId, ProviderAttemptResult> = {
   groq: { provider: "groq", model: "llama-3.3-70b-versatile", status: "unconfigured" },
   openrouter: {
     provider: "openrouter",
-    model: process.env.OPENROUTER_MODEL?.trim() || "google/gemini-2.0-flash-001",
+    model: process.env.OPENROUTER_MODEL?.trim() || "openrouter/auto",
     status: "unconfigured",
   },
   openai: { provider: "openai", model: "gpt-4o-mini", status: "unconfigured" },
@@ -311,7 +310,7 @@ function buildProviderSpecs(
         callOpenAiCompatibleProvider(
           "https://openrouter.ai/api/v1/chat/completions",
           k,
-          process.env.OPENROUTER_MODEL?.trim() || "google/gemini-2.0-flash-001",
+          process.env.OPENROUTER_MODEL?.trim() || "openrouter/auto",
           systemInstruction,
           messages,
           { ...opts, maxTokens: 4096, timeoutMs: 15000 }

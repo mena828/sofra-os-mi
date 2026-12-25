@@ -714,8 +714,38 @@ export default function SuperAdminPage() {
     };
   }, [authed, username, password, fetchDashboard]);
 
+  const [gpsOsOff, setGpsOsOff] = useState(false);
+
+  const acquireFreshGps = (): Promise<{
+    lat: number;
+    lng: number;
+    accuracyMeters: number;
+    capturedAtIso: string;
+  } | null> =>
+    new Promise((resolve) => {
+      if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+        resolve(null);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const payload = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracyMeters: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0,
+            capturedAtIso: new Date().toISOString(),
+          };
+          setGpsPayload(payload);
+          resolve(payload);
+        },
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+
   const handleRequestGpsGate = () => {
     setGpsGateError(null);
+    setGpsOsOff(false);
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
       setGpsGateStatus("blocked");
       setGpsGateError("خدمة تحديد الموقع غير مدعومة في هذا المتصفح.");
@@ -736,13 +766,15 @@ export default function SuperAdminPage() {
       (err) => {
         setGpsGateStatus("blocked");
         if (err.code === err.PERMISSION_DENIED) {
+          setGpsOsOff(false);
           setGpsGateError("تم رفض إذن الموقع الجغرافي. الوصول إلى لوحة المطور محظور بدون توثيق الموقع.");
-        } else if (err.code === err.TIMEOUT) {
-          setGpsGateError("انتهت مهلة تحديد الموقع الجغرافي. تعذر المتابعة.");
+          gpsRedirectTimerRef.current = setTimeout(() => router.replace("/"), 2600);
         } else {
-          setGpsGateError("تعذر الحصول على الموقع الجغرافي حالياً.");
+          setGpsOsOff(true);
+          setGpsGateError(
+            "خدمة الموقع (GPS) على الهاتف مغلقة أو غير متاحة حالياً — لا يمكن للموقع تشغيل زر الموقع في نظام الهاتف تلقائياً. فعّل الموقع من إعدادات الهاتف ثم اضغط إعادة المحاولة."
+          );
         }
-        gpsRedirectTimerRef.current = setTimeout(() => router.replace("/"), 2600);
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
@@ -753,6 +785,16 @@ export default function SuperAdminPage() {
     setAuthError(null);
     setLoading(true);
     try {
+      let activeGps = gpsPayload;
+      if (!activeGps) {
+        activeGps = await acquireFreshGps();
+      }
+      if (!activeGps) {
+        setAuthError(
+          "تعذر التقاط إحداثيات الموقع الجغرافي (GPS). تأكد من تشغيل خدمة الموقع على الجهاز وأعد المحاولة."
+        );
+        return;
+      }
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -760,7 +802,7 @@ export default function SuperAdminPage() {
           action: "login",
           username: username.trim(),
           password,
-          clientGps: gpsPayload ?? undefined,
+          clientGps: activeGps,
         }),
       });
       const data = await res.json();
@@ -895,7 +937,11 @@ export default function SuperAdminPage() {
     e.preventDefault();
     setRecMsg(null);
     setLoading(true);
-    const submitRecovery = async (lat?: number, lng?: number) => {
+    const submitRecovery = async (
+      lat?: number,
+      lng?: number,
+      accuracyMeters?: number
+    ) => {
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -906,6 +952,15 @@ export default function SuperAdminPage() {
           newPassword: recNewPass || undefined,
           lat,
           lng,
+          clientGps:
+            typeof lat === "number" && typeof lng === "number"
+              ? {
+                  lat,
+                  lng,
+                  accuracyMeters: accuracyMeters ?? 0,
+                  capturedAtIso: new Date().toISOString(),
+                }
+              : gpsPayload ?? undefined,
         }),
       });
       const data = await res.json();
@@ -920,12 +975,12 @@ export default function SuperAdminPage() {
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => submitRecovery(pos.coords.latitude, pos.coords.longitude),
-        () => submitRecovery(),
-        { enableHighAccuracy: true, timeout: 6000 }
+        (pos) => submitRecovery(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
+        () => submitRecovery(gpsPayload?.lat, gpsPayload?.lng, gpsPayload?.accuracyMeters),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     } else {
-      await submitRecovery();
+      await submitRecovery(gpsPayload?.lat, gpsPayload?.lng, gpsPayload?.accuracyMeters);
     }
   };
 
@@ -1481,13 +1536,24 @@ export default function SuperAdminPage() {
               </div>
 
               {gpsGateStatus === "blocked" ? (
-                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 space-y-2 text-center">
+                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 space-y-3 text-center">
                   <p className="text-xs font-black text-rose-300">
                     {gpsGateError || "تم حظر الوصول لعدم تفعيل الموقع الجغرافي."}
                   </p>
-                  <p className="text-[11px] text-zinc-300 leading-relaxed">
-                    لإعادة التفعيل: اضغط على أيقونة القفل 🔒 بجانب رابط الموقع في شريط العنوان واسمح بإذن الموقع (Location)، ثم أعد فتح الصفحة. جاري التحويل...
-                  </p>
+                  {gpsOsOff ? (
+                    <button
+                      type="button"
+                      onClick={handleRequestGpsGate}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      <LocateFixed className="h-3.5 w-3.5" />
+                      <span>إعادة المحاولة بعد تفعيل الموقع</span>
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-zinc-300 leading-relaxed">
+                      لإعادة التفعيل: اضغط على أيقونة القفل بجانب رابط الموقع في شريط العنوان واسمح بإذن الموقع (Location)، ثم أعد فتح الصفحة. جاري التحويل...
+                    </p>
+                  )}
                 </div>
               ) : (
                 <button
