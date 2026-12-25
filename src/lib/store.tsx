@@ -221,6 +221,7 @@ interface PersistedState {
 interface SofraContextValue extends PersistedState {
   hydrated: boolean;
   remoteSynced: boolean;
+  isAuthenticated: boolean;
   updateRestaurant: (patch: Partial<RestaurantConfig>) => void;
   createNewRestaurant: (patch: {
     nameAr: string;
@@ -264,7 +265,11 @@ interface SofraContextValue extends PersistedState {
     resolvedBy?: string
   ) => void;
   rateOrder: (orderId: string, rating: number, feedbackText?: string) => void;
-  markOrderPrinted: (orderId: string, isDuplicate?: boolean) => void;
+  markOrderPrinted: (
+    orderId: string,
+    isDuplicate?: boolean,
+    meta?: { actorName?: string; transport?: string; copyType?: "customer" | "kitchen" | "both" }
+  ) => void;
   triggerWaiterCall: (
     tableNumber: number,
     reason: WaiterCallReason,
@@ -385,6 +390,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(initialPersistedState);
   const [hydrated, setHydrated] = useState(false);
   const [remoteSynced, setRemoteSynced] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
   const lastRemoteUpdatedRef = React.useRef<string>("");
@@ -392,16 +398,17 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   const lastConfigVersionRef = React.useRef<string | number | null>(null);
   const flushingQueueRef = React.useRef<boolean>(false);
 
-  // Load initial state from ?tenant=<slug> (Admin Impersonation) or localStorage + Supabase Cloud
+  // Load initial state from ?tenant=<slug> / ?slug=<slug> / ?demo=1 or localStorage + Supabase Cloud
   useEffect(() => {
-    const tenantParam =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("tenant")?.trim().toLowerCase() || ""
-        : "";
+    const searchParams =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const tenantParam = searchParams?.get("tenant")?.trim().toLowerCase() || "";
+    const slugParam = searchParams?.get("slug")?.trim().toLowerCase() || "";
+    const demoParam = searchParams?.get("demo") === "1" ? DEFAULT_RESTAURANT.slug : "";
     const pathSlugMatch =
       typeof window !== "undefined" ? window.location.pathname.match(/^\/m\/([^/]+)/) : null;
     const urlMenuSlug = pathSlugMatch ? decodeURIComponent(pathSlugMatch[1]).trim().toLowerCase() : "";
-    const explicitUrlSlug = tenantParam || urlMenuSlug;
+    const explicitUrlSlug = tenantParam || slugParam || demoParam || urlMenuSlug;
     let activeSlug = explicitUrlSlug || DEFAULT_RESTAURANT.slug;
     let localParsed: PersistedState | null = null;
     try {
@@ -500,9 +507,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       .then((remote) => {
         if (remote?.found && remote?.state?.restaurant) {
           lastRemoteUpdatedRef.current = remote.updatedAt || "";
+          setIsAuthenticated(Boolean(remote.authenticated));
           setState(remote.state);
           try {
-            if (remote.state.restaurant.slug !== "nile-grill" && !urlMenuSlug) {
+            if (remote.state.restaurant.slug !== "nile-grill" && !urlMenuSlug && remote.authenticated) {
               localStorage.setItem("sofra_active_slug", remote.state.restaurant.slug);
               localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
             }
@@ -530,11 +538,16 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     if (isDemoRestaurant(state.restaurant)) return;
+    const currentSlug = state.restaurant.slug;
     let channel: BroadcastChannel | null = null;
     try {
-      channel = new BroadcastChannel(CHANNEL_NAME);
+      channel = new BroadcastChannel(`${CHANNEL_NAME}_${currentSlug}`);
       channel.onmessage = (event) => {
-        if (event.data && event.data.type === "STATE_SYNC") {
+        if (
+          event.data &&
+          event.data.type === "STATE_SYNC" &&
+          event.data.payload?.restaurant?.slug === currentSlug
+        ) {
           setState(event.data.payload);
         }
       };
@@ -545,7 +558,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
-          setState(JSON.parse(e.newValue));
+          const parsed = JSON.parse(e.newValue) as PersistedState;
+          if (parsed?.restaurant?.slug === currentSlug) {
+            setState(parsed);
+          }
         } catch {
           // ignore
         }
@@ -805,9 +821,11 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           : nextRaw;
         try {
           // Sync across open tabs in the same browser session
-          const channel = new BroadcastChannel(CHANNEL_NAME);
-          channel.postMessage({ type: "STATE_SYNC", payload: next });
-          channel.close();
+          if (!isDemoTenant) {
+            const channel = new BroadcastChannel(`${CHANNEL_NAME}_${next.restaurant.slug}`);
+            channel.postMessage({ type: "STATE_SYNC", payload: next });
+            channel.close();
+          }
           if (isDemoTenant) {
             sessionStorage.setItem(
               DEMO_SANDBOX_KEY,
@@ -1295,7 +1313,14 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 ...(status === "ready" ? { readyAt: o.readyAt ?? nowTs } : {}),
                 ...(status === "completed" ? { completedAt: o.completedAt ?? nowTs } : {}),
                 ...(status === "rejected" && rejectionReason ? { rejectionReason } : {}),
-                ...(isComp ? { isComp: true } : {}),
+                ...(isComp
+                  ? {
+                      isComp: true,
+                      hospitalityReason: rejectionReason || "ضيافة",
+                      hospitalityBy: prev.shift?.cashierName || "الكاشير",
+                      hospitalityAt: nowTs,
+                    }
+                  : {}),
                 ...(cancelledByCustomer ? { cancelledByCustomer: true } : {}),
               }
             : o
@@ -1411,16 +1436,36 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const markOrderPrinted = useCallback(
-    (orderId: string, isDuplicate?: boolean) => {
+    (
+      orderId: string,
+      isDuplicate?: boolean,
+      meta?: { actorName?: string; transport?: string; copyType?: "customer" | "kitchen" | "both" }
+    ) => {
       const nowTs = Date.now();
       commitState((prev) => ({
         ...prev,
         orders: prev.orders.map((o) => {
           if (o.id !== orderId) return o;
           const wasPrinted = Boolean(o.printedAt);
+          const nextPrintCount = (o.printCount || (wasPrinted ? 1 : 0)) + 1;
+          const copyType = meta?.copyType || "both";
+          const nextKitchenCount =
+            copyType === "customer"
+              ? o.kitchenPrintCount || 0
+              : (o.kitchenPrintCount || (wasPrinted ? 1 : 0)) + 1;
+          const historyEntry = {
+            copyType,
+            copyNumber: nextPrintCount,
+            at: nowTs,
+            actorName: meta?.actorName || prev.shift?.cashierName || "الكاشير",
+            transport: meta?.transport || "system",
+          };
           return {
             ...o,
             printedAt: o.printedAt ?? nowTs,
+            printCount: nextPrintCount,
+            kitchenPrintCount: nextKitchenCount,
+            printHistory: [...(o.printHistory || []), historyEntry].slice(-25),
             ...(isDuplicate || wasPrinted ? { reprintCount: (o.reprintCount || 0) + 1 } : {}),
           };
         }),
@@ -1838,6 +1883,44 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.restaurant.slug]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onLogout = () => {
+      try {
+        const prevSlug = localStorage.getItem("sofra_active_slug") || "";
+        clearLastGuestMenu();
+        localStorage.removeItem("sofra_active_slug");
+        localStorage.removeItem(STORAGE_KEY);
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.ready
+            .then((reg) => reg.pushManager.getSubscription())
+            .then((sub) => {
+              if (sub) {
+                if (prevSlug && prevSlug !== "nile-grill") {
+                  fetch("/api/push", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "unsubscribe",
+                      slug: prevSlug,
+                      endpoint: sub.endpoint,
+                    }),
+                  }).catch(() => {});
+                }
+                return sub.unsubscribe();
+              }
+              return undefined;
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener("sofra:google-logout", onLogout);
+    return () => window.removeEventListener("sofra:google-logout", onLogout);
+  }, []);
+
   const switchRestaurantState = useCallback((nextState: PersistedState) => {
     try {
       clearLastGuestMenu();
@@ -1913,6 +1996,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         syncNow,
         hydrated,
         remoteSynced,
+        isAuthenticated,
       }}
     >
       {children}

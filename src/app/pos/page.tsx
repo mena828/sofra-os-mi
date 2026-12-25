@@ -25,8 +25,11 @@ import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { VersionBadge } from "@/components/VersionBadge";
 import {
   BluetoothCharacteristicLike,
+  buildCalibrationRulerEscPos,
   buildEscPosRasterReceipt,
   buildRawBtUri,
+  detectPaperWidthFromDeviceName,
+  renderCalibrationRulerCanvas,
   renderReceiptPngDataUrl,
   sanitizePrinterError,
   sendEscPosToBluetooth,
@@ -191,6 +194,12 @@ function CloudPOSInner() {
   const [bleChar, setBleChar] = useState<BluetoothCharacteristicLike | null>(null);
   const [connectedDeviceName, setConnectedDeviceName] = useState<string | null>(null);
   const [lastPrinterTestAt, setLastPrinterTestAt] = useState<number | null>(null);
+  const [kioskSilentMode, setKioskSilentMode] = useState(false);
+  const [paperWidthNotice, setPaperWidthNotice] = useState<string | null>(null);
+  const [unpairedPrintModal, setUnpairedPrintModal] = useState<{
+    order: Order;
+  } | null>(null);
+  const [printCopyNumber, setPrintCopyNumber] = useState<number>(1);
   const [rawbtLocalStatus, setRawbtLocalStatus] = useState<string | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
@@ -230,10 +239,21 @@ function CloudPOSInner() {
     try {
       const savedTest = localStorage.getItem(`sofra_printer_last_ok_${restaurant.slug}`);
       if (savedTest) setLastPrinterTestAt(Number(savedTest) || null);
+      const savedKiosk = localStorage.getItem(`sofra_kiosk_silent_${restaurant.slug}`);
+      setKioskSilentMode(savedKiosk === "1");
     } catch {
       // ignore
     }
   }, [restaurant.slug]);
+
+  const toggleKioskSilentMode = (next: boolean) => {
+    setKioskSilentMode(next);
+    try {
+      localStorage.setItem(`sofra_kiosk_silent_${restaurant.slug}`, next ? "1" : "0");
+    } catch {
+      // ignore
+    }
+  };
 
   const markPrinterTestSuccess = () => {
     const now = Date.now();
@@ -562,7 +582,11 @@ function CloudPOSInner() {
     setPreviewModalOpen(true);
   };
 
-  const triggerPrint = async (order: Order, isDuplicate = false): Promise<boolean> => {
+  const triggerPrint = async (
+    order: Order,
+    isDuplicate = false,
+    options?: { allowManualBrowserPrint?: boolean }
+  ): Promise<boolean> => {
     setPrintError(null);
 
     if (isDemoMode) {
@@ -573,6 +597,33 @@ function CloudPOSInner() {
     }
 
     const paperWidth = restaurant.receiptConfig?.paperWidth === "58mm" ? "58mm" : "80mm";
+    const nextCopyNumber = (order.printCount || (order.printedAt ? 1 : 0)) + 1;
+    const effectiveIsDup = isDuplicate || nextCopyNumber >= 2;
+
+    const notifyOwnerReprintIfNeeded = () => {
+      if (nextCopyNumber >= 2 && !isDemoMode) {
+        appendTimelineEvent({
+          action: "discount",
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          reason: `إعادة طباعة بون عميل — نسخة #${nextCopyNumber}`,
+          approvedBy: "cashier",
+          actorName: shift.cashierName,
+          needsReview: true,
+        });
+        fetch("/api/push", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "notify",
+            slug: restaurant.slug,
+            title: "تنبيه إعادة طباعة فاتورة",
+            body: `أوردر #${order.orderNumber} — نسخة #${nextCopyNumber} (${shift.cashierName})`,
+            url: "/dashboard",
+          }),
+        }).catch(() => {});
+      }
+    };
 
     // 1. Web Bluetooth (BLE) ESC/POS Arabic raster
     if (printerConnType === "bluetooth") {
@@ -583,12 +634,25 @@ function CloudPOSInner() {
         return false;
       }
       try {
-        const bytes = await buildEscPosRasterReceipt(order, restaurant, { isDuplicate, paperWidth });
+        const bytes = await buildEscPosRasterReceipt(order, restaurant, {
+          isDuplicate: effectiveIsDup,
+          copyNumber: nextCopyNumber,
+          cashierName: shift.cashierName,
+          paperWidth,
+        });
         await sendEscPosToBluetooth(bleChar, bytes);
         setPrintOrder(order);
-        setPrintIsDuplicate(isDuplicate);
-        markOrderPrinted(order.id, isDuplicate);
-        setPrintToast(`✓ طُبع أوردر #${order.orderNumber}${isDuplicate ? " (نسخة مكررة)" : ""} عبر البلوتوث`);
+        setPrintIsDuplicate(effectiveIsDup);
+        setPrintCopyNumber(nextCopyNumber);
+        markOrderPrinted(order.id, effectiveIsDup, {
+          actorName: shift.cashierName,
+          transport: "bluetooth",
+          copyType: "both",
+        });
+        notifyOwnerReprintIfNeeded();
+        setPrintToast(
+          `✓ طُبع أوردر #${order.orderNumber}${effectiveIsDup ? ` (إعادة طباعة #${nextCopyNumber})` : ""} عبر البلوتوث`
+        );
         setTimeout(() => setPrintToast(null), 3500);
         return true;
       } catch (err) {
@@ -611,17 +675,28 @@ function CloudPOSInner() {
         return false;
       }
       try {
-        const bytes = await buildEscPosRasterReceipt(order, restaurant, { isDuplicate, paperWidth });
+        const bytes = await buildEscPosRasterReceipt(order, restaurant, {
+          isDuplicate: effectiveIsDup,
+          copyNumber: nextCopyNumber,
+          cashierName: shift.cashierName,
+          paperWidth,
+        });
         if (serialPort) {
           await sendEscPosToSerial(serialPort, bytes);
         } else if (usbDevice) {
           await sendEscPosToUsb(usbDevice, bytes);
         }
         setPrintOrder(order);
-        setPrintIsDuplicate(isDuplicate);
-        markOrderPrinted(order.id, isDuplicate);
+        setPrintIsDuplicate(effectiveIsDup);
+        setPrintCopyNumber(nextCopyNumber);
+        markOrderPrinted(order.id, effectiveIsDup, {
+          actorName: shift.cashierName,
+          transport: "usb-serial",
+          copyType: "both",
+        });
+        notifyOwnerReprintIfNeeded();
         setPrintToast(
-          `✓ طُبع أوردر #${order.orderNumber}${isDuplicate ? " (نسخة مكررة)" : ""} (${paperWidth}) بنجاح`
+          `✓ طُبع أوردر #${order.orderNumber}${effectiveIsDup ? ` (إعادة طباعة #${nextCopyNumber})` : ""} (${paperWidth}) بنجاح`
         );
         setTimeout(() => setPrintToast(null), 3500);
         return true;
@@ -639,13 +714,30 @@ function CloudPOSInner() {
 
     // 3. Android RawBT intent/URI dispatch
     if (printerConnType === "rawbt") {
+      if (!isAndroid) {
+        setPrintError("⚠️ RawBT يعمل على أجهزة أندرويد فقط — على الكمبيوتر استخدم WebUSB أو الطباعة الصامتة.");
+        setPrinterModalOpen(true);
+        setTimeout(() => setPrintError(null), 5000);
+        return false;
+      }
       try {
-        const bytes = await buildEscPosRasterReceipt(order, restaurant, { isDuplicate, paperWidth });
+        const bytes = await buildEscPosRasterReceipt(order, restaurant, {
+          isDuplicate: effectiveIsDup,
+          copyNumber: nextCopyNumber,
+          cashierName: shift.cashierName,
+          paperWidth,
+        });
         const uri = buildRawBtUri(bytes);
         window.location.href = uri;
         setPrintOrder(order);
-        setPrintIsDuplicate(isDuplicate);
-        markOrderPrinted(order.id, isDuplicate);
+        setPrintIsDuplicate(effectiveIsDup);
+        setPrintCopyNumber(nextCopyNumber);
+        markOrderPrinted(order.id, effectiveIsDup, {
+          actorName: shift.cashierName,
+          transport: "rawbt",
+          copyType: "both",
+        });
+        notifyOwnerReprintIfNeeded();
         setPrintToast(
           `تم تمرير أمر #${order.orderNumber} إلى RawBT — تأكد من اختيار الطابعة داخله`
         );
@@ -662,12 +754,22 @@ function CloudPOSInner() {
     // 4. PNG Receipt Download / Share
     if (printerConnType === "png") {
       try {
-        const pngUrl = renderReceiptPngDataUrl(order, restaurant, { isDuplicate, paperWidth });
+        const pngUrl = renderReceiptPngDataUrl(order, restaurant, {
+          isDuplicate: effectiveIsDup,
+          copyNumber: nextCopyNumber,
+          cashierName: shift.cashierName,
+          paperWidth,
+        });
         const a = document.createElement("a");
         a.href = pngUrl;
-        a.download = `receipt-${order.orderNumber}${isDuplicate ? "-duplicate" : ""}.png`;
+        a.download = `receipt-${order.orderNumber}${effectiveIsDup ? `-copy-${nextCopyNumber}` : ""}.png`;
         a.click();
-        markOrderPrinted(order.id, isDuplicate);
+        markOrderPrinted(order.id, effectiveIsDup, {
+          actorName: shift.cashierName,
+          transport: "png",
+          copyType: "both",
+        });
+        notifyOwnerReprintIfNeeded();
         setPrintToast(`✓ تم تحميل صورة البون #${order.orderNumber} (${paperWidth})`);
         setTimeout(() => setPrintToast(null), 3500);
         return true;
@@ -687,15 +789,26 @@ function CloudPOSInner() {
       return false;
     }
 
-    // 6. Primary: Browser / OS System Print (USB / Wi-Fi / AirPrint / Android Print)
+    // 6. Browser / OS System Print: ONLY fire window.print() if Kiosk silent mode is enabled OR explicitly requested manually!
+    if (!kioskSilentMode && !options?.allowManualBrowserPrint) {
+      setUnpairedPrintModal({ order });
+      return false;
+    }
+
     setPrintOrder(order);
-    setPrintIsDuplicate(isDuplicate);
-    markOrderPrinted(order.id);
+    setPrintIsDuplicate(effectiveIsDup);
+    setPrintCopyNumber(nextCopyNumber);
+    markOrderPrinted(order.id, effectiveIsDup, {
+      actorName: shift.cashierName,
+      transport: "system-print",
+      copyType: "both",
+    });
+    notifyOwnerReprintIfNeeded();
     setTimeout(() => {
       window.print();
     }, 150);
     setPrintToast(
-      `✓ جاري طباعة أوردر #${order.orderNumber}${isDuplicate ? " (نسخة مكررة)" : ""} (${paperWidth})`
+      `✓ جاري طباعة أوردر #${order.orderNumber}${effectiveIsDup ? ` (إعادة طباعة #${nextCopyNumber})` : ""} (${paperWidth})`
     );
     setTimeout(() => setPrintToast(null), 3500);
     return true;
@@ -807,9 +920,24 @@ function CloudPOSInner() {
           (c) => c.properties?.writeWithoutResponse || c.properties?.write
         );
         if (writable) {
+          const devName = (device as { name?: string }).name || "طابعة بلوتوث BLE";
+          const detected = detectPaperWidthFromDeviceName(devName);
           setBleChar(writable);
-          setConnectedDeviceName((device as { name?: string }).name || "طابعة بلوتوث BLE");
-          setSerialStatus("تم ربط طابعة البلوتوث (BLE) بنجاح ✓");
+          setConnectedDeviceName(devName);
+          setPaperWidthNotice(detected.reason);
+          updateRestaurant({
+            receiptConfig: {
+              paperWidth: detected.width,
+              headerNote: restaurant.receiptConfig?.headerNote || "",
+              footerNote: restaurant.receiptConfig?.footerNote || "",
+              printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+              showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+              showLogoOnReceipt: restaurant.receiptConfig?.showLogoOnReceipt ?? true,
+              showQrOnReceipt: restaurant.receiptConfig?.showQrOnReceipt ?? true,
+              fontSize: restaurant.receiptConfig?.fontSize || "md",
+            },
+          });
+          setSerialStatus(`تم ربط طابعة البلوتوث (${devName}) ✓ — ${detected.reason}`);
           return;
         }
       }
@@ -838,8 +966,22 @@ function CloudPOSInner() {
         }
         setSerialPort(port);
         setUsbDevice(null);
+        const detected = detectPaperWidthFromDeviceName("Serial");
         setConnectedDeviceName("طابعة كابل Serial");
-        setSerialStatus("تم ربط طابعة Serial بنجاح ✓");
+        setPaperWidthNotice(detected.reason);
+        updateRestaurant({
+          receiptConfig: {
+            paperWidth: detected.width,
+            headerNote: restaurant.receiptConfig?.headerNote || "",
+            footerNote: restaurant.receiptConfig?.footerNote || "",
+            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+            showLogoOnReceipt: restaurant.receiptConfig?.showLogoOnReceipt ?? true,
+            showQrOnReceipt: restaurant.receiptConfig?.showQrOnReceipt ?? true,
+            fontSize: restaurant.receiptConfig?.fontSize || "md",
+          },
+        });
+        setSerialStatus(`تم ربط طابعة Serial بنجاح ✓ — ${detected.reason}`);
         return;
       } catch (err) {
         if (!nav.usb) {
@@ -854,8 +996,23 @@ function CloudPOSInner() {
         await device.open();
         setUsbDevice(device);
         setSerialPort(null);
-        setConnectedDeviceName(device.productName || "طابعة USB");
-        setSerialStatus(`تم ربط طابعة USB (${device.productName || "Thermal"}) ✓`);
+        const devName = device.productName || "طابعة USB";
+        const detected = detectPaperWidthFromDeviceName(devName);
+        setConnectedDeviceName(devName);
+        setPaperWidthNotice(detected.reason);
+        updateRestaurant({
+          receiptConfig: {
+            paperWidth: detected.width,
+            headerNote: restaurant.receiptConfig?.headerNote || "",
+            footerNote: restaurant.receiptConfig?.footerNote || "",
+            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+            showPricesOnCustomerCopy: restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+            showLogoOnReceipt: restaurant.receiptConfig?.showLogoOnReceipt ?? true,
+            showQrOnReceipt: restaurant.receiptConfig?.showQrOnReceipt ?? true,
+            fontSize: restaurant.receiptConfig?.fontSize || "md",
+          },
+        });
+        setSerialStatus(`تم ربط طابعة USB (${devName}) ✓ — ${detected.reason}`);
         return;
       } catch (err) {
         setSerialStatus(sanitizePrinterError("usb", err));
@@ -940,7 +1097,7 @@ function CloudPOSInner() {
   });
 
   const selectedOrder =
-    orders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || null;
+    filteredOrders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || null;
 
   const shiftExpenses = shift.expenses || [];
   const shiftMetrics = computeShiftMetrics(
@@ -954,37 +1111,23 @@ function CloudPOSInner() {
 
   const pendingCount = orders.filter((o) => o.status === "pending").length;
 
+  const currentPaperWidth = restaurant.receiptConfig?.paperWidth === "58mm" ? "58mm" : "80mm";
+  const isDirectThermalConnected =
+    (printerConnType === "bluetooth" && Boolean(bleChar)) ||
+    (printerConnType === "usb-serial" && Boolean(serialPort || usbDevice)) ||
+    (printerConnType === "rawbt" && isAndroid && Boolean(lastPrinterTestAt));
+
   const isPrinterReady = isDemoMode
     ? false
-    : printerConnType === "system-print"
-    ? true
-    : printerConnType === "bluetooth"
-    ? Boolean(bleChar)
-    : printerConnType === "usb-serial"
-    ? Boolean(serialPort || usbDevice)
-    : printerConnType === "rawbt"
-    ? isAndroid
-    : printerConnType === "png";
+    : isDirectThermalConnected || (printerConnType === "system-print" && kioskSilentMode);
 
   const printerStatusLabel = isDemoMode
     ? "وضع محاكاة (ديمو)"
-    : printerConnType === "bluetooth"
-    ? bleChar
-      ? "متصل ✓ (بلوتوث)"
-      : "غير متصل"
-    : printerConnType === "usb-serial"
-    ? serialPort || usbDevice
-      ? "متصل ✓ (USB)"
-      : "غير متصل"
-    : printerConnType === "system-print"
-    ? "طباعة النظام جاهزة"
-    : printerConnType === "rawbt"
-    ? isAndroid
-      ? "جسر RawBT"
-      : "RawBT (أندرويد)"
-    : printerConnType === "png"
-    ? "صورة PNG"
-    : "شبكة (عبر النظام)";
+    : isDirectThermalConnected
+    ? `طابعة حرارية متصلة (${currentPaperWidth})`
+    : printerConnType === "system-print" && kioskSilentMode
+    ? "طباعة صامتة (Kiosk)"
+    : "لا توجد طابعة حرارية مربوطة";
 
   return (
     <div
@@ -994,7 +1137,13 @@ function CloudPOSInner() {
           : "min-h-screen relative"
       } w-full max-w-full overflow-x-clip bg-[#0C0F16] text-zinc-100 flex flex-col`}
     >
-      <ThermalReceipt80mm order={printOrder} restaurant={restaurant} isDuplicate={printIsDuplicate} />
+      <ThermalReceipt80mm
+        order={printOrder}
+        restaurant={restaurant}
+        isDuplicate={printIsDuplicate}
+        copyNumber={printCopyNumber}
+        cashierName={shift.cashierName}
+      />
 
       <ImpersonationBanner restaurantName={restaurant.nameAr} role="pos" />
 
@@ -1498,7 +1647,7 @@ function CloudPOSInner() {
                           <span className="text-[10px] text-zinc-400">{printerStatusLabel}</span>
                         </button>
 
-                        {restaurant.slug === "nile-grill" && (
+                        {isDemoMode ? (
                           <button
                             type="button"
                             role="menuitem"
@@ -1510,6 +1659,19 @@ function CloudPOSInner() {
                           >
                             <Plus className="h-3.5 w-3.5" />
                             <span>+ أوردر تجريبي</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setDesktopToolsOpen(false);
+                              setQuickOrderOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-emerald-300 hover:bg-white/5 font-black border-t border-white/10 mt-1 pt-2"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>+ طلب جديد (F2)</span>
                           </button>
                         )}
                       </div>
@@ -1794,15 +1956,25 @@ function CloudPOSInner() {
               <div className="rounded-2xl border border-white/10 bg-[#111318] p-8 sm:p-12 text-center space-y-4">
                 <p className="text-sm text-zinc-400">لا توجد أوردرات في هذا القسم حالياً.</p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    onClick={spawnSampleOrder}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                  >
-                    <Plus className="h-4 w-4" />
-                    إنشاء أوردر تجريبي الآن
-                  </button>
+                  {isDemoMode ? (
+                    <button
+                      onClick={spawnSampleOrder}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      <Plus className="h-4 w-4" />
+                      إنشاء أوردر تجريبي الآن
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setQuickOrderOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      <Plus className="h-4 w-4" />
+                      + إنشاء طلب جديد (F2)
+                    </button>
+                  )}
                   <Link
-                    href="/m/nile-grill?table=4"
+                    href={`/m/${encodeURIComponent(restaurant.slug)}?table=1`}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10 transition"
                   >
                     افتح المنيو للطلب
@@ -1894,6 +2066,22 @@ function CloudPOSInner() {
                                 ? "جاهز للتسليم"
                                 : "في المطبخ"}
                             </span>
+
+                            {!order.printedAt && order.status !== "pending" && order.status !== "rejected" && (
+                              <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                                لم يُطبع
+                              </span>
+                            )}
+                            {(order.printCount || 0) >= 2 && (
+                              <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-black text-sky-300 tabular-nums">
+                                طُبع {order.printCount}×
+                              </span>
+                            )}
+                            {order.isComp && (
+                              <span className="rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.5 text-[10px] font-black text-purple-300">
+                                ضيافة
+                              </span>
+                            )}
                           </div>
 
                           <p className="mt-1 text-xs text-zinc-400 truncate">
@@ -2198,28 +2386,46 @@ function CloudPOSInner() {
                       (restaurant.kitchenMode === "kds" ? "kds" : "fast");
                     return (
                       <div className="space-y-2.5">
-                        <div className="flex items-stretch gap-2">
+                        <div className="flex items-stretch gap-2 flex-wrap">
                           <button
                             type="button"
                             onClick={async () => {
                               const nextStatus = opMode === "kds" ? "preparing" : "accepted";
-                              if (!isDemoMode && isPrinterReady) {
-                                const printed = await triggerPrint(selectedOrder, false);
-                                if (!printed) return;
-                              } else {
+                              if (isDemoMode) {
                                 setPrintToast(
-                                  `✓ تم قبول أوردر #${selectedOrder.orderNumber} (${
-                                    isDemoMode ? "محاكاة عميل + مطبخ" : "بدون طابعة"
-                                  })`
+                                  `✓ تم قبول أوردر #${selectedOrder.orderNumber} (محاكاة عميل + مطبخ)`
                                 );
                                 setTimeout(() => setPrintToast(null), 3500);
+                                updateOrderStatus(selectedOrder.id, nextStatus);
+                                return;
                               }
+                              if (isPrinterReady) {
+                                const printed = await triggerPrint(selectedOrder, false);
+                                if (!printed) return;
+                                updateOrderStatus(selectedOrder.id, nextStatus);
+                                return;
+                              }
+                              // Unpaired and Kiosk off: accept order (remains marked لم يُطبع) and show 3-choice modal
                               updateOrderStatus(selectedOrder.id, nextStatus);
+                              setUnpairedPrintModal({ order: selectedOrder });
                             }}
                             className="flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition shadow-lg shadow-emerald-500/20"
                           >
                             <Check className="h-4 w-4 shrink-0" />
                             <span>قبول وطباعة (عميل + مطبخ)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextStatus = opMode === "kds" ? "preparing" : "accepted";
+                              updateOrderStatus(selectedOrder.id, nextStatus);
+                              setPrintToast(`✓ تم قبول أوردر #${selectedOrder.orderNumber} (بدون طباعة)`);
+                              setTimeout(() => setPrintToast(null), 3000);
+                            }}
+                            title="قبول الطلب بدون طباعة"
+                            className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+                          >
+                            قبول فقط
                           </button>
                           <button
                             type="button"
@@ -2392,7 +2598,7 @@ function CloudPOSInner() {
                                 type="button"
                                 onClick={() => {
                                   setRejectModalMode("comp");
-                                  setRejectReasonInput("ضيافة / إكرامية");
+                                  setRejectReasonInput("ضيافة الإدارة");
                                   setRejectNoteInput("");
                                   setRejectCustomerPhone(selectedOrder.customerPhone || "");
                                   setRejectManagerPin("");
@@ -2435,9 +2641,11 @@ function CloudPOSInner() {
                     className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                       isDemoMode
                         ? "bg-amber-500/20 text-amber-300"
-                        : isPrinterReady
+                        : isDirectThermalConnected
                         ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-rose-500/20 text-rose-300"
+                        : printerConnType === "system-print" && kioskSilentMode
+                        ? "bg-sky-500/20 text-sky-300"
+                        : "bg-amber-500/20 text-amber-300"
                     }`}
                   >
                     {printerStatusLabel}
@@ -2493,7 +2701,7 @@ function CloudPOSInner() {
                 { id: "system-print", label: "طباعة المتصفح / النظام", icon: Printer, badge: "الأساسي" },
                 { id: "bluetooth", label: "بلوتوث مباشر (BLE)", icon: Bluetooth, badge: hasBluetooth ? "متاح" : "غير مدعوم" },
                 { id: "usb-serial", label: "كابل USB / Serial", icon: Usb, badge: hasUsb || hasSerial ? "متاح" : "غير مدعوم" },
-                { id: "rawbt", label: "جسر أندرويد (RawBT)", icon: Smartphone, badge: isAndroid ? "أندرويد" : "أندرويد فقط" },
+                { id: "rawbt", label: isAndroid ? "جسر أندرويد (RawBT)" : "RawBT (أجهزة أندرويد فقط)", icon: Smartphone, badge: isAndroid ? "أندرويد" : "أندرويد فقط" },
                 { id: "png", label: "صورة البون (PNG)", icon: ImageIcon, badge: "احتياطي" },
                 { id: "wifi-note", label: "طابعة الشبكة Wi-Fi", icon: Wifi, badge: "ملاحظة" },
               ].map((m) => {
@@ -2524,22 +2732,31 @@ function CloudPOSInner() {
                 <p className="leading-relaxed">
                   ربط الطابعة يتم <strong className="text-amber-300">مرة واحدة من إعدادات النظام نفسه</strong> (Windows / Mac / Android / iOS) وليس من داخل الموقع.
                 </p>
-                <ol className="list-decimal list-inside space-y-1 text-[11px] text-zinc-400">
-                  <li>عرّف الطابعة الحرارية في إعدادات الويندوز أو الماك أو الهاتف.</li>
-                  <li>اضغط «طباعة بون تجريبي» واختر الطابعة ثم أوقف الهوامش (Margins: None).</li>
-                  <li>أكد نجاح الطباعة ليُحفظ آخر اختبار ناجح على هذا الجهاز.</li>
-                </ol>
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 cursor-pointer">
+                  <div>
+                    <p className="font-black text-sky-200">وضع الطباعة الصامتة (Windows Kiosk --kiosk-printing)</p>
+                    <p className="text-[10px] text-sky-200/80">
+                      فعّل هذا الخيار فقط إذا شغّلت Chrome بعلامة <code dir="ltr">--kiosk-printing</code> لطبع البون تلقائياً بدون نافذة اختيار الطابعة.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={kioskSilentMode}
+                    onChange={(e) => toggleKioskSilentMode(e.target.checked)}
+                    className="h-4 w-4 accent-sky-400 shrink-0"
+                  />
+                </label>
                 {!isDemoMode && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => {
-                        if (selectedOrder) triggerPrint(selectedOrder, false);
+                        if (selectedOrder) triggerPrint(selectedOrder, false, { allowManualBrowserPrint: true });
                         else window.print();
                       }}
                       className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950"
                     >
-                      طباعة بون تجريبي
+                      طباعة بون تجريبي بالمتصفح
                     </button>
                     <button
                       type="button"
@@ -2631,37 +2848,64 @@ function CloudPOSInner() {
 
             {printerConnType === "rawbt" && (
               <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4 space-y-2.5 text-xs text-zinc-300">
-                <p className="font-bold text-white">جسر أندرويد (RawBT) لطابعات البلوتوث الكلاسيكية:</p>
-                <ol className="list-decimal list-inside space-y-1 text-[11px] text-zinc-400">
-                  <li>افتح تطبيق <strong className="text-zinc-200">RawBT</strong> على الموبايل واختر الطابعة واختبر الطباعة داخله أولاً.</li>
-                  <li>ارجع هنا واضغط «طباعة بونين (عميل + مطبخ)» — سيمرر الموقع الأمر للتطبيق.</li>
-                  <li>اضغط «هل خرج البون سليم؟» لحفظ التأكيد على هذا الجهاز.</li>
-                </ol>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <a
-                    href="rawbt://"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    <span>فتح وإعداد RawBT</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={checkRawbtLocalhost}
-                    className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-zinc-200"
-                  >
-                    فحص خدمة RawBT المحلية
-                  </button>
-                  <button
-                    type="button"
-                    onClick={markPrinterTestSuccess}
-                    className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-[11px] font-bold text-emerald-300"
-                  >
-                    هل خرج البون سليم؟ ✓
-                  </button>
-                </div>
-                {rawbtLocalStatus && (
-                  <p className="text-[11px] text-amber-300 font-bold">{rawbtLocalStatus}</p>
+                <p className="font-bold text-white">
+                  {isAndroid
+                    ? "جسر أندرويد (RawBT) لطابعات البلوتوث الكلاسيكية:"
+                    : "RawBT (أجهزة أندرويد فقط):"}
+                </p>
+                {!isAndroid ? (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-1.5 text-[11px] text-amber-200">
+                    <p className="font-black">أنت تستخدم جهاز كمبيوتر (Windows / macOS) — تطبيق RawBT يعمل على أندرويد فقط.</p>
+                    <p className="text-zinc-300">
+                      على الكمبيوتر استخدم تبويب <strong className="text-white">«كابل USB / Serial»</strong> (WebUSB) أو فعّل{" "}
+                      <strong className="text-white">«الطباعة الصامتة (Windows --kiosk-printing)»</strong> من تبويب طباعة المتصفح.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <ol className="list-decimal list-inside space-y-1 text-[11px] text-zinc-400">
+                      <li>افتح تطبيق <strong className="text-zinc-200">RawBT</strong> على الموبايل واختر الطابعة واختبر الطباعة داخله أولاً.</li>
+                      <li>ارجع هنا واضغط «طباعة بونين (عميل + مطبخ)» — سيمرر الموقع الأمر للتطبيق.</li>
+                      <li>اضغط «هل خرج البون سليم؟» لتأكيد الربط على هذا الجهاز (لا يتم اعتبارها متصلة بدون تأكيدك).</li>
+                    </ol>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRawbtLocalStatus("جاري محاولة فتح تطبيق RawBT...");
+                          window.location.href = "rawbt://";
+                          setTimeout(() => {
+                            if (typeof document !== "undefined" && document.visibilityState === "visible") {
+                              setRawbtLocalStatus(
+                                "لم يتم فتح RawBT تلقائياً — تأكد من تثبيته من Google Play أو استخدم «طباعة المتصفح / النظام»."
+                              );
+                            }
+                          }, 1200);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>فتح وإعداد RawBT</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={checkRawbtLocalhost}
+                        className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-zinc-200"
+                      >
+                        فحص خدمة RawBT المحلية
+                      </button>
+                      <button
+                        type="button"
+                        onClick={markPrinterTestSuccess}
+                        className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-[11px] font-bold text-emerald-300"
+                      >
+                        هل خرج البون سليم؟ ✓
+                      </button>
+                    </div>
+                    {rawbtLocalStatus && (
+                      <p className="text-[11px] text-amber-300 font-bold">{rawbtLocalStatus}</p>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -2683,10 +2927,86 @@ function CloudPOSInner() {
               </div>
             )}
 
-            {/* Paper Width Selector right inside POS Printer Settings */}
-            <div className="space-y-2 text-xs">
-              <p className="font-bold text-zinc-300">مقاس ورق الطابعة:</p>
-              <div className="grid grid-cols-4 gap-2">
+            {/* Paper Width Selector + Calibration Ruler Test Slip */}
+            <div className="space-y-2.5 text-xs rounded-2xl border border-white/10 bg-zinc-950 p-3.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="font-bold text-zinc-200">مقاس ورق الطابعة (اكتشاف ذكي + معايرة):</p>
+                <button
+                  type="button"
+                  disabled={isDemoMode}
+                  onClick={async () => {
+                    try {
+                      if (printerConnType === "bluetooth" && bleChar) {
+                        await sendEscPosToBluetooth(bleChar, buildCalibrationRulerEscPos("80mm"));
+                        setPrintToast("✓ تم إرسال مسطرة اختبار المقاس للطابعة (بلوتوث)");
+                      } else if (printerConnType === "usb-serial" && serialPort) {
+                        await sendEscPosToSerial(serialPort, buildCalibrationRulerEscPos("80mm"));
+                        setPrintToast("✓ تم إرسال مسطرة اختبار المقاس للطابعة (Serial)");
+                      } else if (printerConnType === "usb-serial" && usbDevice) {
+                        await sendEscPosToUsb(usbDevice, buildCalibrationRulerEscPos("80mm"));
+                        setPrintToast("✓ تم إرسال مسطرة اختبار المقاس للطابعة (USB)");
+                      } else if (printerConnType === "rawbt" && isAndroid) {
+                        window.location.href = buildRawBtUri(buildCalibrationRulerEscPos("80mm"));
+                        setPrintToast("✓ تم إرسال مسطرة اختبار المقاس إلى RawBT");
+                      } else {
+                        const rulerUrl = renderCalibrationRulerCanvas(currentPaperWidth).toDataURL("image/png");
+                        setPreviewDataUrl(rulerUrl);
+                        setPreviewPaperWidth(currentPaperWidth);
+                        setPreviewDuplicate(false);
+                        setPreviewModalOpen(true);
+                      }
+                    } catch (err) {
+                      setPrintError(`⚠️ ${sanitizePrinterError("usb", err)}`);
+                    }
+                  }}
+                  className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-40"
+                >
+                  طباعة اختبار مقاس الورق
+                </button>
+              </div>
+              {paperWidthNotice && (
+                <p className="text-[11px] text-sky-300 font-bold">{paperWidthNotice}</p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: "58mm", label: "الخط كامل لحد 58mm" },
+                    { id: "80mm", label: "الخط كامل لحد 80mm" },
+                  ] as const
+                ).map((opt) => {
+                  const active = (restaurant.receiptConfig?.paperWidth || "58mm") === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        updateRestaurant({
+                          receiptConfig: {
+                            paperWidth: opt.id,
+                            headerNote: restaurant.receiptConfig?.headerNote || "",
+                            footerNote: restaurant.receiptConfig?.footerNote || "",
+                            printKitchenCopy: restaurant.receiptConfig?.printKitchenCopy ?? true,
+                            showPricesOnCustomerCopy:
+                              restaurant.receiptConfig?.showPricesOnCustomerCopy ?? true,
+                            showLogoOnReceipt: restaurant.receiptConfig?.showLogoOnReceipt ?? true,
+                            showQrOnReceipt: restaurant.receiptConfig?.showQrOnReceipt ?? true,
+                            fontSize: restaurant.receiptConfig?.fontSize || "md",
+                          },
+                        });
+                        setPaperWidthNotice(`تم ضبط مقاس الورق على ${opt.id} ✓`);
+                      }}
+                      className={`rounded-xl border py-2 px-2 text-[11px] font-black transition ${
+                        active
+                          ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                          : "border-white/10 bg-white/5 text-zinc-300 hover:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-4 gap-2 pt-1">
                 {(["80mm", "76mm", "58mm", "a4"] as const).map((sz) => {
                   const active = (restaurant.receiptConfig?.paperWidth || "80mm") === sz;
                   return (
@@ -3392,10 +3712,10 @@ function CloudPOSInner() {
         const needsApproval = isAlreadyActiveOrPrinted && (isStrictMode || isCompMode);
         const needsOtherNote = rejectReasonInput === "أخرى";
         const pendingReasons = ["عميل غيّر رأيه", "خطأ إدخال", "رقم غير صحيح", "أخرى"];
-        const reasonChoices = isAlreadyActiveOrPrinted
-          ? isCompMode
-            ? ["ضيافة / إكرامية", "تعويض عميل", "أخرى"]
-            : VOID_COMP_REASONS.filter((r) => r !== "ضيافة / إكرامية")
+        const reasonChoices = isCompMode
+          ? ["ضيافة الإدارة", "تعويض عميل", "خطأ مطبخ", "تذوق / دعاية", "أخرى"]
+          : isAlreadyActiveOrPrinted
+          ? VOID_COMP_REASONS.filter((r) => r !== "ضيافة / إكرامية")
           : pendingReasons;
 
         return (
@@ -3516,7 +3836,7 @@ function CloudPOSInner() {
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-black text-white">
                   {isCompMode
-                    ? `تحويل لضيافة — أوردر #${rejectModalOrder.orderNumber}`
+                    ? `تأكيد تحويل الطلب إلى ضيافة — #${rejectModalOrder.orderNumber}`
                     : `إلغاء أوردر #${rejectModalOrder.orderNumber}`}
                 </h3>
                 <button
@@ -3527,6 +3847,20 @@ function CloudPOSInner() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              {isCompMode && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs space-y-1">
+                  <div className="flex items-center justify-between font-black text-amber-300">
+                    <span>قيمة الطلب المُحولة للضيافة:</span>
+                    <span dir="ltr" className="tabular-nums">{rejectModalOrder.total.toFixed(0)} ج.م</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-300 truncate">
+                    {rejectModalOrder.items.map((it) => `${it.quantity}× ${it.nameAr}`).join(" • ")}
+                  </p>
+                  <p className="text-[10px] text-amber-200/80">
+                    تُستبعد هذه القيمة من مبيعات الدرج وتُسجل كضيافة على حساب المطعم.
+                  </p>
+                </div>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {reasonChoices.map((r) => (
                   <button
@@ -4018,6 +4352,75 @@ function CloudPOSInner() {
         </div>
       )}
 
+      {/* Honest 3-Choice Modal when Accepting without a Paired Thermal Printer */}
+      {unpairedPrintModal && (
+        <div
+          className="no-print print:hidden fixed inset-0 z-[95] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setUnpairedPrintModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-amber-500/35 bg-[#111318] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Printer className="h-5 w-5 text-amber-400" />
+                <h3 className="text-sm font-black text-white">
+                  تم قبول أوردر #{unpairedPrintModal.order.orderNumber} (لم يُطبع)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnpairedPrintModal(null)}
+                className="rounded-lg bg-white/10 p-1 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              لا توجد طابعة حرارية مربوطة حالياً على هذا الجهاز، لذا لم يتم فتح نافذة الطباعة تلقائياً. اختر الإجراء المناسب:
+            </p>
+            <div className="space-y-2 text-xs font-black">
+              <button
+                type="button"
+                onClick={() => {
+                  setUnpairedPrintModal(null);
+                  setPrinterModalOpen(true);
+                }}
+                className="w-full rounded-xl bg-amber-500 py-3 text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-2"
+              >
+                <Usb className="h-4 w-4" />
+                <span>ربط طابعة حرارية</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const targetOrder = unpairedPrintModal.order;
+                  setUnpairedPrintModal(null);
+                  await triggerPrint(targetOrder, false, { allowManualBrowserPrint: true });
+                }}
+                className="w-full rounded-xl border border-sky-400/40 bg-sky-500/15 py-3 text-sky-200 hover:bg-sky-500/25 transition flex items-center justify-center gap-2"
+              >
+                <Eye className="h-4 w-4" />
+                <span>معاينة وطباعة يدوية بالمتصفح ({currentPaperWidth})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const num = unpairedPrintModal.order.orderNumber;
+                  setUnpairedPrintModal(null);
+                  setPrintToast(`✓ تم قبول أوردر #${num} — الحالة: لم يُطبع`);
+                  setTimeout(() => setPrintToast(null), 3500);
+                }}
+                className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-zinc-300 hover:bg-white/10 transition"
+              >
+                متابعة بدون طباعة
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Manager Password Gate Modal */}
       {managerGateOpen && (
         <div
@@ -4028,11 +4431,15 @@ function CloudPOSInner() {
             onSubmit={async (e) => {
               e.preventDefault();
               const expected = (restaurant.managerPasscode || "").trim();
+              if (!isDemoMode && !expected) {
+                setManagerPassError("لم يتم تعيين باسورد مدير لهذا المطعم — افتح لوحة التحكم من حساب المالك وعيّن رمزاً في تبويب الأمان.");
+                return;
+              }
               const ok = expected
                 ? await verifyManagerPin(managerPassInput, expected)
                 : isDemoMode
                   ? managerPassInput.trim() === "202600"
-                  : true;
+                  : false;
               if (ok) {
                 setManagerGateOpen(false);
                 router.push("/dashboard");
@@ -4068,7 +4475,7 @@ function CloudPOSInner() {
                 setManagerPassInput(e.target.value);
                 setManagerPassError(null);
               }}
-              placeholder="باسورد المدير (الافتراضي: 202600)"
+              placeholder={isDemoMode ? "باسورد المدير (الافتراضي: 202600)" : "أدخل باسورد المدير"}
               className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2.5 font-mono text-sm text-amber-400 focus:border-amber-500 focus:outline-none"
             />
             {managerPassError && (
@@ -4099,7 +4506,11 @@ function CloudPOSInner() {
           const created = placeOrder(orderInput);
           setSelectedOrderId(created.id);
           if (shouldPrint && !isDemoMode) {
-            await triggerPrint(created, false);
+            if (isPrinterReady) {
+              await triggerPrint(created, false);
+            } else {
+              setUnpairedPrintModal({ order: created });
+            }
           } else {
             setPrintToast(`✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ`);
             setTimeout(() => setPrintToast(null), 3000);
@@ -4120,7 +4531,7 @@ function CloudPOSInner() {
       />
 
       {/* Bottom Manager Info & Quick Contact Strip */}
-      <footer className="mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-4 md:pr-24 md:pl-44">
+      <footer className="print:hidden no-print mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-5 md:pr-28 md:pl-44">
         <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-black text-amber-300">

@@ -7,14 +7,33 @@ interface Props {
   order: Order | null;
   restaurant: RestaurantConfig;
   isDuplicate?: boolean;
+  copyNumber?: number;
+  cashierName?: string;
 }
 
-export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: Props) {
+function getCleanHeaderNote(headerNote: string | undefined, restaurantName: string): string {
+  const raw = (headerNote || "").trim();
+  const name = (restaurantName || "").trim();
+  if (!raw || !name) return raw;
+  if (raw === name) return "";
+  if (raw.startsWith(name)) {
+    return raw.slice(name.length).replace(/^[\s|\-—:]+/, "").trim();
+  }
+  return raw;
+}
+
+export function ThermalReceipt80mm({
+  order,
+  restaurant,
+  isDuplicate = false,
+  copyNumber,
+  cashierName,
+}: Props) {
   if (!order) return null;
 
   const rc = restaurant.receiptConfig || {
     paperWidth: "80mm",
-    headerNote: restaurant.nameAr,
+    headerNote: "",
     footerNote: `شكراً لزيارتكم — ${restaurant.nameAr}`,
     printKitchenCopy: true,
     showPricesOnCustomerCopy: true,
@@ -22,6 +41,15 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
     showQrOnReceipt: false,
     fontSize: "md",
   };
+
+  const pageWidthCss =
+    rc.paperWidth === "58mm"
+      ? "58mm"
+      : rc.paperWidth === "76mm"
+      ? "76mm"
+      : rc.paperWidth === "a4"
+      ? "210mm"
+      : "80mm";
 
   const widthStyle =
     rc.paperWidth === "58mm"
@@ -40,29 +68,76 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
     month: "2-digit",
   });
 
+  const effectiveCopyNo =
+    copyNumber ||
+    (isDuplicate ? Math.max(2, (order.printCount || order.reprintCount || 1) + 1) : order.printCount || 1);
+  const showReprintStamp = isDuplicate || effectiveCopyNo >= 2;
+  const reprintTimeStr = new Date().toLocaleTimeString("ar-EG", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  const cleanHeaderNote = getCleanHeaderNote(rc.headerNote, restaurant.nameAr);
+
+  const isHospitality = Boolean(order.isComp);
+  const isRejected = order.status === "rejected" && !isHospitality;
+  const isPending = order.status === "pending";
+
+  const statusBannerText = isHospitality
+    ? "ضيافة — 0 ج.م على حساب المطعم"
+    : isRejected
+    ? "ملغي / مرفوض"
+    : isPending
+    ? "بانتظار القبول — غير مدفوع"
+    : null;
+
   return (
     <div
       className="print-only-80mm"
       dir="rtl"
-      style={{ width: widthStyle, margin: "0 auto", fontSize: baseFontSize }}
+      style={{ width: widthStyle, margin: "0 auto", fontSize: baseFontSize, background: "#fff", color: "#000" }}
     >
+      <style>{`@media print { @page { size: ${pageWidthCss} auto; margin: 0; } }`}</style>
+
       {/* COPY 1: CUSTOMER / CASHIER RECEIPT */}
       <div className={rc.printKitchenCopy ? "print-page-break" : ""}>
-        {isDuplicate && (
+        {showReprintStamp && (
           <div
             style={{
               background: "#000",
               color: "#fff",
               textAlign: "center",
               fontWeight: 900,
-              fontSize: "13px",
-              padding: "3px 6px",
+              fontSize: "12px",
+              padding: "4px 6px",
               marginBottom: "6px",
             }}
           >
-            *** نسخة مكررة — DUPLICATE ***
+            <div>*** إعادة طباعة — نسخة #{effectiveCopyNo} ***</div>
+            <div style={{ fontSize: "10px", fontWeight: 700, marginTop: "2px" }}>
+              <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>{reprintTimeStr}</span>
+              {cashierName ? ` • الكاشير: ${cashierName}` : ""}
+            </div>
           </div>
         )}
+
+        {statusBannerText && (
+          <div
+            style={{
+              border: "2px solid #000",
+              background: "#fff",
+              color: "#000",
+              textAlign: "center",
+              fontWeight: 900,
+              fontSize: "12px",
+              padding: "4px 6px",
+              marginBottom: "6px",
+            }}
+          >
+            {statusBannerText}
+          </div>
+        )}
+
         <div style={{ textAlign: "center", borderBottom: "1px dashed #000", paddingBottom: "6px" }}>
           {rc.showLogoOnReceipt !== false && restaurant.logoUrl && (
             <img
@@ -73,27 +148,44 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
                 height: "44px",
                 objectFit: "contain",
                 margin: "0 auto 4px",
-                filter: "grayscale(100%) contrast(140%)",
+                background: "#ffffff",
+                padding: "2px",
+                borderRadius: "4px",
+                filter: "grayscale(1) contrast(1.4)",
               }}
             />
           )}
           <div style={{ fontSize: "16px", fontWeight: 900 }}>{restaurant.nameAr}</div>
-          <div style={{ fontSize: "10px" }}>{rc.headerNote}</div>
+          {cleanHeaderNote && (
+            <div style={{ fontSize: "10px", whiteSpace: "pre-line" }}>{cleanHeaderNote}</div>
+          )}
           <div style={{ fontSize: "20px", fontWeight: 900, marginTop: "4px" }}>
-            أوردر #{order.orderNumber}
+            أوردر{" "}
+            <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums", display: "inline-block" }}>
+              #{order.orderNumber}
+            </span>
           </div>
           <div style={{ fontSize: "12px", fontWeight: 700 }}>
             {order.type === "dine-in"
               ? `صالة — ترابيزة ${order.tableNumber}`
+              : order.type === "takeaway"
+              ? "تيك أواي (استلام)"
               : `دليفري — ${order.deliveryZone || ""}`}
           </div>
-          <div style={{ fontSize: "10px" }}>{dateStr}</div>
+          <div dir="ltr" style={{ fontSize: "10px", fontVariantNumeric: "tabular-nums" }}>
+            {dateStr}
+          </div>
         </div>
 
         {order.type === "delivery" && (
           <div style={{ borderBottom: "1px dashed #000", padding: "5px 0", fontSize: "11px" }}>
             <div>العميل: {order.customerName}</div>
-            <div>موبايل: {order.customerPhone}</div>
+            <div>
+              موبايل:{" "}
+              <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {order.customerPhone}
+              </span>
+            </div>
             <div>العنوان: {order.deliveryAddress}</div>
           </div>
         )}
@@ -123,9 +215,17 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
                     )}
                     {item.notes && <div style={{ fontSize: "10px" }}>* {item.notes}</div>}
                   </td>
-                  <td style={{ textAlign: "center", fontWeight: 700 }}>{item.quantity}</td>
+                  <td
+                    dir="ltr"
+                    style={{ textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {item.quantity}
+                  </td>
                   {rc.showPricesOnCustomerCopy && (
-                    <td style={{ textAlign: "left", fontWeight: 700 }}>
+                    <td
+                      dir="ltr"
+                      style={{ textAlign: "left", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
+                    >
                       {(unitTotal * item.quantity).toFixed(0)}
                     </td>
                   )}
@@ -139,30 +239,40 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
           <div style={{ borderTop: "1px dashed #000", marginTop: "6px", paddingTop: "5px", fontSize: "11px" }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>المجموع الفرعي:</span>
-              <span>{order.subtotal.toFixed(0)} ج.م</span>
+              <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {order.subtotal.toFixed(0)} ج.م
+              </span>
             </div>
             {order.discountAmount > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>خصم ({order.promoCode}):</span>
-                <span>-{order.discountAmount.toFixed(0)} ج.م</span>
+                <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  -{order.discountAmount.toFixed(0)} ج.م
+                </span>
               </div>
             )}
             {order.vatAmount > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>ضريبة ({restaurant.vatRate}%):</span>
-                <span>{order.vatAmount.toFixed(0)} ج.م</span>
+                <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {order.vatAmount.toFixed(0)} ج.م
+                </span>
               </div>
             )}
             {order.serviceAmount > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>خدمة ({restaurant.serviceRate}%):</span>
-                <span>{order.serviceAmount.toFixed(0)} ج.م</span>
+                <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {order.serviceAmount.toFixed(0)} ج.م
+                </span>
               </div>
             )}
             {order.deliveryFee > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>التوصيل:</span>
-                <span>{order.deliveryFee.toFixed(0)} ج.م</span>
+                <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {order.deliveryFee.toFixed(0)} ج.م
+                </span>
               </div>
             )}
             <div
@@ -176,19 +286,31 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
                 paddingTop: "4px",
               }}
             >
-              <span>الإجمالي:</span>
-              <span>{order.total.toFixed(0)} ج.م</span>
+              <span>{isHospitality ? "الإجمالي (ضيافة):" : "الإجمالي:"}</span>
+              <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {isHospitality ? "0" : order.total.toFixed(0)} ج.م
+              </span>
             </div>
           </div>
         )}
 
         <div style={{ textAlign: "center", marginTop: "6px", fontSize: "10px" }}>
-          الدفع:{" "}
-          {order.paymentMethod === "cash"
-            ? "كاش"
-            : order.paymentMethod === "card"
-            ? "فيزا"
-            : "إنستاباي"}
+          {isHospitality ? (
+            <strong>ضيافة — 0 ج.م على حساب المطعم</strong>
+          ) : isRejected ? (
+            <strong>ملغي / مرفوض</strong>
+          ) : isPending ? (
+            <strong>بانتظار القبول — غير مدفوع</strong>
+          ) : (
+            <>
+              الدفع:{" "}
+              {order.paymentMethod === "cash"
+                ? "كاش"
+                : order.paymentMethod === "card"
+                ? "فيزا"
+                : "إنستاباي"}
+            </>
+          )}
           <br />
           {rc.footerNote}
           {restaurant.plan === "free" && (
@@ -202,7 +324,7 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
       {/* COPY 2: KITCHEN TICKET (NO PRICES — LARGE ORDER # & BOLD NOTES) */}
       {rc.printKitchenCopy && (
         <div>
-          {isDuplicate && (
+          {showReprintStamp && (
             <div
               style={{
                 background: "#000",
@@ -210,22 +332,49 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
                 textAlign: "center",
                 fontWeight: 900,
                 fontSize: "12px",
-                padding: "3px 6px",
+                padding: "4px 6px",
                 marginBottom: "4px",
               }}
             >
-              *** نسخة مكررة — المطبخ ***
+              <div>*** إعادة طباعة — نسخة #{effectiveCopyNo} (المطبخ) ***</div>
+              <div style={{ fontSize: "10px", fontWeight: 700 }}>
+                <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>{reprintTimeStr}</span>
+                {cashierName ? ` • ${cashierName}` : ""}
+              </div>
+            </div>
+          )}
+          {statusBannerText && (
+            <div
+              style={{
+                border: "2px solid #000",
+                textAlign: "center",
+                fontWeight: 900,
+                fontSize: "11px",
+                padding: "3px 5px",
+                marginBottom: "4px",
+              }}
+            >
+              {statusBannerText}
             </div>
           )}
           <div style={{ textAlign: "center", borderBottom: "2px solid #000", paddingBottom: "6px" }}>
             <div style={{ fontSize: "12px", fontWeight: 700 }}>*** بون المطبخ (KITCHEN) ***</div>
-            <div style={{ fontSize: "28px", fontWeight: 900, lineHeight: 1.1 }}>
+            <div
+              dir="ltr"
+              style={{ fontSize: "28px", fontWeight: 900, lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}
+            >
               #{order.orderNumber}
             </div>
             <div style={{ fontSize: "14px", fontWeight: 900, marginTop: "2px" }}>
-              {order.type === "dine-in" ? `صالة — ترابيزة ${order.tableNumber}` : "دليفري"}
+              {order.type === "dine-in"
+                ? `صالة — ترابيزة ${order.tableNumber}`
+                : order.type === "takeaway"
+                ? "تيك أواي"
+                : "دليفري"}
             </div>
-            <div style={{ fontSize: "11px" }}>{dateStr}</div>
+            <div dir="ltr" style={{ fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>
+              {dateStr}
+            </div>
           </div>
 
           <div style={{ marginTop: "8px" }}>
@@ -239,7 +388,7 @@ export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: P
                 }}
               >
                 <div style={{ fontSize: "15px", fontWeight: 900 }}>
-                  {item.quantity} × {item.nameAr}
+                  <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>{item.quantity}</span> × {item.nameAr}
                 </div>
                 {item.selectedAddons.length > 0 && (
                   <div style={{ fontSize: "12px", fontWeight: 700, paddingRight: "10px" }}>

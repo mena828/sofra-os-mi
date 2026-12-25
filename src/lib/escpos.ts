@@ -3,6 +3,43 @@ import { Order, RestaurantConfig } from "./types";
 export interface ReceiptRenderOptions {
   isDuplicate?: boolean;
   paperWidth?: "58mm" | "80mm";
+  copyNumber?: number;
+  cashierName?: string;
+}
+
+export function detectPaperWidthFromDeviceName(name?: string | null): {
+  width: "58mm" | "80mm";
+  matched: boolean;
+  reason: string;
+} {
+  const raw = (name || "").trim();
+  const lower = raw.toLowerCase();
+  if (!lower) {
+    return {
+      width: "58mm",
+      matched: false,
+      reason: "اسم الطابعة غير معروف — تم الضبط الآمن على 58mm (يمكنك الاختبار للتأكد)",
+    };
+  }
+  if (/(80mm|pos-?80|xp-?80|tm-?t88|tm-?t20|\b80\b|802|80c)/i.test(lower)) {
+    return {
+      width: "80mm",
+      matched: true,
+      reason: `تم التعرف تلقائياً على طابعة 80mm (${raw})`,
+    };
+  }
+  if (/(58mm|pos-?58|5802|mtp-?ii|mtp-?2|\b58\b)/i.test(lower)) {
+    return {
+      width: "58mm",
+      matched: true,
+      reason: `تم التعرف تلقائياً على طابعة 58mm (${raw})`,
+    };
+  }
+  return {
+    width: "58mm",
+    matched: false,
+    reason: `الطابعة (${raw}) غير محددة المقاس — تم الضبط الآمن على 58mm، اختبر مسطرة المقاس للتأكيد`,
+  };
 }
 
 export interface SerialPortLike {
@@ -120,6 +157,24 @@ export function renderReceiptCanvas(
   const showPrices = rc?.showPricesOnCustomerCopy !== false;
   const printKitchen = rc?.printKitchenCopy !== false;
   const isDuplicate = Boolean(options.isDuplicate);
+  const copyNumber =
+    options.copyNumber ||
+    (isDuplicate ? Math.max(2, (order.printCount || order.reprintCount || 1) + 1) : order.printCount || 1);
+  const showReprintStamp = isDuplicate || copyNumber >= 2;
+  const reprintTimeStr = new Date().toLocaleTimeString("ar-EG", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const isHospitality = Boolean(order.isComp);
+  const isRejected = order.status === "rejected" && !isHospitality;
+  const isPending = order.status === "pending";
+  const statusBannerText = isHospitality
+    ? "ضيافة — 0 ج.م على حساب المطعم"
+    : isRejected
+    ? "ملغي / مرفوض"
+    : isPending
+    ? "بانتظار القبول — غير مدفوع"
+    : null;
 
   // Measure height in a first pass using a scratch canvas
   const scratch = document.createElement("canvas");
@@ -244,12 +299,26 @@ export function renderReceiptCanvas(
       : `دليفري — ${order.deliveryZone || ""}`;
 
   // ===== COPY 1: CUSTOMER RECEIPT =====
-  if (isDuplicate) {
-    addBanner("نسخة مكررة — DUPLICATE", 20);
+  if (showReprintStamp) {
+    addBanner(`*** إعادة طباعة — نسخة #${copyNumber} ***`, 18);
+    addCentered(
+      `${reprintTimeStr}${options.cashierName ? ` • الكاشير: ${options.cashierName}` : ""}`,
+      15,
+      true
+    );
+  }
+  if (statusBannerText) {
+    addBanner(statusBannerText, 17);
   }
   addCentered(restaurant.nameAr || "SofraOS", 26, true);
-  if (rc?.headerNote) {
-    addCentered(rc.headerNote, 16, false);
+  const rawHeader = (rc?.headerNote || "").trim();
+  const restName = (restaurant.nameAr || "").trim();
+  const cleanHeader =
+    rawHeader && restName && rawHeader.startsWith(restName)
+      ? rawHeader.slice(restName.length).replace(/^[\s|\-—:]+/, "").trim()
+      : rawHeader;
+  if (cleanHeader) {
+    addCentered(cleanHeader, 16, false);
   }
   addCentered(`أوردر #${order.orderNumber}`, 30, true);
   addCentered(typeLabel, 19, true);
@@ -295,29 +364,50 @@ export function renderReceiptCanvas(
       addRow("التوصيل", `${order.deliveryFee.toFixed(0)} ج.م`, 17, false);
     }
     addDivider(true);
-    addRow("الإجمالي النهائي", `${order.total.toFixed(0)} ج.م`, 24, true);
+    addRow(
+      isHospitality ? "الإجمالي (ضيافة)" : "الإجمالي النهائي",
+      `${isHospitality ? "0" : order.total.toFixed(0)} ج.م`,
+      24,
+      true
+    );
   }
 
   addSpace(6);
-  const payLabel =
-    order.paymentMethod === "cash"
-      ? "كاش"
-      : order.paymentMethod === "card"
-      ? "فيزا"
-      : "إنستاباي";
-  addCentered(`طريقة الدفع: ${payLabel}`, 16, false);
+  if (isHospitality) {
+    addCentered("ضيافة — 0 ج.م على حساب المطعم", 16, true);
+  } else if (isRejected) {
+    addCentered("ملغي / مرفوض", 16, true);
+  } else if (isPending) {
+    addCentered("بانتظار القبول — غير مدفوع", 16, true);
+  } else {
+    const payLabel =
+      order.paymentMethod === "cash"
+        ? "كاش"
+        : order.paymentMethod === "card"
+        ? "فيزا"
+        : "إنستاباي";
+    addCentered(`طريقة الدفع: ${payLabel}`, 16, false);
+  }
   if (rc?.footerNote) addCentered(rc.footerNote, 16, false);
-  if (isDuplicate) addCentered("*** نسخة مكررة ***", 16, true);
+  if (showReprintStamp) addCentered(`*** إعادة طباعة — نسخة #${copyNumber} ***`, 16, true);
 
   // ===== COPY 2: KITCHEN TICKET =====
   if (printKitchen) {
     addSpace(14);
     addDivider(true);
     addSpace(6);
-    if (isDuplicate) {
-      addBanner("نسخة مكررة — المطبخ", 18);
+    if (showReprintStamp) {
+      addBanner(`إعادة طباعة — نسخة #${copyNumber} (المطبخ)`, 17);
+      addCentered(
+        `${reprintTimeStr}${options.cashierName ? ` • ${options.cashierName}` : ""}`,
+        15,
+        true
+      );
     } else {
       addBanner("بون المطبخ — KITCHEN", 19);
+    }
+    if (statusBannerText) {
+      addBanner(statusBannerText, 16);
     }
     addCentered(`#${order.orderNumber}`, 36, true);
     addCentered(typeLabel, 20, true);
@@ -401,6 +491,60 @@ export async function buildEscPosRasterReceipt(
 ): Promise<Uint8Array> {
   const canvas = renderReceiptCanvas(order, restaurant, options);
   return canvasToEscPosRaster(canvas);
+}
+
+/**
+ * Renders a 1-click Paper-Width Calibration Ruler test slip (58mm vs 80mm).
+ */
+export function renderCalibrationRulerCanvas(
+  paperWidth: "58mm" | "80mm" = "80mm"
+): HTMLCanvasElement {
+  const width = paperWidth === "58mm" ? 384 : 576;
+  const height = 250;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "center";
+  ctx.font = '900 22px "Cairo", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("اختبار مقاس الورق — SofraOS", width / 2, 34);
+
+  ctx.font = '700 15px "Cairo", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("اختر الزر المطابق لأطول خط ظهر كاملاً بدون قص:", width / 2, 66);
+
+  // 58mm ruler line (360px inside 384px)
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(8, 105);
+  ctx.lineTo(Math.min(width - 8, 372), 105);
+  ctx.stroke();
+  ctx.font = '900 16px "Cairo", Arial, sans-serif';
+  ctx.fillText("◄─── 58mm (الخط الأول) ───►", Math.min(width / 2, 190), 130);
+
+  // 80mm ruler line (560px)
+  if (width >= 576) {
+    ctx.beginPath();
+    ctx.moveTo(8, 170);
+    ctx.lineTo(width - 8, 170);
+    ctx.stroke();
+    ctx.fillText("◄────── 80mm (الخط الثاني) ──────►", width / 2, 195);
+  } else {
+    ctx.font = '700 14px "Cairo", Arial, sans-serif';
+    ctx.fillText("الورق مضبوط على 58mm — إذا ظهر فراغ يمينه اختر 80mm", width / 2, 185);
+  }
+
+  return canvas;
+}
+
+export function buildCalibrationRulerEscPos(
+  paperWidth: "58mm" | "80mm" = "80mm"
+): Uint8Array {
+  return canvasToEscPosRaster(renderCalibrationRulerCanvas(paperWidth));
 }
 
 export function renderReceiptPngDataUrl(

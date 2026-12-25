@@ -192,7 +192,7 @@ export function PosAiMiniWidget({
   };
 
   return (
-    <div className={`no-print fixed bottom-14 right-3 ${open ? "z-[85]" : "z-30"}`}>
+    <div className={`print:hidden no-print fixed bottom-14 right-3 ${open ? "z-[85]" : "z-30"}`}>
       {!open ? (
         <button
           type="button"

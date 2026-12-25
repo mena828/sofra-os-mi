@@ -282,10 +282,23 @@ export interface Order {
   feedbackText?: string;
   printedAt?: number;
   reprintCount?: number;
+  printCount?: number;
+  kitchenPrintCount?: number;
+  printHistory?: Array<{
+    copyType: "customer" | "kitchen" | "both";
+    copyNumber: number;
+    at: number;
+    actorName?: string;
+    transport?: string;
+  }>;
   acceptedAt?: number;
   readyAt?: number;
   completedAt?: number;
   isComp?: boolean;
+  hospitalityReason?: string;
+  hospitalityNote?: string;
+  hospitalityBy?: string;
+  hospitalityAt?: number;
   cancelledByCustomer?: boolean;
   rejectionReason?: string;
 }

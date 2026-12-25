@@ -398,14 +398,14 @@ export default function LandingPage() {
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
               <Link
-                href="/m/nile-grill?table=4"
+                href="/m/nile-grill?table=4&demo=1"
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 px-6 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
               >
                 <Smartphone className="h-4 w-4" />
                 {isAr ? "افتح المنيو التفاعلي الآن" : "Open Live Menu"}
               </Link>
               <Link
-                href="/pos"
+                href="/pos?slug=nile-grill&demo=1"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-bold text-white hover:bg-white/10 transition"
               >
                 <Monitor className="h-4 w-4 text-emerald-400" />
@@ -563,7 +563,7 @@ export default function LandingPage() {
                       </div>
                     </div>
                     <Link
-                      href="/pos"
+                      href="/pos?slug=nile-grill&demo=1"
                       className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 hover:text-zinc-950 transition"
                     >
                       افتح الكاشير
@@ -645,13 +645,13 @@ export default function LandingPage() {
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Link
-                  href="/pos"
+                  href="/pos?slug=nile-grill&demo=1"
                   className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                 >
                   افتح شاشة الكاشير الآن
                 </Link>
                 <Link
-                  href="/m/nile-grill?table=4"
+                  href="/m/nile-grill?table=4&demo=1"
                   className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10 transition"
                 >
                   جرب المنيو
@@ -687,7 +687,7 @@ export default function LandingPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
             {/* 1. Customer Menu Card (2 cols) */}
             <Link
-              href="/m/nile-grill?table=4"
+              href="/m/nile-grill?table=4&demo=1"
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -719,7 +719,7 @@ export default function LandingPage() {
 
             {/* 2. Cloud POS Card (2 cols) */}
             <Link
-              href="/pos"
+              href="/pos?slug=nile-grill&demo=1"
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -750,7 +750,7 @@ export default function LandingPage() {
 
             {/* 3. Owner Dashboard Card (2 cols) */}
             <Link
-              href="/dashboard"
+              href="/dashboard?slug=nile-grill&demo=1"
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -783,7 +783,7 @@ export default function LandingPage() {
 
             {/* 4. KDS Card (3 cols) */}
             <Link
-              href="/kds"
+              href="/kds?slug=nile-grill&demo=1"
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -819,7 +819,7 @@ export default function LandingPage() {
 
             {/* 5. Queue Display Card (3 cols) */}
             <Link
-              href="/queue"
+              href="/queue?slug=nile-grill&demo=1"
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1384,10 +1384,10 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي.</p>
           <div className="flex flex-wrap items-center justify-center gap-4 font-semibold text-zinc-400">
-            <Link href="/m/nile-grill?table=4" className="hover:text-amber-400 transition-colors">المنيو</Link>
-            <Link href="/pos" className="hover:text-amber-400 transition-colors">الكاشير</Link>
-            <Link href="/dashboard" className="hover:text-amber-400 transition-colors">لوحة المدير</Link>
-            <Link href="/kds" className="hover:text-amber-400 transition-colors">المطبخ</Link>
+            <Link href="/m/nile-grill?table=4&demo=1" className="hover:text-amber-400 transition-colors">المنيو</Link>
+            <Link href="/pos?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">الكاشير</Link>
+            <Link href="/dashboard?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">لوحة المدير</Link>
+            <Link href="/kds?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">المطبخ</Link>
             <Link href="/privacy" className="hover:text-amber-400 transition-colors">سياسة الخصوصية</Link>
             <Link href="/terms" className="hover:text-amber-400 transition-colors">الشروط والأحكام</Link>
           </div>

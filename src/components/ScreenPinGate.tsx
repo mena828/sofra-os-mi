@@ -1,7 +1,8 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useSofra } from "@/lib/store";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { Lock, ShieldCheck } from "lucide-react";
@@ -13,9 +14,11 @@ interface Props {
 }
 
 function PinGateInner({ screenKey, screenTitle, children }: Props) {
+  const pathname = usePathname() || `/${screenKey}`;
   const searchParams = useSearchParams();
   const requiresPin = searchParams.get("access") === "pin";
-  const { restaurant } = useSofra();
+  const { restaurant, remoteSynced, isAuthenticated } = useSofra();
+  const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState(false);
@@ -43,6 +46,36 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
       setUnlocked(false);
     }
   }, [requiresPin, storageKey, restaurant.slug, expectedPin]);
+
+  if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin) {
+    return (
+      <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-4" dir="rtl">
+        <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-6 sm:p-8 text-center space-y-5 shadow-2xl">
+          <SofraBrandLogo className="mx-auto h-16 w-16" />
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-black text-white">{screenTitle}</h1>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              هذه الشاشة مخصصة لطاقم مطعم مسجل الدخول. يرجى تسجيل الدخول بحساب مطعمك أو تجربة النسخة التجريبية.
+            </p>
+          </div>
+          <div className="space-y-2.5 text-xs font-black">
+            <Link
+              href="/dashboard"
+              className="block w-full rounded-xl bg-amber-500 py-3 text-zinc-950 hover:brightness-110 transition"
+            >
+              تسجيل الدخول لحساب مطعمك
+            </Link>
+            <Link
+              href={`${pathname}?slug=nile-grill&demo=1`}
+              className="block w-full rounded-xl border border-white/15 bg-white/5 py-3 text-zinc-200 hover:bg-white/10 transition"
+            >
+              تجريب {screenTitle} (نايل جريل الديمو)
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!requiresPin || unlocked) {
     return <>{children}</>;

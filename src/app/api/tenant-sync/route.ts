@@ -392,6 +392,7 @@ export async function GET(req: Request) {
     configured: true,
     found: true,
     changed: true,
+    authenticated: isOwner || isAdmin,
     state: sanitizeTenantState(remote.state as Record<string, unknown>, isOwner || isAdmin),
     updatedAt: remote.updatedAt,
   });

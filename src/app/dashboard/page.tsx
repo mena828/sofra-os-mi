@@ -4483,6 +4483,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </div>
 
                     <div>
+                      {!isDemoMode && (restaurant.managerPasscode || "").trim() === "202600" && (
+                        <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/15 p-3 text-xs font-bold text-rose-200">
+                          ⚠️ تنبيه أمان: رمز المدير الحالي ما زال يطابق الرمز الافتراضي التجريبي — يرجى تغييره فوراً برمز خاص بمطعمك.
+                        </div>
+                      )}
                       <label className="block text-[11px] font-bold text-zinc-400 mb-1">
                         باسورد دخول المدير من شاشة الكاشير (أكثر من 4 أرقام/حروف)
                       </label>
@@ -4499,7 +4504,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           placeholder={
                             isHashedManagerPin(restaurant.managerPasscode)
                               ? "•••••• (محمي ومشفر)"
-                              : "أدخل رمز المدير الجديد (مثال: 202600)"
+                              : isDemoMode
+                              ? "أدخل رمز المدير الجديد (مثال: 202600)"
+                              : "أدخل رمز المدير الجديد"
                           }
                           className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-xs font-bold text-amber-400"
                         />

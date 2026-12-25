@@ -126,7 +126,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* 80mm Thermal Receipt Print Styling (--kiosk-printing compatible) */
+/* Thermal Receipt Print Styling (58mm / 80mm / --kiosk-printing compatible) */
 @media print {
   @page {
     size: 80mm auto;
@@ -138,14 +138,15 @@ input[type="number"] {
     margin: 0 !important;
     padding: 0 !important;
   }
-  .no-print {
+  .no-print,
+  .print\:hidden {
     display: none !important;
   }
   .print-only-80mm {
     display: block !important;
     max-width: 100% !important;
     margin: 0 auto !important;
-    padding: 3mm 2mm !important;
+    padding: 2mm !important;
     background: #ffffff !important;
     color: #000000 !important;
     font-size: 12px !important;

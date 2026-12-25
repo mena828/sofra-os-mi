@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
 import {
+  isOwnerOrAdminSessionActive,
   LastGuestMenuEntry,
   readLastGuestMenu,
   saveLastGuestMenu,
@@ -272,7 +273,14 @@ function CustomerMenuPage() {
 
   React.useEffect(() => {
     if (isDemoMode) {
-      setLastGuestMenu(readLastGuestMenu());
+      const fromDemoLink =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("demo") === "1";
+      if (fromDemoLink || isOwnerOrAdminSessionActive()) {
+        setLastGuestMenu(null);
+      } else {
+        setLastGuestMenu(readLastGuestMenu());
+      }
       return;
     }
     if (restaurant.slug && restaurant.slug !== "nile-grill") {
@@ -1541,10 +1549,10 @@ function CustomerMenuPage() {
       />
 
       {/* Bottom Floating Bar: Mobile-safe Dine-in / Delivery Switch + Waiter Call + Smart Cart */}
-      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#09090B]/95 backdrop-blur-xl px-2.5 sm:px-4 py-2">
-        <div className="mx-auto max-w-3xl flex items-center justify-between gap-1.5 sm:gap-2">
+      <div className="fixed bottom-0 inset-x-0 z-40 max-w-full overflow-x-hidden border-t border-white/10 bg-[#09090B]/95 backdrop-blur-xl px-2 sm:px-4 py-2">
+        <div className="mx-auto max-w-3xl flex items-center justify-between gap-1 sm:gap-2 min-w-0">
           {/* Dine-In vs Takeaway vs Delivery Switch */}
-          <div className="flex items-center rounded-xl bg-white/5 p-0.5 sm:p-1 border border-white/10 text-[10px] sm:text-xs font-bold shrink-0">
+          <div className="flex items-center rounded-xl bg-white/5 p-0.5 sm:p-1 border border-white/10 text-[10px] sm:text-xs font-bold min-w-0 overflow-x-auto no-scrollbar">
             <button
               onClick={() => setOrderType("dine-in")}
               style={
@@ -1552,11 +1560,11 @@ function CustomerMenuPage() {
                   ? { backgroundColor: restaurant.primaryColor, color: "#09090b" }
                   : undefined
               }
-              className={`flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 transition shrink-0 whitespace-nowrap ${
                 orderType === "dine-in" ? "" : "text-zinc-400"
               }`}
             >
-              <Utensils className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <Utensils className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span>{isAr ? `صالة (${tableNumber})` : `T${tableNumber}`}</span>
             </button>
             <button
@@ -1566,11 +1574,11 @@ function CustomerMenuPage() {
                   ? { backgroundColor: restaurant.primaryColor, color: "#09090b" }
                   : undefined
               }
-              className={`flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 transition shrink-0 whitespace-nowrap ${
                 orderType === "takeaway" ? "" : "text-zinc-400"
               }`}
             >
-              <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span>{isAr ? "تيك أواي" : "Takeaway"}</span>
             </button>
             <button
@@ -1585,7 +1593,7 @@ function CustomerMenuPage() {
                   ? { backgroundColor: restaurant.primaryColor, color: "#09090b" }
                   : undefined
               }
-              className={`flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 transition ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 sm:px-2.5 py-1.5 transition shrink-0 whitespace-nowrap ${
                 isDeliveryPaused
                   ? "opacity-45 cursor-not-allowed text-zinc-500"
                   : orderType === "delivery"
@@ -1593,16 +1601,16 @@ function CustomerMenuPage() {
                     : "text-zinc-400"
               }`}
             >
-              <Bike className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <Bike className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span>{isAr ? "دليفري" : "Delivery"}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {orderType === "dine-in" && (
               <button
                 onClick={() => setIsWaiterOpen(true)}
-                className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
+                className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
               >
                 <Bell className="h-3.5 w-3.5 sm:h-4 sm:w-4" style={{ color: restaurant.primaryColor }} />
                 <span className="hidden sm:inline">{isAr ? "نداء الويتر" : "Waiter"}</span>
@@ -1624,7 +1632,7 @@ function CustomerMenuPage() {
                   ? undefined
                   : { backgroundColor: restaurant.primaryColor }
               }
-              className={`flex items-center gap-1.5 rounded-xl px-3 sm:px-4 py-2 text-[11px] sm:text-sm font-extrabold shadow-lg transition shrink-0 ${
+              className={`flex items-center gap-1 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-extrabold shadow-lg transition shrink-0 whitespace-nowrap ${
                 isRestaurantClosedNow || (restaurant.deliveryPaused && orderType === "delivery")
                   ? "border border-rose-500/40 bg-rose-950/60 text-rose-200 hover:bg-rose-950/80"
                   : "text-zinc-950 hover:brightness-110"

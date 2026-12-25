@@ -261,14 +261,14 @@ function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inl
           type="button"
           onClick={() => setModalOpen(true)}
           title="معلومات الإصدار وسجل التحديثات"
-          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:border-white/25 hover:text-white transition shrink-0"
+          className="print:hidden no-print inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:border-white/25 hover:text-white transition shrink-0"
         >
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
           <span dir="ltr">v{CURRENT_VERSION}</span>
         </button>
       ) : (
         <div
-          className={`pointer-events-none fixed ${positionClass} z-[40] flex items-center gap-2`}
+          className={`print:hidden no-print pointer-events-none fixed ${positionClass} z-[40] flex items-center gap-2`}
         >
           {updateAvailable ? (
             <button
