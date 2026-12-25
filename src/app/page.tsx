@@ -301,17 +301,17 @@ export default function LandingPage() {
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           <div className="flex items-center gap-1.5 sm:gap-3">
-            <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
-            <div className="flex items-center gap-2.5 -mr-1 sm:mr-0">
+            <SofraBrandLogo className="h-10 w-10 sm:h-12 sm:w-12" />
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
               {isAr ? (
-                <SofraWordmark className="text-[24px] sm:text-[26px] -translate-y-[0.02em] sm:-translate-y-[0.06em]" />
+                <SofraWordmark className="text-[22px] sm:text-[26px] translate-y-[0.04em]" />
               ) : (
                 <span className="font-agoka text-xl sm:text-2xl leading-none tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
                   Sofra
                 </span>
               )}
               {isAr && (
-                <span className="hidden sm:inline font-agoka text-lg sm:text-[20px] leading-none translate-y-[0.08em] tracking-wide text-[#E5B85B]">
+                <span className="inline-flex items-center font-agoka text-[15px] sm:text-[20px] leading-none -translate-y-[0.04em] tracking-wide text-[#E5B85B]">
                   Sofra
                 </span>
               )}
@@ -384,8 +384,8 @@ export default function LandingPage() {
             transition={{ duration: 0.45 }}
             className="lg:col-span-6 min-w-0 space-y-6"
           >
-            <div className="flex flex-col items-center w-full lg:w-fit space-y-5">
-              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap lg:self-start lg:mr-3">
+            <div className="flex flex-col items-center w-full">
+              <div className="mb-4 sm:mb-5 mx-auto inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
@@ -395,24 +395,24 @@ export default function LandingPage() {
               </div>
 
               <h1
-                className={`font-black tracking-tight text-white ${
+                className={`font-black tracking-tight text-white overflow-visible ${
                   !isAr
                     ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.85]"
+                    ? "font-hamdy flex flex-col items-center text-center mx-auto gap-1.5 sm:gap-2.5 text-[22px] sm:text-4xl lg:text-[40px] leading-[1.85] sm:leading-[1.9]"
                     : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
                 }`}
               >
                 {isAr ? (
                   <>
-                    <span className="block">النظام السحابي</span>
-                    <span className="block">
+                    <span className="block whitespace-nowrap overflow-visible">النظام السحابي</span>
+                    <span className="block whitespace-nowrap overflow-visible">
                       المتكامل{" "}
-                      <span className="inline-block py-4 -my-4 px-3 mr-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="inline-block px-2 sm:px-3 py-1.5 overflow-visible bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         لإدارة مطعمك
                       </span>
                     </span>
-                    <span className="block">ومضاعفة مبيعاتك</span>
+                    <span className="block whitespace-nowrap overflow-visible">ومضاعفة مبيعاتك</span>
                   </>
                 ) : (
                   <>
