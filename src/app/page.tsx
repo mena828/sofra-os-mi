@@ -304,14 +304,14 @@ export default function LandingPage() {
             <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
             <div className="flex items-center gap-2.5 -mr-1 sm:mr-0">
               {isAr ? (
-                <SofraWordmark className="text-[24px] sm:text-[26px] -translate-y-[0.02em] sm:-translate-y-[0.06em]" />
+                <SofraWordmark className="text-[24px] sm:text-[26px]" />
               ) : (
                 <span className="font-agoka text-xl sm:text-2xl leading-none tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
                   Sofra
                 </span>
               )}
               {isAr && (
-                <span className="hidden sm:inline font-agoka text-lg sm:text-[20px] leading-none translate-y-[0.08em] tracking-wide text-[#E5B85B]">
+                <span className="hidden sm:inline font-agoka text-lg sm:text-[20px] leading-none translate-y-[0.16em] tracking-wide text-[#E5B85B]">
                   Sofra
                 </span>
               )}

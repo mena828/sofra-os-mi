@@ -20,7 +20,7 @@ export function SofraGlassCrest({ className = "h-11 w-11" }: { className?: strin
         viewBox="0 0 120 120"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="relative h-full w-full drop-shadow-[0_4px_12px_rgba(245,158,11,0.35)]"
+        className="relative h-full w-full translate-y-[2px] drop-shadow-[0_4px_12px_rgba(245,158,11,0.35)]"
         aria-hidden="true"
       >
         <defs>
@@ -322,7 +322,7 @@ export function SofraWordmark({
       {/* Integrated "أسوان": single unsplit Arabic word so hamza & ligatures render crisply at 1x and 2x */}
       <span
         aria-hidden="true"
-        style={{ right: "2%", width: "54%", bottom: "-0.04em" }}
+        style={{ right: "2%", width: "54%", bottom: "0em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
@@ -333,7 +333,16 @@ export function SofraWordmark({
               : "inline-block pb-[0.12em] font-black text-white whitespace-nowrap tracking-normal"
           }
         >
-          أســـوان
+          <span
+            className={
+              isDesign2
+                ? "inline-block origin-bottom scale-y-[0.83] bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+                : "inline-block origin-bottom scale-y-[0.83]"
+            }
+          >
+            أ
+          </span>
+          ســـوان
         </span>
       </span>
 
