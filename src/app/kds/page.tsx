@@ -7,6 +7,7 @@ import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { VersionBadge } from "@/components/VersionBadge";
 import { LivePulseDot } from "@/components/LivePulseDot";
+import { CashierDirectMessagesBanner } from "@/components/CashierDirectMessagesBanner";
 import { isPlanFeatureEnabled } from "@/lib/planLimits";
 import { PlatformPlansMap } from "@/lib/superAdminTypes";
 import {
@@ -266,6 +267,7 @@ function KDSInner() {
           </div>
         </div>
       </header>
+      <CashierDirectMessagesBanner role="kitchen" />
 
       {/* All-Day Production Summary Strip */}
       {allDaySummary.length > 0 && (

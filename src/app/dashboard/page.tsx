@@ -217,7 +217,20 @@ export default function OwnerDashboardPage() {
     cancellationRequests,
     shiftTimeline,
     resolveCancellationRequest,
+    cashierMessages = [],
+    deviceSessions = [],
+    sendCashierMessage,
+    revokeDeviceSession,
   } = useSofra();
+
+  const [msgKind, setMsgKind] = useState<"notice" | "approval_code">("notice");
+  const [msgText, setMsgText] = useState("");
+  const [msgScope, setMsgScope] = useState<"current_branch" | "all_branches">("current_branch");
+  const [msgExpiresMins, setMsgExpiresMins] = useState(10);
+  const [msgSending, setMsgSending] = useState(false);
+  const [msgFeedback, setMsgFeedback] = useState<string | null>(null);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -4730,6 +4743,215 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 })}
               </div>
 
+              {/* Connected Devices & Remote Session Revocation + Standalone Per-View PWAs */}
+              <div className="rounded-3xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-black text-white">الأجهزة والجلسات المتصلة</h3>
+                    <p className="text-[11px] text-zinc-400">
+                      متابعة شاشات الكاشير والمطبخ المتصلة وإنهاء أي جلسة فوراً (إصدار الجلسة الحالي: v{restaurant.sessionVersion || 1})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await revokeDeviceSession({ revokeAll: true });
+                      setExportStatus(ok ? "✓ تم تسجيل خروج جميع الأجهزة وإيقاف الجلسات فوراً" : "تعذر إنهاء الجلسات");
+                      setTimeout(() => setExportStatus(null), 3500);
+                    }}
+                    className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-black text-rose-300 hover:bg-rose-500/25 transition"
+                  >
+                    تسجيل خروج جميع الأجهزة
+                  </button>
+                </div>
+
+                {deviceSessions.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-2">
+                    لم يتم تسجيل أجهزة نشطة بعد — يتم تسجيل كل جهاز تلقائياً عند فتح الكاشير أو المطبخ.
+                  </p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {deviceSessions.map((dev) => (
+                      <div
+                        key={dev.sessionId}
+                        className={`rounded-2xl border p-3 flex items-center justify-between gap-2 text-xs ${
+                          dev.revoked
+                            ? "border-rose-500/25 bg-rose-500/5 opacity-60"
+                            : "border-white/10 bg-white/[0.03]"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-black text-white truncate">{dev.deviceLabel}</div>
+                          <div className="text-[10px] text-zinc-400">
+                            الدور: {dev.role} • آخر ظهور:{" "}
+                            {new Date(dev.lastSeenAt).toLocaleString("ar-EG")}
+                          </div>
+                        </div>
+                        {dev.revoked ? (
+                          <span className="rounded-lg bg-rose-500/20 px-2 py-1 text-[10px] font-black text-rose-300 shrink-0">
+                            منتهية
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void revokeDeviceSession({ sessionId: dev.sessionId })}
+                            className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[10px] font-black text-rose-300 hover:bg-rose-500/25 shrink-0"
+                          >
+                            إنهاء جلسة هذا الجهاز
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Per-View Standalone PWAs */}
+                <div className="pt-3 border-t border-white/10 space-y-2">
+                  <div className="text-xs font-black text-amber-300">
+                    تثبيت كل شاشة كتطبيق مستقل (Standalone Per-View PWA)
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    {[
+                      { label: "تطبيق الكاشير (POS)", href: "/pos", manifest: "/api/manifest?screen=pos" },
+                      { label: "تطبيق المطبخ (KDS)", href: "/kds", manifest: "/api/manifest?screen=kds" },
+                      { label: "شاشة الانتظار (Queue)", href: "/queue", manifest: "/api/manifest?screen=queue" },
+                      { label: "لوحة المدير (Admin)", href: "/dashboard", manifest: "/api/manifest?screen=dashboard" },
+                    ].map((app) => (
+                      <a
+                        key={app.href}
+                        href={app.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-center font-bold text-emerald-200 hover:bg-emerald-500/20 transition"
+                      >
+                        {app.label}
+                      </a>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    افتح رابط الشاشة المطلوبة واضغط «تثبيت التطبيق» في Chrome/Edge. على iPhone/iPad (Safari): اضغط زر المشاركة (Share) ثم «إضافة إلى الشاشة الرئيسية».
+                  </p>
+                </div>
+              </div>
+
+              {/* Historical sofra_orders Reporting & UTF-8 BOM CSV / JSON Export */}
+              <div className="rounded-3xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-white">تصدير التقارير والنسخ الاحتياطي (CSV / JSON)</h3>
+                    <p className="text-[11px] text-zinc-400">
+                      تصدير سجل الطلبات التاريخي من جدول <code className="text-amber-300">sofra_orders</code> (متوافق مع Excel العربي UTF-8 BOM)
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={exportLoading}
+                      onClick={async () => {
+                        setExportLoading(true);
+                        setExportStatus(null);
+                        try {
+                          let exportOrders = orders;
+                          if (!isDemoMode) {
+                            const res = await fetch(
+                              `/api/tenant-sync?slug=${encodeURIComponent(restaurant.slug)}&action=history`,
+                              { cache: "no-store" }
+                            );
+                            if (res.ok) {
+                              const d = await res.json();
+                              if (Array.isArray(d?.orders) && d.orders.length > 0) {
+                                exportOrders = d.orders;
+                              }
+                            }
+                          }
+                          const esc = (v: unknown) => {
+                            const s = String(v ?? "").replace(/"/g, '""');
+                            return /^[=+\-@]/.test(s) ? `"'${s}"` : `"${s}"`;
+                          };
+                          const header = ["رقم الطلب", "التاريخ", "النوع", "الحالة", "الدفع", "المجموع", "الضريبة", "الخدمة", "التوصيل", "الإجمالي", "ملاحظات"].map(esc).join(",");
+                          const rows = exportOrders.map((o) =>
+                            [
+                              o.orderNumber,
+                              new Date(o.createdAt).toLocaleString("ar-EG"),
+                              o.type,
+                              o.status,
+                              o.paymentMethod,
+                              o.subtotal,
+                              o.vatAmount,
+                              o.serviceAmount,
+                              o.deliveryFee,
+                              o.total,
+                              o.generalNotes || "",
+                            ].map(esc).join(",")
+                          );
+                          const csv = "\uFEFF" + [header, ...rows].join("\r\n");
+                          const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `sofra-${restaurant.slug}-orders.csv`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          setExportStatus(`✓ تم تصدير ${exportOrders.length} طلب بصيغة CSV (UTF-8 BOM)`);
+                        } finally {
+                          setExportLoading(false);
+                        }
+                      }}
+                      className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-black text-emerald-300 hover:bg-emerald-500/25 transition"
+                    >
+                      تصدير الطلبات CSV (Excel)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exportLoading}
+                      onClick={async () => {
+                        setExportLoading(true);
+                        setExportStatus(null);
+                        try {
+                          let exportOrders = orders;
+                          if (!isDemoMode) {
+                            const res = await fetch(
+                              `/api/tenant-sync?slug=${encodeURIComponent(restaurant.slug)}&action=history`,
+                              { cache: "no-store" }
+                            );
+                            if (res.ok) {
+                              const d = await res.json();
+                              if (Array.isArray(d?.orders) && d.orders.length > 0) {
+                                exportOrders = d.orders;
+                              }
+                            }
+                          }
+                          const payload = {
+                            exportedAt: new Date().toISOString(),
+                            restaurant: { slug: restaurant.slug, nameAr: restaurant.nameAr, plan: restaurant.plan },
+                            menuItems,
+                            orders: exportOrders,
+                            shiftExpenses: shift.expenses || [],
+                            shiftHistory: shift.shiftHistory || [],
+                          };
+                          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `sofra-${restaurant.slug}-backup.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          setExportStatus(`✓ تم تصدير النسخة الاحتياطية JSON (${exportOrders.length} طلب)`);
+                        } finally {
+                          setExportLoading(false);
+                        }
+                      }}
+                      className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-black text-sky-300 hover:bg-sky-500/25 transition"
+                    >
+                      نسخة احتياطية كاملة JSON
+                    </button>
+                  </div>
+                </div>
+                {exportStatus && (
+                  <p className="text-xs font-bold text-emerald-300">{exportStatus}</p>
+                )}
+              </div>
+
               {/* Owner Account & Security (Email Verify, Change Email, Change Password) */}
               <OwnerAccountSecurityCard
                 slug={restaurant.slug}
@@ -7473,6 +7695,159 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
 
             <div className="space-y-2.5">
+              {/* Direct Owner -> Cashier Messaging Composer */}
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-emerald-300">رسائل مباشرة للكاشير والمطبخ</span>
+                  <span className="text-[10px] text-zinc-400">تصل فوراً بالـ Realtime + Web Push</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setMsgKind("notice")}
+                    className={`rounded-xl py-1.5 font-bold border ${
+                      msgKind === "notice"
+                        ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                        : "border-white/10 bg-zinc-950 text-zinc-400"
+                    }`}
+                  >
+                    تنبيه / تعليمات تشغيل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMsgKind("approval_code")}
+                    className={`rounded-xl py-1.5 font-bold border ${
+                      msgKind === "approval_code"
+                        ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                        : "border-white/10 bg-zinc-950 text-zinc-400"
+                    }`}
+                  >
+                    كود موافقة (4 أرقام)
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setMsgScope("current_branch")}
+                    className={`rounded-lg px-2.5 py-1 font-bold border ${
+                      msgScope === "current_branch"
+                        ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                        : "border-white/10 bg-zinc-950 text-zinc-400"
+                    }`}
+                  >
+                    هذا الفرع فقط
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMsgScope("all_branches")}
+                    className={`rounded-lg px-2.5 py-1 font-bold border ${
+                      msgScope === "all_branches"
+                        ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                        : "border-white/10 bg-zinc-950 text-zinc-400"
+                    }`}
+                  >
+                    جميع الفروع التابعة لي
+                  </button>
+                  {msgScope === "all_branches" && (!restaurant.branches || restaurant.branches.length <= 1) && (
+                    <span className="text-[10px] text-zinc-400">(يوجد فرع واحد فقط حالياً)</span>
+                  )}
+                </div>
+
+                {msgKind === "approval_code" && (
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="text-zinc-300">صلاحية الكود:</span>
+                    {[5, 10, 15].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMsgExpiresMins(m)}
+                        className={`rounded-lg px-2 py-0.5 font-bold border ${
+                          msgExpiresMins === m
+                            ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                            : "border-white/10 bg-zinc-950 text-zinc-400"
+                        }`}
+                      >
+                        {m} د
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={msgText}
+                    onChange={(e) => setMsgText(e.target.value)}
+                    placeholder={
+                      msgKind === "approval_code"
+                        ? "مثال: موافقة خصم أو إلغاء طلب..."
+                        : "اكتب رسالة فورية للكاشير..."
+                    }
+                    className="flex-1 rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={msgSending || !msgText.trim()}
+                    onClick={async () => {
+                      setMsgSending(true);
+                      setMsgFeedback(null);
+                      const ok = await sendCashierMessage({
+                        kind: msgKind,
+                        message: msgText.trim(),
+                        targetScope: msgScope,
+                        expiresInMinutes: msgExpiresMins,
+                        senderName: restaurant.ownerName || restaurant.nameAr,
+                      });
+                      setMsgSending(false);
+                      if (ok) {
+                        setMsgText("");
+                        setMsgFeedback("✓ تم إرسال الرسالة للشاشات بنجاح");
+                      } else {
+                        setMsgFeedback("تعذر الإرسال — تأكد من تسجيل الدخول");
+                      }
+                    }}
+                    className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 disabled:opacity-40"
+                  >
+                    إرسال
+                  </button>
+                </div>
+                {msgFeedback && <p className="text-[11px] font-bold text-emerald-300">{msgFeedback}</p>}
+
+                {cashierMessages.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-white/10 max-h-40 overflow-y-auto">
+                    {cashierMessages.slice(0, 5).map((cm) => (
+                      <div
+                        key={cm.id}
+                        className="rounded-xl border border-white/10 bg-black/35 px-2.5 py-2 text-[11px] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-white block truncate">
+                            {cm.kind === "approval_code" ? `[كود ${cm.approvalCode}] ` : ""}
+                            {cm.message}
+                          </span>
+                          <span className="text-[10px] text-zinc-400">
+                            {cm.targetScope === "all_branches" ? "جميع الفروع" : "هذا الفرع"} •{" "}
+                            {new Date(cm.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black ${
+                            cm.readAt
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : cm.deliveredAt
+                                ? "bg-sky-500/20 text-sky-300"
+                                : "bg-white/10 text-zinc-300"
+                          }`}
+                        >
+                          {cm.readAt ? "تمت القراءة ✓✓" : cm.deliveredAt ? "وصلت ✓" : "تم الإرسال"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {restaurant.directNotice?.message && (
                 <div className="rounded-2xl border border-sky-400/35 bg-sky-500/10 p-3.5 space-y-1">
                   <div className="flex items-center justify-between text-[10px] font-black text-sky-300">

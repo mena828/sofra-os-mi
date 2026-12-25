@@ -29,20 +29,26 @@ export async function GET(req: Request) {
     name = "سُفرة POS — الكاشير السحابي";
     shortName = "سُفرة POS";
     startUrl = "/pos";
-    scope = "/";
+    scope = "/pos";
     id = "/pos";
   } else if (screen === "dashboard") {
     name = "سُفرة — لوحة تحكم المدير";
     shortName = "إدارة سُفرة";
     startUrl = "/dashboard";
-    scope = "/";
+    scope = "/dashboard";
     id = "/dashboard";
   } else if (screen === "kds") {
     name = "سُفرة KDS — شاشة المطبخ";
     shortName = "مطبخ سُفرة";
     startUrl = "/kds";
-    scope = "/";
+    scope = "/kds";
     id = "/kds";
+  } else if (screen === "queue") {
+    name = "سُفرة Queue — شاشة الانتظار";
+    shortName = "انتظار سُفرة";
+    startUrl = "/queue";
+    scope = "/queue";
+    id = "/queue";
   } else if (screen === "admin") {
     name = "سُفرة — لوحة تحكم المطور";
     shortName = "Sofra Admin";

@@ -97,7 +97,10 @@ export async function sendSofraEmail({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: process.env.RESEND_FROM_EMAIL || `${senderName} <onboarding@resend.dev>`,
+          from:
+            process.env.EMAIL_FROM ||
+            process.env.RESEND_FROM_EMAIL ||
+            `${senderName} <onboarding@resend.dev>`,
           to: [to],
           subject,
           html,

@@ -153,6 +153,8 @@ export interface RestaurantConfig {
     capturedAt: number;
     rule: Record<string, unknown>;
   };
+  /** Bumped when owner revokes all active cashier/device sessions */
+  sessionVersion?: number;
   usage?: {
     monthKey: string;
     aiImagesUsed: number;
@@ -462,6 +464,32 @@ export interface ShiftTimelineEvent {
   actorName?: string;
   atIso: string;
   needsReview?: boolean;
+}
+
+export interface CashierDirectMessage {
+  id: string;
+  title?: string;
+  message: string;
+  kind: "notice" | "approval_code";
+  approvalCode?: string;
+  expiresAt?: number;
+  targetScope: "current_branch" | "all_branches";
+  targetBranchSlugs?: string[];
+  senderName: string;
+  createdAt: number;
+  deliveredAt?: number;
+  readAt?: number;
+  readBy?: string;
+}
+
+export interface ConnectedDeviceSession {
+  sessionId: string;
+  deviceLabel: string;
+  role: "owner" | "cashier" | "kitchen" | "queue";
+  sessionVersion: number;
+  lastSeenAt: number;
+  revoked?: boolean;
+  revokedAt?: number;
 }
 
 export interface PosApprovalCodeRecord {

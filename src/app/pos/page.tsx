@@ -19,6 +19,7 @@ import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
+import { CashierDirectMessagesBanner } from "@/components/CashierDirectMessagesBanner";
 import { PosAiMiniWidget } from "@/components/PosAiMiniWidget";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
@@ -1152,6 +1153,7 @@ function CloudPOSInner() {
         copyNumber={printCopyNumber}
         cashierName={shift.cashierName}
       />
+      <CashierDirectMessagesBanner role="cashier" />
 
       <ImpersonationBanner restaurantName={restaurant.nameAr} role="pos" />
 

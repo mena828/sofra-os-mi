@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import {
   checkDuplicateOwner,
+  fetchOrdersFromTable,
   fetchTenantState,
+  findSiblingBranchSlugsByEmail,
   isSupabaseConfigured,
   upsertOrdersBatch,
   upsertTenantState,
 } from "@/lib/supabaseRest";
+import { publishRealtimeConfigEvent } from "@/lib/realtimeBus";
 import {
   createSessionToken,
   hashPassword,
@@ -14,7 +17,12 @@ import {
 } from "@/lib/security";
 import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
 import { sendWebPushToSubscriptions } from "@/lib/webPush";
-import { PushSubscriptionRecord, RestaurantConfig } from "@/lib/types";
+import {
+  CashierDirectMessage,
+  ConnectedDeviceSession,
+  PushSubscriptionRecord,
+  RestaurantConfig,
+} from "@/lib/types";
 import { enforceServerPlanLimit } from "@/lib/planLimits";
 
 const SLUG_RE = /^[a-z0-9-]{2,64}$/;
@@ -390,12 +398,41 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const slug = searchParams.get("slug") || "nile-grill";
   const since = searchParams.get("since") || "";
+  const actionParam = searchParams.get("action") || "";
 
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ configured: false, found: false });
   }
   if (slug === "nile-grill") {
     return NextResponse.json({ configured: true, found: false, isDemo: true });
+  }
+
+  if (actionParam === "history") {
+    const cookieHeader = req.headers.get("cookie");
+    const isOwner = verifySessionToken(cookieHeader, slug);
+    const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
+    if (!isOwner && !isAdmin) {
+      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
+    const [tableOrders, remote] = await Promise.all([
+      fetchOrdersFromTable<OrderLike>(slug, 500),
+      fetchTenantState<TenantSyncState>(slug),
+    ]);
+    const jsonOrders = Array.isArray(remote?.state?.orders) ? remote.state.orders : [];
+    const byId = new Map<string, OrderLike>();
+    for (const o of tableOrders) {
+      if (o?.id) byId.set(o.id, o);
+    }
+    for (const o of jsonOrders) {
+      if (o?.id && !byId.has(o.id)) byId.set(o.id, o);
+    }
+    const merged = Array.from(byId.values()).sort(
+      (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+    );
+    return NextResponse.json(
+      { ok: true, source: "sofra_orders+json_fallback", count: merged.length, orders: merged },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
   const remote = await fetchTenantState(slug);
   if (!remote) {
@@ -432,11 +469,38 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
     }
-    const { slug, state, action, online } = body as {
+    const {
+      slug,
+      state,
+      action,
+      online,
+      expectedUpdatedAt,
+      deviceSessionId,
+      deviceLabel,
+      deviceRole,
+      clientSessionVersion,
+      messagePayload,
+      messageId,
+      ackType,
+      readBy,
+      revokeSessionId,
+      revokeAll,
+    } = body as {
       slug?: string;
       state?: unknown;
       action?: string;
       online?: boolean;
+      expectedUpdatedAt?: string;
+      deviceSessionId?: string;
+      deviceLabel?: string;
+      deviceRole?: "owner" | "cashier" | "kitchen" | "queue";
+      clientSessionVersion?: number;
+      messagePayload?: Partial<CashierDirectMessage>;
+      messageId?: string;
+      ackType?: "delivered" | "read";
+      readBy?: string;
+      revokeSessionId?: string;
+      revokeAll?: boolean;
     };
     if (!slug) {
       return NextResponse.json({ error: "Missing slug" }, { status: 400 });
@@ -477,14 +541,168 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: true, ok, ts: now });
     }
 
-    if (!state || typeof state !== "object") {
-      return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
-    }
-
     const cookieHeader = req.headers.get("cookie");
     const isOwner = verifySessionToken(cookieHeader, slug);
     const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
     const isAuthenticated = isOwner || isAdmin;
+
+    if (action === "register_session") {
+      if (!isAuthenticated) {
+        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const existing = await fetchTenantState<TenantSyncState>(slug);
+      if (!existing?.state) return NextResponse.json({ ok: false }, { status: 404 });
+      const sessions = Array.isArray((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions)
+        ? ((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions as ConnectedDeviceSession[])
+        : [];
+      const curVer = Number((existing.state.restaurant as { sessionVersion?: number } | undefined)?.sessionVersion) || 1;
+      const existingEntry = sessions.find((s) => s.sessionId === deviceSessionId);
+      if (existingEntry?.revoked || (typeof clientSessionVersion === "number" && clientSessionVersion < curVer)) {
+        return NextResponse.json(
+          { ok: false, sessionRevoked: true, error: "تم إنهاء جلسة هذا الجهاز من قِبل المدير" },
+          { status: 401 }
+        );
+      }
+      if (deviceSessionId) {
+        const nextSession: ConnectedDeviceSession = {
+          sessionId: String(deviceSessionId).slice(0, 80),
+          deviceLabel: String(deviceLabel || "جهاز كاشير").slice(0, 80),
+          role: deviceRole || "cashier",
+          sessionVersion: curVer,
+          lastSeenAt: Date.now(),
+          revoked: false,
+        };
+        const merged = [nextSession, ...sessions.filter((s) => s.sessionId !== deviceSessionId)].slice(0, 25);
+        await upsertTenantState(slug, { ...existing.state, deviceSessions: merged }, existing.updatedAt);
+      }
+      return NextResponse.json({ ok: true, sessionVersion: curVer });
+    }
+
+    if (action === "revoke_session") {
+      if (!isAuthenticated) {
+        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const existing = await fetchTenantState<TenantSyncState>(slug);
+      if (!existing?.state?.restaurant) return NextResponse.json({ ok: false }, { status: 404 });
+      const sessions = Array.isArray((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions)
+        ? ((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions as ConnectedDeviceSession[])
+        : [];
+      const curVer = Number((existing.state.restaurant as { sessionVersion?: number }).sessionVersion) || 1;
+      const now = Date.now();
+      let nextVer = curVer;
+      let nextSessions = sessions;
+      if (revokeAll) {
+        nextVer = curVer + 1;
+        nextSessions = sessions.map((s) => ({ ...s, revoked: true, revokedAt: now }));
+      } else if (revokeSessionId) {
+        nextSessions = sessions.map((s) =>
+          s.sessionId === revokeSessionId ? { ...s, revoked: true, revokedAt: now } : s
+        );
+      }
+      const ok = await upsertTenantState(
+        slug,
+        {
+          ...existing.state,
+          restaurant: { ...existing.state.restaurant, sessionVersion: nextVer },
+          deviceSessions: nextSessions,
+        },
+        existing.updatedAt
+      );
+      if (ok) {
+        void publishRealtimeConfigEvent("session_revoked", slug);
+      }
+      return NextResponse.json({ ok, sessionVersion: nextVer });
+    }
+
+    if (action === "send_cashier_message") {
+      if (!isAuthenticated) {
+        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const existing = await fetchTenantState<TenantSyncState>(slug);
+      if (!existing?.state?.restaurant) return NextResponse.json({ ok: false }, { status: 404 });
+      const now = Date.now();
+      const scope = messagePayload?.targetScope === "all_branches" ? "all_branches" : "current_branch";
+      const ownerEmail = String(existing.state.restaurant.ownerEmail || "").trim().toLowerCase();
+      let targetSlugs = [slug];
+      if (scope === "all_branches") {
+        const branchSlugs = Array.isArray((existing.state.restaurant as { branches?: Array<{ slug?: string }> }).branches)
+          ? ((existing.state.restaurant as { branches?: Array<{ slug?: string }> }).branches || [])
+              .map((b) => b.slug)
+              .filter((s): s is string => Boolean(s && SLUG_RE.test(s)))
+          : [];
+        const emailSiblings = ownerEmail ? await findSiblingBranchSlugsByEmail(ownerEmail) : [];
+        targetSlugs = Array.from(new Set([slug, ...branchSlugs, ...emailSiblings]));
+      }
+
+      const msgRecord: CashierDirectMessage = {
+        id: `cmsg-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        title: messagePayload?.title?.trim() || (messagePayload?.kind === "approval_code" ? "كود موافقة لمرة واحدة" : "رسالة من الإدارة"),
+        message: String(messagePayload?.message || "").trim().slice(0, 500),
+        kind: messagePayload?.kind === "approval_code" ? "approval_code" : "notice",
+        approvalCode: messagePayload?.kind === "approval_code"
+          ? String(messagePayload?.approvalCode || Math.floor(1000 + Math.random() * 9000))
+          : undefined,
+        expiresAt: typeof messagePayload?.expiresAt === "number" ? messagePayload.expiresAt : undefined,
+        targetScope: scope,
+        targetBranchSlugs: targetSlugs,
+        senderName: String(messagePayload?.senderName || existing.state.restaurant.nameAr || "المدير"),
+        createdAt: now,
+      };
+
+      for (const tSlug of targetSlugs) {
+        const tRemote = tSlug === slug ? existing : await fetchTenantState<TenantSyncState>(tSlug);
+        if (!tRemote?.state) continue;
+        const prevMsgs = Array.isArray((tRemote.state as { cashierMessages?: CashierDirectMessage[] }).cashierMessages)
+          ? ((tRemote.state as { cashierMessages?: CashierDirectMessage[] }).cashierMessages as CashierDirectMessage[])
+          : [];
+        const okSave = await upsertTenantState(
+          tSlug,
+          { ...tRemote.state, cashierMessages: [msgRecord, ...prevMsgs].slice(0, 40) },
+          tRemote.updatedAt
+        );
+        if (okSave) {
+          void publishRealtimeConfigEvent("direct_notice", tSlug);
+          const subs = Array.isArray(tRemote.state.pushSubscriptions) ? tRemote.state.pushSubscriptions : [];
+          if (subs.length > 0) {
+            void sendWebPushToSubscriptions(subs, {
+              title: msgRecord.title || "رسالة جديدة للكاشير",
+              body: msgRecord.kind === "approval_code"
+                ? `${msgRecord.message} (كود الموافقة جاهز على شاشة الكاشير)`
+                : msgRecord.message,
+              url: "/pos",
+              tag: `sofra-cmsg-${msgRecord.id}`,
+            });
+          }
+        }
+      }
+      return NextResponse.json({ ok: true, message: msgRecord, targetSlugs });
+    }
+
+    if (action === "ack_cashier_message") {
+      if (!isAuthenticated || !messageId) {
+        return NextResponse.json({ ok: false }, { status: 400 });
+      }
+      const existing = await fetchTenantState<TenantSyncState>(slug);
+      if (!existing?.state) return NextResponse.json({ ok: false }, { status: 404 });
+      const prevMsgs = Array.isArray((existing.state as { cashierMessages?: CashierDirectMessage[] }).cashierMessages)
+        ? ((existing.state as { cashierMessages?: CashierDirectMessage[] }).cashierMessages as CashierDirectMessage[])
+        : [];
+      const now = Date.now();
+      const nextMsgs = prevMsgs.map((m) => {
+        if (m.id !== messageId) return m;
+        if (ackType === "read") {
+          return { ...m, deliveredAt: m.deliveredAt || now, readAt: m.readAt || now, readBy: readBy || m.readBy || "كاشير" };
+        }
+        return { ...m, deliveredAt: m.deliveredAt || now };
+      });
+      const ok = await upsertTenantState(slug, { ...existing.state, cashierMessages: nextMsgs }, existing.updatedAt);
+      if (ok) void publishRealtimeConfigEvent("direct_notice", slug);
+      return NextResponse.json({ ok });
+    }
+
+    if (!state || typeof state !== "object") {
+      return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
+    }
 
     const incoming = state as TenantSyncState;
     const existing = await fetchTenantState<TenantSyncState>(slug);
@@ -716,11 +934,49 @@ export async function POST(req: Request) {
       if (ok) {
         upsertOrdersBatch(slug, mergedOrders as Parameters<typeof upsertOrdersBatch>[1]).catch(() => {});
         void fireCustomerEventWebPush(slug, existing.state, stateToSave);
+        void publishRealtimeConfigEvent("tenant_sync", slug);
       }
       return NextResponse.json({ configured: true, ok });
     }
 
     // Case 3: Authenticated Owner / Staff / Super Admin
+    // Enforce server-side device/session revocation (401)
+    if (!isAdmin) {
+      const devId = deviceSessionId || req.headers.get("x-sofra-device-id") || "";
+      const rawVer = clientSessionVersion ?? Number(req.headers.get("x-sofra-session-version") || "0");
+      const serverVer = Number((existing.state.restaurant as { sessionVersion?: number } | undefined)?.sessionVersion) || 1;
+      const sessions = Array.isArray((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions)
+        ? ((existing.state as { deviceSessions?: ConnectedDeviceSession[] }).deviceSessions as ConnectedDeviceSession[])
+        : [];
+      const devEntry = devId ? sessions.find((s) => s.sessionId === devId) : undefined;
+      if (devEntry?.revoked || (rawVer > 0 && rawVer < serverVer)) {
+        return NextResponse.json(
+          { ok: false, sessionRevoked: true, error: "تم إنهاء جلسة هذا الجهاز من قِبل المدير" },
+          { status: 401 }
+        );
+      }
+    }
+
+    // Optimistic Conflict Guard: if expectedUpdatedAt is supplied and server has a newer revision with conflicting order edits
+    if (expectedUpdatedAt && existing.updatedAt && expectedUpdatedAt !== existing.updatedAt) {
+      const exOrders = new Map((existing.state.orders || []).map((o) => [o.id, o]));
+      const inOrders = Array.isArray(incoming.orders) ? incoming.orders : [];
+      const hasOrderConflict = inOrders.some((io) => {
+        const eo = io.id ? exOrders.get(io.id) : undefined;
+        return eo && (eo.status !== io.status || (eo.items?.length || 0) !== (io.items?.length || 0));
+      });
+      if (hasOrderConflict) {
+        return NextResponse.json(
+          {
+            ok: false,
+            conflict: true,
+            serverUpdatedAt: existing.updatedAt,
+            error: "تم تعديل الطلب من جهاز آخر — جاري تحديث أحدث نسخة",
+          },
+          { status: 409 }
+        );
+      }
+    }
     if (!isAdmin && existing.state.restaurant && incoming.restaurant) {
       const itemsCount = Array.isArray(incoming.menuItems) ? incoming.menuItems.length : undefined;
       const prevItemsCount = Array.isArray(existing.state.menuItems) ? existing.state.menuItems.length : 0;
@@ -822,6 +1078,10 @@ export async function POST(req: Request) {
                 ...(existing.state.restaurant.featureFlags !== undefined
                   ? { featureFlags: existing.state.restaurant.featureFlags }
                   : {}),
+                ...(existing.state.restaurant.sessionVersion !== undefined &&
+                incoming.restaurant.sessionVersion === undefined
+                  ? { sessionVersion: existing.state.restaurant.sessionVersion }
+                  : {}),
               }
             : {}),
           ...(bestHb > 0 ? { cashierHeartbeatAt: bestHb } : {}),
@@ -833,6 +1093,14 @@ export async function POST(req: Request) {
         ...(Array.isArray(existing.state.pushSubscriptions)
           ? { pushSubscriptions: existing.state.pushSubscriptions }
           : {}),
+        ...(Array.isArray((existing.state as { cashierMessages?: unknown[] }).cashierMessages) &&
+        !Array.isArray((incoming as { cashierMessages?: unknown[] }).cashierMessages)
+          ? { cashierMessages: (existing.state as { cashierMessages?: unknown[] }).cashierMessages }
+          : {}),
+        ...(Array.isArray((existing.state as { deviceSessions?: unknown[] }).deviceSessions) &&
+        !Array.isArray((incoming as { deviceSessions?: unknown[] }).deviceSessions)
+          ? { deviceSessions: (existing.state as { deviceSessions?: unknown[] }).deviceSessions }
+          : {}),
       };
     }
 
@@ -840,6 +1108,9 @@ export async function POST(req: Request) {
     if (ok && Array.isArray(stateToSave.orders)) {
       upsertOrdersBatch(slug, stateToSave.orders as Parameters<typeof upsertOrdersBatch>[1]).catch(() => {});
       void fireCustomerEventWebPush(slug, existing.state, stateToSave);
+    }
+    if (ok) {
+      void publishRealtimeConfigEvent("tenant_sync", slug);
     }
     return NextResponse.json({ configured: true, ok });
   } catch {

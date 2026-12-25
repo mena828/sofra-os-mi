@@ -387,6 +387,45 @@ export async function upsertOrdersBatch(
   }
 }
 
+export async function fetchOrdersFromTable<T = Record<string, unknown>>(
+  tenantSlug: string,
+  limit = 500
+): Promise<T[]> {
+  if (!isSupabaseConfigured() || !tenantSlug) return [];
+  try {
+    const safeLimit = Math.min(Math.max(1, limit), 1000);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_orders?tenant_slug=eq.${encodeURIComponent(tenantSlug)}&select=payload&order=created_at.desc&limit=${safeLimit}`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as Array<{ payload?: T }>;
+    return rows.map((r) => r.payload).filter((p): p is T => Boolean(p && typeof p === "object"));
+  } catch {
+    return [];
+  }
+}
+
+export async function findSiblingBranchSlugsByEmail(ownerEmail: string): Promise<string[]> {
+  const clean = (ownerEmail || "").trim().toLowerCase();
+  if (!isSupabaseConfigured() || !clean) return [];
+  try {
+    const all = await fetchAllTenants<{ restaurant?: { ownerEmail?: string; is_demo?: boolean } }>();
+    return all
+      .filter(
+        (t) =>
+          t.slug &&
+          t.slug !== "nile-grill" &&
+          t.slug !== "__sofra_super_admin__" &&
+          !t.state?.restaurant?.is_demo &&
+          (t.state?.restaurant?.ownerEmail || "").trim().toLowerCase() === clean
+      )
+      .map((t) => t.slug);
+  } catch {
+    return [];
+  }
+}
+
 export async function insertSecurityEvent(params: {
   id: string;
   tenantSlug?: string | null;

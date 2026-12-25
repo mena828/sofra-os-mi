@@ -4,6 +4,8 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 import {
   CancellationRequest,
+  CashierDirectMessage,
+  ConnectedDeviceSession,
   MenuCategory,
   MenuItem,
   Order,
@@ -216,6 +218,8 @@ interface PersistedState {
   nextOrderNumber: number;
   cancellationRequests?: CancellationRequest[];
   shiftTimeline?: ShiftTimelineEvent[];
+  cashierMessages?: CashierDirectMessage[];
+  deviceSessions?: ConnectedDeviceSession[];
 }
 
 interface SofraContextValue extends PersistedState {
@@ -304,6 +308,31 @@ interface SofraContextValue extends PersistedState {
   isOnline: boolean;
   pendingCount: number;
   syncNow: () => Promise<void>;
+  conflictNotice: string | null;
+  clearConflictNotice: () => void;
+  sessionRevokedNotice: string | null;
+  sendCashierMessage: (payload: {
+    title?: string;
+    message: string;
+    kind: "notice" | "approval_code";
+    approvalCode?: string;
+    expiresInMinutes?: number;
+    targetScope: "current_branch" | "all_branches";
+    senderName?: string;
+  }) => Promise<boolean>;
+  ackCashierMessage: (
+    messageId: string,
+    ackType: "delivered" | "read",
+    readBy?: string
+  ) => Promise<void>;
+  registerCurrentDeviceSession: (
+    role: "owner" | "cashier" | "kitchen" | "queue",
+    deviceLabel?: string
+  ) => Promise<void>;
+  revokeDeviceSession: (params: {
+    sessionId?: string;
+    revokeAll?: boolean;
+  }) => Promise<boolean>;
 }
 
 const initialPersistedState: PersistedState = {
@@ -322,6 +351,8 @@ const initialPersistedState: PersistedState = {
   nextOrderNumber: 103,
   cancellationRequests: [],
   shiftTimeline: [],
+  cashierMessages: [],
+  deviceSessions: [],
 };
 
 const SofraContext = createContext<SofraContextValue | null>(null);
@@ -391,8 +422,24 @@ export function playNotificationChime(type: "order" | "waiter" | "ready" = "orde
   }
 }
 
+function getOrCreateDeviceSessionId(): string {
+  if (typeof window === "undefined") return "ssr";
+  try {
+    const existing = localStorage.getItem("sofra_device_session_id");
+    if (existing) return existing;
+    const created = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem("sofra_device_session_id", created);
+    return created;
+  } catch {
+    return `dev-${Date.now().toString(36)}`;
+  }
+}
+
 export function SofraProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(initialPersistedState);
+  const [conflictNotice, setConflictNotice] = useState<string | null>(null);
+  const [sessionRevokedNotice, setSessionRevokedNotice] = useState<string | null>(null);
+  const clearConflictNotice = useCallback(() => setConflictNotice(null), []);
   const [hydrated, setHydrated] = useState(false);
   const [remoteSynced, setRemoteSynced] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -623,8 +670,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   // BroadcastChannel + storage event + Supabase Cloud Realtime Sync
   useEffect(() => {
     if (!hydrated) return;
-    if (isDemoRestaurant(state.restaurant)) return;
     const currentSlug = state.restaurant.slug;
+    const isDemo = isDemoRestaurant(state.restaurant);
     let channel: BroadcastChannel | null = null;
     try {
       channel = new BroadcastChannel(`${CHANNEL_NAME}_${currentSlug}`);
@@ -654,6 +701,13 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       }
     };
     window.addEventListener("storage", onStorage);
+
+    if (isDemo) {
+      return () => {
+        window.removeEventListener("storage", onStorage);
+        channel?.close();
+      };
+    }
 
     // 1. True Supabase Realtime WebSocket push (<100ms, ~95% less bandwidth)
     let ws: WebSocket | null = null;
@@ -845,7 +899,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
     const onVisibilityOrOnline = () => {
       if (isVisibleAndOnline()) {
-        void syncOnce();
+        void syncOnce(true);
       } else {
         clearFallbackTimer();
       }
@@ -855,7 +909,16 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("offline", onVisibilityOrOnline);
 
     const unsubscribeBus = subscribeRealtimeConfig(
-      () => {
+      (ev) => {
+        if (ev.topic === "session_revoked") {
+          setSessionRevokedNotice("تم إنهاء جلسة هذا الجهاز من قِبل المدير — يرجى إعادة التحقق.");
+          try {
+            sessionStorage.removeItem(`sofra_pin_ok_${state.restaurant.slug}`);
+            localStorage.removeItem(`sofra_pin_ok_${state.restaurant.slug}`);
+          } catch {
+            // ignore
+          }
+        }
         void syncOnce(true);
       },
       {
@@ -867,6 +930,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           "maintenance",
           "broadcasts",
           "pos_governance",
+          "tenant_sync",
+          "session_revoked",
         ],
         tenantSlug: state.restaurant.slug,
       }
@@ -906,12 +971,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             }
           : nextRaw;
         try {
-          // Sync across open tabs in the same browser session
-          if (!isDemoTenant) {
-            const channel = new BroadcastChannel(`${CHANNEL_NAME}_${next.restaurant.slug}`);
-            channel.postMessage({ type: "STATE_SYNC", payload: next });
-            channel.close();
-          }
+          // Sync across open tabs in the same browser session (including demo tabs)
+          const channel = new BroadcastChannel(`${CHANNEL_NAME}_${next.restaurant.slug}`);
+          channel.postMessage({ type: "STATE_SYNC", payload: next });
+          channel.close();
           if (isDemoTenant) {
             sessionStorage.setItem(
               DEMO_SANDBOX_KEY,
@@ -943,16 +1006,38 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           if (typeof navigator !== "undefined" && !navigator.onLine) {
             queueOfflineSnapshot();
           } else {
+            const devId = getOrCreateDeviceSessionId();
+            const curVer = Number(next.restaurant.sessionVersion) || 1;
             fetch("/api/tenant-sync", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "x-sofra-device-id": devId,
+                "x-sofra-session-version": String(curVer),
+              },
               body: JSON.stringify({
                 slug: next.restaurant.slug,
                 state: next,
                 client_order_id: options?.clientOrderId,
+                expectedUpdatedAt: lastRemoteUpdatedRef.current || undefined,
+                deviceSessionId: devId,
+                clientSessionVersion: curVer,
               }),
             })
-              .then((res) => {
+              .then(async (res) => {
+                if (res.status === 409) {
+                  setConflictNotice("تم تعديل الطلب من جهاز آخر — تم تحديث أحدث نسخة تلقائياً");
+                  setTimeout(() => setConflictNotice(null), 5000);
+                  void refreshRemoteNow();
+                  return;
+                }
+                if (res.status === 401) {
+                  const errJson = await res.json().catch(() => null);
+                  if (errJson?.sessionRevoked) {
+                    setSessionRevokedNotice("تم إنهاء جلسة هذا الجهاز من قِبل المدير — يرجى إعادة تسجيل الدخول.");
+                    return;
+                  }
+                }
                 if (!res.ok) queueOfflineSnapshot();
               })
               .catch(() => {
@@ -2136,6 +2221,164 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     setState(nextState);
   }, []);
 
+  const sendCashierMessage = useCallback(
+    async (payload: {
+      title?: string;
+      message: string;
+      kind: "notice" | "approval_code";
+      approvalCode?: string;
+      expiresInMinutes?: number;
+      targetScope: "current_branch" | "all_branches";
+      senderName?: string;
+    }) => {
+      const expiresAt =
+        payload.kind === "approval_code"
+          ? Date.now() + (payload.expiresInMinutes || 10) * 60 * 1000
+          : undefined;
+      const code =
+        payload.kind === "approval_code"
+          ? payload.approvalCode || String(Math.floor(1000 + Math.random() * 9000))
+          : undefined;
+
+      if (isDemoRestaurant(state.restaurant)) {
+        const msg: CashierDirectMessage = {
+          id: `cmsg-${Date.now()}`,
+          title: payload.title || (payload.kind === "approval_code" ? "كود موافقة (ديمو)" : "رسالة من الإدارة"),
+          message: payload.message,
+          kind: payload.kind,
+          approvalCode: code,
+          expiresAt,
+          targetScope: payload.targetScope,
+          targetBranchSlugs: [state.restaurant.slug],
+          senderName: payload.senderName || state.restaurant.nameAr,
+          createdAt: Date.now(),
+        };
+        commitState((prev) => ({
+          ...prev,
+          cashierMessages: [msg, ...(prev.cashierMessages || [])].slice(0, 40),
+        }));
+        return true;
+      }
+
+      try {
+        const res = await fetch("/api/tenant-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug: state.restaurant.slug,
+            action: "send_cashier_message",
+            messagePayload: {
+              ...payload,
+              approvalCode: code,
+              expiresAt,
+            },
+          }),
+        });
+        if (res.ok) {
+          await refreshRemoteNow();
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    },
+    [commitState, refreshRemoteNow, state.restaurant]
+  );
+
+  const ackCashierMessage = useCallback(
+    async (messageId: string, ackType: "delivered" | "read", readBy?: string) => {
+      const now = Date.now();
+      commitState((prev) => ({
+        ...prev,
+        cashierMessages: (prev.cashierMessages || []).map((m) => {
+          if (m.id !== messageId) return m;
+          if (ackType === "read") {
+            return { ...m, deliveredAt: m.deliveredAt || now, readAt: m.readAt || now, readBy: readBy || "كاشير" };
+          }
+          return { ...m, deliveredAt: m.deliveredAt || now };
+        }),
+      }));
+      if (isDemoRestaurant(state.restaurant)) return;
+      await fetch("/api/tenant-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: state.restaurant.slug,
+          action: "ack_cashier_message",
+          messageId,
+          ackType,
+          readBy,
+        }),
+      }).catch(() => {});
+    },
+    [commitState, state.restaurant]
+  );
+
+  const registerCurrentDeviceSession = useCallback(
+    async (role: "owner" | "cashier" | "kitchen" | "queue", deviceLabel?: string) => {
+      if (isDemoRestaurant(state.restaurant)) return;
+      const devId = getOrCreateDeviceSessionId();
+      const label =
+        deviceLabel ||
+        (typeof navigator !== "undefined"
+          ? /Mobi|Android|iPhone/i.test(navigator.userAgent)
+            ? `موبايل (${role})`
+            : `كمبيوتر (${role})`
+          : `جهاز (${role})`);
+      const curVer = Number(state.restaurant.sessionVersion) || 1;
+      try {
+        const res = await fetch("/api/tenant-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug: state.restaurant.slug,
+            action: "register_session",
+            deviceSessionId: devId,
+            deviceLabel: label,
+            deviceRole: role,
+            clientSessionVersion: curVer,
+          }),
+        });
+        if (res.status === 401) {
+          const data = await res.json().catch(() => null);
+          if (data?.sessionRevoked) {
+            setSessionRevokedNotice("تم إنهاء جلسة هذا الجهاز من قِبل المدير — يرجى إعادة تسجيل الدخول.");
+          }
+        }
+      } catch {
+        // ignore
+      }
+    },
+    [state.restaurant]
+  );
+
+  const revokeDeviceSession = useCallback(
+    async (params: { sessionId?: string; revokeAll?: boolean }) => {
+      if (isDemoRestaurant(state.restaurant)) return true;
+      try {
+        const res = await fetch("/api/tenant-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug: state.restaurant.slug,
+            action: "revoke_session",
+            revokeSessionId: params.sessionId,
+            revokeAll: params.revokeAll,
+          }),
+        });
+        if (res.ok) {
+          await refreshRemoteNow();
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    },
+    [refreshRemoteNow, state.restaurant]
+  );
+
   const resetDemoData = useCallback(() => {
     if (!isDemoRestaurant(state.restaurant)) return;
     try {
@@ -2201,6 +2444,13 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         hydrated,
         remoteSynced,
         isAuthenticated,
+        conflictNotice,
+        clearConflictNotice,
+        sessionRevokedNotice,
+        sendCashierMessage,
+        ackCashierMessage,
+        registerCurrentDeviceSession,
+        revokeDeviceSession,
       }}
     >
       {children}

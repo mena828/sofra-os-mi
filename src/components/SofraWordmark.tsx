@@ -304,7 +304,7 @@ export function SofraWordmark({
     <span
       dir="rtl"
       aria-label="سُفرة من أسوان"
-      className={`relative inline-block font-black tracking-tight leading-[1.48] pt-[0.08em] select-none ${
+      className={`relative inline-block font-black tracking-tight leading-[1.6] pt-[0.18em] select-none ${
         isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
       } ${className}`}
     >
@@ -319,45 +319,36 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان": starts flush with "س" start and stretches up to just before "ر" */}
+      {/* Integrated "أسوان": single unsplit Arabic word so hamza & ligatures render crisply at 1x and 2x */}
       <span
         aria-hidden="true"
-        style={{ right: "2%", width: "52%", bottom: "-0.02em" }}
+        style={{ right: "2%", width: "54%", bottom: "-0.04em" }}
         className="pointer-events-none absolute flex items-end justify-start leading-none"
       >
         <span
-          style={{ fontSize: "0.245em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.26em", lineHeight: 1.65 }}
           className={
             isDesign2
-              ? "inline-block pb-[0.14em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pb-[0.14em] font-black text-white whitespace-nowrap tracking-normal"
+              ? "inline-block pb-[0.12em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+              : "inline-block pb-[0.12em] font-black text-white whitespace-nowrap tracking-normal"
           }
         >
-          <span
-            className={
-              isDesign2
-                ? "inline-block scale-y-[0.78] origin-bottom translate-y-[0.03em] bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-                : "inline-block scale-y-[0.78] origin-bottom translate-y-[0.03em]"
-            }
-          >
-            أ
-          </span>
-          ســــوان
+          أســـوان
         </span>
       </span>
 
       {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "-0.02em" }}
+        style={{ left: "0%", width: "21%", bottom: "-0.04em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span
-          style={{ fontSize: "0.245em", lineHeight: 1.45 }}
+          style={{ fontSize: "0.25em", lineHeight: 1.65 }}
           className={
             isDesign2
-              ? "inline-block pb-[0.14em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pb-[0.14em] font-black text-amber-200 whitespace-nowrap"
+              ? "inline-block pb-[0.12em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
+              : "inline-block pb-[0.12em] font-black text-amber-200 whitespace-nowrap"
           }
         >
           مــن
