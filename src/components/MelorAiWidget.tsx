@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Send, X, Sparkles, LogOut } from "lucide-react";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
@@ -10,9 +10,24 @@ interface ChatMsg {
   id: string;
   role: "user" | "bot";
   text: string;
+  createdAt?: string;
   recommendedPlan?: "free" | "growth" | "business";
   isError?: boolean;
   retryPrompt?: string;
+}
+
+function formatChatTime(iso?: string): string {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("ar-EG", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "numeric",
+      month: "short",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
 }
 
 interface GoogleUser {
@@ -55,6 +70,8 @@ export function MelorAiWidget({
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
   const [memory, setMemory] = useState<string[]>([]);
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -68,6 +85,21 @@ export function MelorAiWidget({
         : "أهلاً بيك! أنا «ميلور» مستشارك الذكي في سُفرة ✨\nقولي نوع مكانك إيه (مطعم، كافيه، مشويات، فاست فود) وأنا أرشحلك الأنسب ليك.",
     },
   ]);
+
+  useEffect(() => {
+    setMounted(true);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === "welcome" && !m.createdAt ? { ...m, createdAt: new Date().toISOString() } : m))
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
+    return () => window.clearTimeout(id);
+  }, [open, messages, loading]);
 
   // Restore saved Google session & handle Supabase OAuth redirect hash (#access_token=...)
   useEffect(() => {
@@ -169,7 +201,10 @@ export function MelorAiWidget({
     const query = (customText ?? input).trim();
     if (!query || loading) return;
 
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: query }]);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: "user", text: query, createdAt: new Date().toISOString() },
+    ]);
     if (!customText) setInput("");
     setLoading(true);
 
@@ -196,6 +231,7 @@ export function MelorAiWidget({
             id: `err-${Date.now()}`,
             role: "bot",
             text: data.reply || "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+            createdAt: new Date().toISOString(),
             isError: true,
             retryPrompt: query,
           },
@@ -219,6 +255,7 @@ export function MelorAiWidget({
           id: `b-${Date.now() + 1}`,
           role: "bot",
           text: data.reply,
+          createdAt: new Date().toISOString(),
           recommendedPlan:
             data.recommendedPlan === "free" ||
             data.recommendedPlan === "growth" ||
@@ -234,6 +271,7 @@ export function MelorAiWidget({
           id: `err-${Date.now()}`,
           role: "bot",
           text: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          createdAt: new Date().toISOString(),
           isError: true,
           retryPrompt: query,
         },
@@ -253,7 +291,7 @@ export function MelorAiWidget({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className={`fixed ${windowBottomClass} left-4 z-50 w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-[#0B0D13]/90 backdrop-blur-2xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
+            className={`fixed ${windowBottomClass} left-4 z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
           >
             {/* Header with 3D Glowing Glass Logo */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
@@ -346,8 +384,8 @@ export function MelorAiWidget({
             ) : (
               <>
 
-            {/* Context-Aware Quick Questions (Swipeable, Zero Scrollbar) */}
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-white/10 bg-black/30">
+            {/* Context-Aware Quick Questions (Wrapped, Unclipped) */}
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5 border-b border-white/10 bg-black/30">
               {(isDashboard
                 ? [
                     "مبيعاتي كام النهارده؟",
@@ -367,8 +405,10 @@ export function MelorAiWidget({
               ).map((chip) => (
                 <button
                   key={chip}
+                  type="button"
+                  disabled={loading}
                   onClick={() => handleAsk(chip)}
-                  className="shrink-0 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/50 hover:bg-amber-500/15 transition"
+                  className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/50 hover:bg-amber-500/15 disabled:opacity-50 transition"
                 >
                   {chip}
                 </button>
@@ -383,18 +423,21 @@ export function MelorAiWidget({
                   className={`flex flex-col ${m.role === "user" ? "items-start" : "items-end"}`}
                 >
                   <div
-                    className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-[11.5px] leading-relaxed backdrop-blur-xl transition ${
+                    className={`w-fit max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[11.5px] leading-relaxed backdrop-blur-xl transition ${
                       m.role === "user"
                         ? "bg-gradient-to-br from-amber-500/25 via-amber-500/15 to-amber-600/10 border border-amber-400/40 border-t-amber-300/60 text-amber-50 font-semibold shadow-[0_8px_24px_rgba(245,158,11,0.18),inset_0_1px_0_rgba(255,255,255,0.25)]"
+                        : m.isError
+                        ? "bg-rose-500/10 border border-rose-400/35 text-rose-100 shadow-[0_10px_25px_rgba(0,0,0,0.45)]"
                         : "bg-gradient-to-br from-white/[0.1] via-white/[0.05] to-transparent border border-white/15 border-t-white/30 text-zinc-100 shadow-[0_10px_25px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
                     }`}
                   >
-                    {m.text}
+                    <div>{m.text}</div>
                     {m.isError && m.retryPrompt && (
                       <button
                         type="button"
+                        disabled={loading}
                         onClick={() => handleAsk(m.retryPrompt)}
-                        className="mt-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 transition"
+                        className="mt-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 transition"
                       >
                         إعادة المحاولة ↻
                       </button>
@@ -422,6 +465,11 @@ export function MelorAiWidget({
                         </span>
                       </button>
                     )}
+                    {mounted && m.createdAt && (
+                      <div className="mt-1 text-[9.5px] text-zinc-400/80 tabular-nums text-left">
+                        {formatChatTime(m.createdAt)}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -430,6 +478,7 @@ export function MelorAiWidget({
                   <AiTypingDots label={context === "dashboard" ? "سُفرة يكتب" : "ميلور يكتب"} />
                 </div>
               )}
+              <div ref={bottomRef} />
             </div>
 
             {/* Input */}
@@ -438,18 +487,24 @@ export function MelorAiWidget({
                 e.preventDefault();
                 handleAsk();
               }}
-              className="p-2.5 border-t border-white/10 bg-white/[0.03] flex gap-1.5"
+              className="p-2.5 border-t border-white/10 bg-white/[0.03] flex items-end gap-1.5"
             >
-              <input
-                type="text"
+              <textarea
+                rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleAsk();
+                  }
+                }}
                 placeholder="اسأل ميلور أي سؤال عن السيستم..."
-                className="flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                className="flex-1 resize-none max-h-24 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={loading}
+                disabled={!input.trim() || loading}
                 className="rounded-xl bg-amber-500 px-3 py-2 text-zinc-950 font-bold disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
@@ -464,7 +519,7 @@ export function MelorAiWidget({
       {/* 3D Concave Rotating Glass Orb Button for Melor */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`fixed ${orbBottomClass} left-4 z-40 group flex flex-col items-center gap-1.5 focus:outline-none`}
+        className={`fixed ${orbBottomClass} left-4 z-40 group flex flex-col items-center ${isDashboard ? "gap-1 lg:gap-1.5" : "gap-1.5"} focus:outline-none`}
       >
         <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:scale-105 group-active:scale-95">
           {/* Ambient Back Glow */}
@@ -472,16 +527,28 @@ export function MelorAiWidget({
           {/* Rotating Conic Halo Ring */}
           <span className="pointer-events-none absolute -inset-[2px] rounded-full bg-[conic-gradient(from_0deg,rgba(251,191,36,0.9),rgba(16,185,129,0.75),transparent_50%,rgba(251,191,36,0.9))] animate-[spin_5s_linear_infinite] opacity-85" />
           {/* Concave 3D Glass Sphere Body */}
-          <div className="relative h-14 w-14 rounded-full bg-gradient-to-b from-[#06080C] via-[#10141F] to-[#1A2030] backdrop-blur-2xl border border-white/20 border-b-white/40 p-2 shadow-[inset_0_7px_14px_rgba(0,0,0,0.92),inset_0_-3px_8px_rgba(251,191,36,0.28),0_12px_28px_rgba(0,0,0,0.88)] flex items-center justify-center overflow-hidden">
+          <div
+            className={`relative rounded-full bg-gradient-to-b from-[#06080C] via-[#10141F] to-[#1A2030] backdrop-blur-2xl border border-white/20 border-b-white/40 shadow-[inset_0_7px_14px_rgba(0,0,0,0.92),inset_0_-3px_8px_rgba(251,191,36,0.28),0_12px_28px_rgba(0,0,0,0.88)] flex items-center justify-center overflow-hidden ${
+              isDashboard ? "h-11 w-11 p-1.5 lg:h-14 lg:w-14 lg:p-2" : "h-14 w-14 p-2"
+            }`}
+          >
             {/* Curved Inner Glass Reflection */}
             <span className="pointer-events-none absolute inset-x-2 top-1 h-4 rounded-full bg-gradient-to-b from-white/25 to-transparent blur-[1px]" />
-            <SofraBrandLogo className="relative h-9 w-9" />
+            <SofraBrandLogo className={`relative ${isDashboard ? "h-7 w-7 lg:h-9 lg:w-9" : "h-9 w-9"}`} />
           </div>
-          <span className="absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-zinc-950 shadow-md ring-2 ring-zinc-950">
-            <Sparkles className="h-3 w-3" />
+          <span
+            className={`absolute -top-0.5 -right-0.5 flex items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-zinc-950 shadow-md ring-2 ring-zinc-950 ${
+              isDashboard ? "h-4 w-4 lg:h-5 lg:w-5" : "h-5 w-5"
+            }`}
+          >
+            <Sparkles className={isDashboard ? "h-2.5 w-2.5 lg:h-3 lg:w-3" : "h-3 w-3"} />
           </span>
         </div>
-        <span className="rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
+        <span
+          className={`rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 py-0.5 font-extrabold text-white shadow-lg ${
+            isDashboard ? "px-2 text-[9.5px] lg:px-2.5 lg:text-[10px]" : "px-2.5 text-[10px]"
+          }`}
+        >
           اسأل ميلور
         </span>
       </button>

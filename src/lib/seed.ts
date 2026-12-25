@@ -19,6 +19,9 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   kitchenMode: "printer-only", // Default for restaurants without a kitchen screen
   plan: "business",
   isOpen: true,
+  is_demo: true,
+  deliveryPaused: false,
+  delivery_paused: false,
   allowCashierStoreToggle: true,
   autoCloseWhenShiftClosed: true,
   managerPasscode: "202600",

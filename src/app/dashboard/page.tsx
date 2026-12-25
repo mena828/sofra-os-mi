@@ -644,6 +644,7 @@ export default function OwnerDashboardPage() {
   const [saveToast, setSaveToast] = useState(false);
   const [giftDropdownOpen, setGiftDropdownOpen] = useState(false);
 
+  const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
   const validOrders = orders.filter((o) => o.status !== "rejected");
   const totalRevenue = validOrders.reduce((s, o) => s + o.total, 0);
   const avgOrder = validOrders.length > 0 ? totalRevenue / validOrders.length : 0;
@@ -651,7 +652,7 @@ export default function OwnerDashboardPage() {
   const avgRating =
     ratedOrders.length > 0
       ? (ratedOrders.reduce((s, o) => s + (o.rating || 0), 0) / ratedOrders.length).toFixed(1)
-      : "4.9";
+      : null;
 
   const baseUrl =
     typeof window !== "undefined" ? window.location.origin : "https://sofraos.com";
@@ -1207,7 +1208,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-9 space-y-6 min-w-0">
+        <main className="lg:col-span-9 space-y-6 min-w-0 pb-28 lg:pb-16">
           {(restaurant.isSuspended ||
             (restaurant.plan !== "free" &&
               typeof restaurant.subscriptionEndsAt === "number" &&
@@ -1238,23 +1239,55 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {/* 1. OVERVIEW & Z-REPORT */}
           {activeTab === "overview" && (
             <div className="space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-1 text-[11px] font-bold text-emerald-300">
+              <div
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${
+                  isDemoMode
+                    ? "border-amber-500/35 bg-amber-500/10 text-amber-300"
+                    : "border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-300"
+                }`}
+              >
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  <span
+                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                      isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                    }`}
+                  />
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                    }`}
+                  />
                 </span>
-                <span>تحديثات لحظية مباشر مع المنيو والكاشير</span>
+                <span>
+                  {isDemoMode
+                    ? "وضع تجريبي (Demo) — بيانات نيل جريل للعرض فقط"
+                    : "تحديثات لحظية مباشر مع المنيو والكاشير"}
+                </span>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-zinc-400">إجمالي المبيعات</p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        isDemoMode
+                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      }`}
+                    >
                       <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                          }`}
+                        />
+                        <span
+                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                        />
                       </span>
-                      مباشر
+                      {isDemoMode ? "تجريبي" : "مباشر"}
                     </span>
                   </div>
                   <p className="text-2xl font-black text-amber-400 mt-1.5 tabular-nums">
@@ -1264,12 +1297,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-zinc-400">عدد الأوردرات</p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        isDemoMode
+                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      }`}
+                    >
                       <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                          }`}
+                        />
+                        <span
+                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                        />
                       </span>
-                      مباشر
+                      {isDemoMode ? "تجريبي" : "مباشر"}
                     </span>
                   </div>
                   <p className="text-2xl font-black text-white mt-1.5 tabular-nums">{validOrders.length}</p>
@@ -1277,12 +1324,26 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-zinc-400">متوسط الفاتورة</p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        isDemoMode
+                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      }`}
+                    >
                       <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                          }`}
+                        />
+                        <span
+                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                        />
                       </span>
-                      مباشر
+                      {isDemoMode ? "تجريبي" : "مباشر"}
                     </span>
                   </div>
                   <p className="text-2xl font-black text-emerald-400 mt-1.5 tabular-nums">
@@ -1292,17 +1353,35 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-zinc-400">تقييم العملاء</p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        isDemoMode
+                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      }`}
+                    >
                       <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                          }`}
+                        />
+                        <span
+                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                        />
                       </span>
-                      مباشر
+                      {isDemoMode ? "تجريبي" : "مباشر"}
                     </span>
                   </div>
-                  <p className="text-2xl font-black text-amber-400 mt-1.5 flex items-center gap-1 tabular-nums">
-                    {avgRating} <Star className="h-5 w-5 fill-amber-400" />
-                  </p>
+                  {avgRating ? (
+                    <p className="text-2xl font-black text-amber-400 mt-1.5 flex items-center gap-1 tabular-nums">
+                      {avgRating} <Star className="h-5 w-5 fill-amber-400" />
+                    </p>
+                  ) : (
+                    <p className="text-sm font-bold text-zinc-400 mt-2.5">لا توجد تقييمات بعد</p>
+                  )}
                 </div>
               </div>
 
@@ -1697,11 +1776,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </div>
                   </div>
 
-                  <div className="flex items-end">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
                     <button
                       type="button"
                       onClick={() => updateRestaurant({ isOpen: !restaurant.isOpen })}
-                      className={`w-full flex items-center justify-between rounded-xl border p-3 transition ${
+                      className={`flex-1 flex items-center justify-between rounded-xl border p-3 transition ${
                         restaurant.isOpen
                           ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                           : "border-rose-500/40 bg-rose-500/10 text-rose-300"
@@ -1712,8 +1791,33 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         {restaurant.workingHoursEnabled ? " (مربوط بساعات العمل)" : ""}
                       </span>
                       <span
-                        className={`h-3 w-3 rounded-full ${
+                        className={`h-3 w-3 rounded-full shrink-0 ${
                           restaurant.isOpen ? "bg-emerald-400 shadow-[0_0_10px_#34d399]" : "bg-rose-400"
+                        }`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextPaused = !(restaurant.deliveryPaused ?? restaurant.delivery_paused);
+                        updateRestaurant({ deliveryPaused: nextPaused, delivery_paused: nextPaused });
+                      }}
+                      className={`flex-1 flex items-center justify-between rounded-xl border p-3 transition ${
+                        restaurant.deliveryPaused ?? restaurant.delivery_paused
+                          ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                          : "border-white/15 bg-white/5 text-zinc-300 hover:border-white/25"
+                      }`}
+                    >
+                      <span className="text-xs font-bold">
+                        {restaurant.deliveryPaused ?? restaurant.delivery_paused
+                          ? "⏸️ إيقاف التوصيل مؤقتاً (مفعل)"
+                          : "🛵 إيقاف التوصيل مؤقتاً"}
+                      </span>
+                      <span
+                        className={`h-3 w-3 rounded-full shrink-0 ${
+                          restaurant.deliveryPaused ?? restaurant.delivery_paused
+                            ? "bg-amber-400 shadow-[0_0_10px_#fbbf24]"
+                            : "bg-zinc-500"
                         }`}
                       />
                     </button>
@@ -5813,8 +5917,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       )}
 
       <MelorAiWidget
-        orbBottomClass="bottom-20 lg:bottom-6"
-        windowBottomClass="bottom-40 lg:bottom-28"
+        orbBottomClass="bottom-28 lg:bottom-14"
+        windowBottomClass="bottom-48 lg:bottom-36"
         context="dashboard"
         activeSection={activeTab}
         tenantSlug={restaurant.slug}

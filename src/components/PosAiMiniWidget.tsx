@@ -1,11 +1,25 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Sparkles, Send, X, ShieldAlert } from "lucide-react";
 import { AiTypingDots } from "@/components/AiTypingDots";
 
 const MAX_MESSAGES = 10;
 const WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+
+function formatChatTime(iso?: string): string {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("ar-EG", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "numeric",
+      month: "short",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
 
 interface PosAiMiniWidgetProps {
   restaurantSlug: string;
@@ -27,9 +41,18 @@ export function PosAiMiniWidget({
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
   const [timestamps, setTimestamps] = useState<number[]>([]);
   const [messages, setMessages] = useState<
-    Array<{ id: string; role: "user" | "bot"; text: string; isError?: boolean; retryPrompt?: string }>
+    Array<{
+      id: string;
+      role: "user" | "bot";
+      text: string;
+      createdAt?: string;
+      isError?: boolean;
+      retryPrompt?: string;
+    }>
   >([
     {
       id: "pos-welcome",
@@ -37,6 +60,21 @@ export function PosAiMiniWidget({
       text: "أهلاً بك في مساعد الكاشير. اسألني في أمور الشغل فقط (الطابعة، الطلب السريع F2، الأوفلاين، الوردية). الحد الأقصى: 10 رسائل كل 30 دقيقة.",
     },
   ]);
+
+  useEffect(() => {
+    setMounted(true);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === "pos-welcome" && !m.createdAt ? { ...m, createdAt: new Date().toISOString() } : m))
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
+    return () => window.clearTimeout(id);
+  }, [open, messages, loading]);
 
   const storageKey = `sofra_pos_ai_quota_${restaurantSlug}`;
 
@@ -87,7 +125,12 @@ export function PosAiMiniWidget({
       // ignore
     }
 
-    const userMsg = { id: `u-${Date.now()}`, role: "user" as const, text: q };
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      role: "user" as const,
+      text: q,
+      createdAt: new Date().toISOString(),
+    };
     setMessages((prev) => [...prev, userMsg]);
     if (!custom) setInput("");
     setLoading(true);
@@ -115,6 +158,7 @@ export function PosAiMiniWidget({
             id: `b-${Date.now()}`,
             role: "bot",
             text: data.reply || "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+            createdAt: new Date().toISOString(),
             isError: true,
             retryPrompt: q,
           },
@@ -127,6 +171,7 @@ export function PosAiMiniWidget({
           id: `b-${Date.now()}`,
           role: "bot",
           text: data.reply || "حدث خطأ بسيط، حاول مرة أخرى.",
+          createdAt: new Date().toISOString(),
         },
       ]);
     } catch {
@@ -136,6 +181,7 @@ export function PosAiMiniWidget({
           id: `b-${Date.now()}`,
           role: "bot",
           text: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          createdAt: new Date().toISOString(),
           isError: true,
           retryPrompt: q,
         },
@@ -146,7 +192,7 @@ export function PosAiMiniWidget({
   };
 
   return (
-    <div className="no-print fixed bottom-12 right-3 z-30">
+    <div className={`no-print fixed bottom-14 right-3 ${open ? "z-[85]" : "z-30"}`}>
       {!open ? (
         <button
           type="button"
@@ -158,7 +204,7 @@ export function PosAiMiniWidget({
           <span>مساعد الكاشير</span>
         </button>
       ) : (
-        <div className="w-[310px] sm:w-[340px] rounded-2xl border border-white/15 bg-[#0D1017]/95 backdrop-blur-2xl shadow-[0_24px_70px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
+        <div className="w-[310px] sm:w-[340px] rounded-2xl border border-white/20 bg-slate-950/95 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden flex flex-col">
           {/* Header */}
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 bg-white/[0.03]">
             <div className="flex items-center gap-2">
@@ -184,14 +230,14 @@ export function PosAiMiniWidget({
           </div>
 
           {/* Quick POS Chips */}
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-b border-white/10 bg-black/25">
+          <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-black/25">
             {["الطابعة لا تطبع", "كيف أعمل طلب أوفلاين؟", "إيقاف الدليفري مؤقتاً"].map((chip) => (
               <button
                 key={chip}
                 type="button"
                 disabled={remaining === 0 || loading}
                 onClick={() => sendMessage(chip)}
-                className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/40 disabled:opacity-40"
+                className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/40 disabled:opacity-40"
               >
                 {chip}
               </button>
@@ -203,22 +249,34 @@ export function PosAiMiniWidget({
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`rounded-xl px-3 py-2 leading-relaxed ${
-                  m.role === "user"
-                    ? "bg-amber-500/20 border border-amber-400/30 text-amber-100 mr-6"
-                    : "bg-white/[0.05] border border-white/10 text-zinc-200 ml-4"
-                }`}
+                className={`flex flex-col ${m.role === "user" ? "items-start" : "items-end"}`}
               >
-                <p>{m.text}</p>
-                {m.isError && m.retryPrompt && (
-                  <button
-                    type="button"
-                    onClick={() => sendMessage(m.retryPrompt)}
-                    className="mt-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-200 hover:bg-rose-500/25"
-                  >
-                    إعادة المحاولة ↻
-                  </button>
-                )}
+                <div
+                  className={`w-fit max-w-[82%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 leading-relaxed ${
+                    m.role === "user"
+                      ? "bg-amber-500/20 border border-amber-400/30 text-amber-100"
+                      : m.isError
+                      ? "bg-rose-500/10 border border-rose-400/35 text-rose-100"
+                      : "bg-white/[0.06] border border-white/10 text-zinc-200"
+                  }`}
+                >
+                  <p>{m.text}</p>
+                  {m.isError && m.retryPrompt && (
+                    <button
+                      type="button"
+                      disabled={loading || remaining === 0}
+                      onClick={() => sendMessage(m.retryPrompt)}
+                      className="mt-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 disabled:opacity-40"
+                    >
+                      إعادة المحاولة ↻
+                    </button>
+                  )}
+                  {mounted && m.createdAt && (
+                    <div className="mt-1 text-[9.5px] text-zinc-400/80 tabular-nums text-left">
+                      {formatChatTime(m.createdAt)}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
             {loading && (
@@ -226,6 +284,7 @@ export function PosAiMiniWidget({
                 <AiTypingDots label="يكتب الآن" />
               </div>
             )}
+            <div ref={bottomRef} />
           </div>
 
           {/* Input or Quota Lock */}
@@ -241,14 +300,20 @@ export function PosAiMiniWidget({
                   e.preventDefault();
                   sendMessage();
                 }}
-                className="flex items-center gap-1.5"
+                className="flex items-end gap-1.5"
               >
-                <input
-                  type="text"
+                <textarea
+                  rows={1}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      sendMessage();
+                    }
+                  }}
                   placeholder="اسأل في شغل الكاشير..."
-                  className="flex-1 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                  className="flex-1 resize-none max-h-24 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
                 />
                 <button
                   type="submit"

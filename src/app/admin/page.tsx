@@ -104,6 +104,10 @@ interface AdminRestaurantRow {
   };
   isSuspended?: boolean;
   isOpen: boolean;
+  is_demo?: boolean;
+  isDemo?: boolean;
+  is_test?: boolean;
+  isTest?: boolean;
   tableCount?: number;
   branches?: Array<{ id: string; nameAr: string; city: string; slug?: string }>;
   ordersCount: number;
@@ -139,7 +143,7 @@ interface AdminHealth {
   aiProviders?: Array<{
     provider: string;
     model: string;
-    status: "connected" | "failed" | "rate_limited" | "unconfigured";
+    status: "connected" | "failed" | "rate_limited" | "unconfigured" | "untested";
     httpStatus?: number;
     error?: string;
     latencyMs?: number;
@@ -273,7 +277,17 @@ export default function SuperAdminPage() {
 
   // Private Founder AI Chat
   const [aiOpen, setAiOpen] = useState(false);
-  const [aiMessages, setAiMessages] = useState<Array<{ role: "user" | "assistant"; text: string }>>([
+  const [aiMounted, setAiMounted] = useState(false);
+  const aiBottomRef = useRef<HTMLDivElement | null>(null);
+  const [aiMessages, setAiMessages] = useState<
+    Array<{
+      role: "user" | "assistant";
+      text: string;
+      createdAt?: string;
+      isError?: boolean;
+      retryPrompt?: string;
+    }>
+  >([
     {
       role: "assistant",
       text: "أهلاً يا مينا! أنا مستشارك الخاص في سُفرة AI — قاري كل المطاعم والاشتراكات والمبيعات دلوقتي، والمحادثة دي سرية 100% بيننا جوه لوحة المطور. تحب نسأل في إيه النهاردة؟",
@@ -281,6 +295,70 @@ export default function SuperAdminPage() {
   ]);
   const [aiInput, setAiInput] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+
+  useEffect(() => {
+    setAiMounted(true);
+    setAiMessages((prev) =>
+      prev.map((m, idx) => (idx === 0 && !m.createdAt ? { ...m, createdAt: new Date().toISOString() } : m))
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!aiOpen) return;
+    const id = window.setTimeout(() => {
+      aiBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
+    return () => window.clearTimeout(id);
+  }, [aiOpen, aiMessages, aiLoading]);
+
+  const formatFounderTime = (iso?: string) => {
+    if (!iso) return "";
+    try {
+      return new Intl.DateTimeFormat("ar-EG", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "numeric",
+        month: "short",
+      }).format(new Date(iso));
+    } catch {
+      return "";
+    }
+  };
+
+  const renderInlineBold = (line: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+        <strong key={i} className="font-bold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      )
+    );
+  };
+
+  const renderFounderAiText = (text: string) => {
+    const lines = text.split("\n");
+    return (
+      <div className="space-y-1">
+        {lines.map((line, i) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={i} className="h-1" />;
+          if (/^[-*•]\s+/.test(trimmed)) {
+            const content = trimmed.replace(/^[-*•]\s+/, "");
+            return (
+              <div key={i} className="flex items-start gap-1.5">
+                <span className="text-amber-400 shrink-0">•</span>
+                <span>{renderInlineBold(content)}</span>
+              </div>
+            );
+          }
+          return <div key={i}>{renderInlineBold(line)}</div>;
+        })}
+      </div>
+    );
+  };
 
   // Settings form
   const [editUser, setEditUser] = useState("");
@@ -640,13 +718,16 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleSendAi = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = aiInput.trim();
+  const handleSendAi = async (e?: React.FormEvent, customText?: string) => {
+    e?.preventDefault();
+    const q = (customText ?? aiInput).trim();
     if (!q || aiLoading) return;
-    const nextHistory = [...aiMessages, { role: "user" as const, text: q }];
+    const nextHistory = [
+      ...aiMessages,
+      { role: "user" as const, text: q, createdAt: new Date().toISOString() },
+    ];
     setAiMessages(nextHistory);
-    setAiInput("");
+    if (!customText) setAiInput("");
     setAiLoading(true);
     try {
       const res = await fetch("/api/admin-ai", {
@@ -659,11 +740,36 @@ export default function SuperAdminPage() {
         body: JSON.stringify({ message: q, history: aiMessages }),
       });
       const data = await res.json();
+      if (!res.ok || !data.reply) {
+        setAiMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            text: data?.reply || "تعذر الاتصال بمستشار المطور الآن، حاول مرة تانية.",
+            createdAt: new Date().toISOString(),
+            isError: true,
+            retryPrompt: q,
+          },
+        ]);
+        return;
+      }
       setAiMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: data.reply || "تعذر الاتصال بمستشار المطور الآن، حاول مرة تانية.",
+          text: data.reply,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    } catch {
+      setAiMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: "تعذر الاتصال بمستشار المطور الآن، حاول مرة تانية.",
+          createdAt: new Date().toISOString(),
+          isError: true,
+          retryPrompt: q,
         },
       ]);
     } finally {
@@ -1044,9 +1150,12 @@ export default function SuperAdminPage() {
     setPassword("");
   };
 
-  const totalGmv = restaurants.reduce((s, r) => s + r.gmv, 0);
-  const totalOrders = restaurants.reduce((s, r) => s + r.ordersCount, 0);
-  const expiringSoonCount = restaurants.filter((r) => {
+  const isDemoOrTestTenant = (r: AdminRestaurantRow) =>
+    r.slug === "nile-grill" || Boolean(r.isDemo || r.is_demo || r.isTest || r.is_test);
+  const liveRestaurants = restaurants.filter((r) => !isDemoOrTestTenant(r));
+  const totalGmv = liveRestaurants.reduce((s, r) => s + r.gmv, 0);
+  const totalOrders = liveRestaurants.reduce((s, r) => s + r.ordersCount, 0);
+  const expiringSoonCount = liveRestaurants.filter((r) => {
     if (r.plan === "free") return false;
     const rem = getRemainingDays(r.subscriptionEndsAt);
     return rem !== null && rem <= 5;
@@ -1447,7 +1556,7 @@ export default function SuperAdminPage() {
         </aside>
 
         {/* Instant Snappy Content Area (No slow exit/jump lag) */}
-        <main className="lg:col-span-9 xl:col-span-10 min-w-0">
+        <main className="lg:col-span-9 xl:col-span-10 min-w-0 pb-28 lg:pb-16">
           <motion.div
             key={activeTab}
             initial={{ opacity: 0 }}
@@ -1462,8 +1571,8 @@ export default function SuperAdminPage() {
                   {[
                     {
                       title: "المطاعم المسجلة",
-                      value: restaurants.length,
-                      sub: "نشطة على المنصة",
+                      value: liveRestaurants.length,
+                      sub: "نشطة على المنصة (بدون التجريبي)",
                       icon: Store,
                       accent: "text-white",
                     },
@@ -1541,11 +1650,23 @@ export default function SuperAdminPage() {
                         ok: health?.supabase,
                         desc: health?.supabase ? "متصل وشغال لحظياً (Realtime + 20s Fallback)" : "غير مفعلة",
                       },
-                      {
-                        name: "محرك Gemini AI",
-                        ok: health?.gemini,
-                        desc: health?.gemini ? "GEMINI_API_KEY مفعل وجاهز" : "أضف GEMINI_API_KEY في Vercel",
-                      },
+                      (() => {
+                        const geminiLive = health?.aiProviders?.find((p) => p.provider === "gemini");
+                        const isConnected = geminiLive?.status === "connected";
+                        const isFailed =
+                          geminiLive?.status === "failed" || geminiLive?.status === "rate_limited";
+                        return {
+                          name: "محرك Gemini AI",
+                          ok: Boolean(health?.gemini && isConnected),
+                          desc: !health?.gemini
+                            ? "مفتاح غير مضاف — أضف GEMINI_API_KEY في البيئة"
+                            : isConnected
+                            ? `متصل (${geminiLive.model}${geminiLive.latencyMs ? ` • ${geminiLive.latencyMs}ms` : ""})`
+                            : isFailed
+                            ? `فشل (${geminiLive.httpStatus || "ERR"}): ${geminiLive.error || "تعذر الاتصال"}`
+                            : "مفتاح مضاف — اضغط «اختبار كل المحركات الآن» للتحقق",
+                        };
+                      })(),
                       {
                         name: "Firebase SMS OTP",
                         ok: health?.firebaseOtp,
@@ -1612,29 +1733,35 @@ export default function SuperAdminPage() {
                           className={`rounded-xl border p-3 text-xs space-y-1 ${
                             p.status === "connected"
                               ? "border-emerald-500/35 bg-emerald-500/10"
+                              : p.status === "untested"
+                              ? "border-amber-500/30 bg-amber-500/10"
                               : p.status === "unconfigured"
                               ? "border-white/10 bg-white/[0.03]"
                               : "border-rose-500/40 bg-rose-500/10"
                           }`}
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-1">
                             <span className="font-mono font-black uppercase text-white">{p.provider}</span>
                             <span
-                              className={`text-[10px] font-black ${
+                              className={`text-[10px] font-black text-left ${
                                 p.status === "connected"
                                   ? "text-emerald-300"
+                                  : p.status === "untested"
+                                  ? "text-amber-300"
                                   : p.status === "unconfigured"
                                   ? "text-zinc-400"
                                   : "text-rose-300"
                               }`}
                             >
                               {p.status === "connected"
-                                ? `Connected ✓${p.latencyMs ? ` (${p.latencyMs}ms)` : ""}`
+                                ? `متصل ✓${p.latencyMs ? ` (${p.latencyMs}ms)` : ""}`
+                                : p.status === "untested"
+                                ? "مفتاح مضاف — اضغط اختبار"
                                 : p.status === "rate_limited"
-                                ? "Rate Limited (429)"
+                                ? "فشل (429)"
                                 : p.status === "unconfigured"
-                                ? "غير مضاف"
-                                : `Failed (${p.httpStatus || "ERR"})`}
+                                ? "مفتاح غير مضاف"
+                                : `فشل (${p.httpStatus || "ERR"})`}
                             </span>
                           </div>
                           <p className="text-[10px] font-mono text-zinc-400 truncate">{p.model}</p>
@@ -1834,6 +1961,11 @@ export default function SuperAdminPage() {
                                 <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${planMeta.color}`}>
                                   {planMeta.label}
                                 </span>
+                                {isDemoOrTestTenant(r) && (
+                                  <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                                    ديمو / تجريبي
+                                  </span>
+                                )}
                                 {r.isSuspended ? (
                                   <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
                                     ⛔ معلّق
@@ -2747,7 +2879,7 @@ export default function SuperAdminPage() {
       </div>
 
       {/* Sleek Frosted Glass 3D Founder AI Orb (Left Side) */}
-      <div className="fixed bottom-20 lg:bottom-6 left-4 sm:left-6 z-50">
+      <div className="fixed bottom-28 lg:bottom-14 left-4 sm:left-6 z-50">
         <button
           type="button"
           onClick={() => {
@@ -2758,7 +2890,7 @@ export default function SuperAdminPage() {
           title="مستشار المطور الخاص — سُفرة AI"
         >
           <span className="absolute -inset-1.5 rounded-full bg-sky-500/20 blur-lg opacity-70 group-hover:opacity-100 transition" />
-          <div className="relative h-14 w-14 sm:h-16 sm:w-16 rounded-full border border-white/30 border-t-white/60 bg-white/[0.08] backdrop-blur-2xl p-0.5 shadow-[0_14px_34px_rgba(14,165,233,0.28),inset_0_2px_6px_rgba(255,255,255,0.35)] overflow-hidden">
+          <div className="relative h-11 w-11 lg:h-16 lg:w-16 rounded-full border border-white/30 border-t-white/60 bg-white/[0.08] backdrop-blur-2xl p-0.5 shadow-[0_14px_34px_rgba(14,165,233,0.28),inset_0_2px_6px_rgba(255,255,255,0.35)] overflow-hidden">
             <img
               src={aiOrbAvatarSrc}
               alt="Mena AI"
@@ -2766,8 +2898,8 @@ export default function SuperAdminPage() {
             />
             <span className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/20 via-transparent to-black/30" />
           </div>
-          <span className="absolute -top-0.5 -right-0.5 h-6 w-6 rounded-full border border-sky-300/60 bg-[#0A1220]/90 backdrop-blur-md text-sky-300 flex items-center justify-center shadow-lg">
-            <Sparkles className="h-3.5 w-3.5" />
+          <span className="absolute -top-0.5 -right-0.5 h-5 w-5 lg:h-6 lg:w-6 rounded-full border border-sky-300/60 bg-[#0A1220]/90 backdrop-blur-md text-sky-300 flex items-center justify-center shadow-lg">
+            <Sparkles className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
           </span>
         </button>
       </div>
@@ -2780,7 +2912,7 @@ export default function SuperAdminPage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-32 lg:bottom-24 left-3 right-3 sm:right-auto sm:left-6 z-50 sm:w-[400px] rounded-[24px] border border-white/25 border-t-white/45 bg-[#0B101B]/75 backdrop-blur-3xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.28)] space-y-2.5"
+            className="fixed bottom-44 lg:bottom-32 left-3 right-3 sm:right-auto sm:left-6 z-[85] sm:w-[400px] rounded-[24px] border border-white/25 border-t-white/45 bg-slate-950/95 backdrop-blur-xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.28)] space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/15">
               <div className="flex items-center gap-2.5">
@@ -2804,17 +2936,53 @@ export default function SuperAdminPage() {
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                "تحليل الوضع والأرقام الآن",
+                "فين المطاعم بتقف (نقاط الاحتكاك)؟",
+                "فرص ترقية Starter إلى PRO",
+                "أفكار تسويق ومزايا جديدة",
+              ].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={() => handleSendAi(undefined, chip)}
+                  className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/50 hover:bg-amber-500/15 disabled:opacity-50 transition"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
             <div className="rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-xl p-3 h-52 sm:h-68 overflow-y-auto space-y-2.5">
               {aiMessages.map((m, idx) => (
                 <div key={idx} className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}>
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-wrap backdrop-blur-md ${
+                    className={`w-fit max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-xs leading-relaxed backdrop-blur-md ${
                       m.role === "user"
                         ? "bg-amber-400/20 border border-amber-300/40 text-white"
+                        : m.isError
+                        ? "bg-rose-500/10 border border-rose-400/35 text-rose-100"
                         : "bg-white/[0.09] border border-white/20 text-zinc-100"
                     }`}
                   >
-                    {m.text}
+                    {m.role === "assistant" ? renderFounderAiText(m.text) : <div>{m.text}</div>}
+                    {m.isError && m.retryPrompt && (
+                      <button
+                        type="button"
+                        disabled={aiLoading}
+                        onClick={() => handleSendAi(undefined, m.retryPrompt)}
+                        className="mt-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 transition"
+                      >
+                        إعادة المحاولة ↻
+                      </button>
+                    )}
+                    {aiMounted && m.createdAt && (
+                      <div className="mt-1 text-[9.5px] text-zinc-400/80 tabular-nums text-left">
+                        {formatFounderTime(m.createdAt)}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -2830,20 +2998,27 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
               )}
+              <div ref={aiBottomRef} />
             </div>
 
-            <form onSubmit={handleSendAi} className="flex gap-2">
-              <input
-                type="text"
+            <form onSubmit={(e) => handleSendAi(e)} className="flex items-end gap-2">
+              <textarea
+                rows={1}
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleSendAi();
+                  }
+                }}
                 placeholder="اسأل عن المطاعم، الاشتراكات، أو أي خطة..."
-                className="flex-1 rounded-xl border border-white/20 bg-white/[0.06] backdrop-blur-md px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-400 outline-none focus:border-amber-400"
+                className="flex-1 resize-none max-h-24 rounded-xl border border-white/20 bg-white/[0.06] backdrop-blur-md px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-400 outline-none focus:border-amber-400"
               />
               <button
                 type="submit"
-                disabled={aiLoading}
-                className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center gap-1"
+                disabled={!aiInput.trim() || aiLoading}
+                className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 disabled:opacity-50 transition flex items-center gap-1"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>

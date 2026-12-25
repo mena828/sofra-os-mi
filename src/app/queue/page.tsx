@@ -136,7 +136,7 @@ function QueueInner() {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0B0F14] text-white flex flex-col justify-between p-3 sm:p-5">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0B0F14] text-white flex flex-col justify-between p-3 sm:p-5 pb-16 sm:pb-16">
       <div className="mx-auto w-full max-w-[1560px] space-y-4 flex-1 flex flex-col min-w-0">
         {/* Clean TV Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131922] px-4 py-3 shadow-xl">

@@ -814,7 +814,7 @@ function CloudPOSInner() {
         )}
 
         {/* Main Split-Pane POS Workspace */}
-        <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0 min-w-0">
+        <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0 min-w-0 pb-20 lg:pb-16">
           {/* RIGHT PANE: Orders Queue (7 Columns) */}
           <div className="lg:col-span-7 min-w-0 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 space-y-4">
             {/* Channel Tabs (All / Dine-In / Delivery / Takeaway) + Status Filter Tabs */}

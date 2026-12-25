@@ -15,6 +15,9 @@ export async function GET(req: Request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ configured: false, found: false });
   }
+  if (slug === "nile-grill") {
+    return NextResponse.json({ configured: true, found: false, isDemo: true });
+  }
   const remote = await fetchTenantState(slug);
   if (!remote) {
     return NextResponse.json({ configured: true, found: false });
@@ -46,7 +49,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
     }
     // Never allow public tenant-sync to overwrite the shared demo or super-admin row
-    if (slug === "nile-grill" || slug === "__sofra_super_admin__") {
+    const incomingDemo = Boolean((state as { restaurant?: { is_demo?: boolean } })?.restaurant?.is_demo);
+    if (slug === "nile-grill" || slug === "__sofra_super_admin__" || incomingDemo) {
       return NextResponse.json({ configured: true, ok: false, protected: true }, { status: 403 });
     }
     if (!isSupabaseConfigured()) {

@@ -243,7 +243,7 @@ function KDSInner() {
       )}
 
       {/* Ticket Grid (Zero Prices on Kitchen Screen) */}
-      <main className="flex-1 p-4 sm:p-5 mx-auto w-full max-w-[1560px]">
+      <main className="flex-1 p-4 sm:p-5 pb-16 mx-auto w-full max-w-[1560px]">
         {filteredKitchenOrders.length === 0 ? (
           <div className="rounded-3xl border border-white/[0.08] bg-[#131922] p-12 sm:p-16 text-center space-y-4 max-w-xl mx-auto my-8 shadow-2xl">
             <SofraBrandLogo className="h-16 w-16 mx-auto" />

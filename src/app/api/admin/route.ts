@@ -220,7 +220,13 @@ export async function GET(req: Request) {
   const killSwitches = { ...DEFAULT_KILL_SWITCHES, ...(cfg.killSwitches || {}) };
   const rows = await fetchAllTenants<TenantPersisted>();
   const restaurants = rows
-    .filter((r) => r.slug !== ADMIN_ROW_SLUG && r.state?.restaurant)
+    .filter(
+      (r) =>
+        r.slug !== ADMIN_ROW_SLUG &&
+        r.slug !== "nile-grill" &&
+        r.state?.restaurant &&
+        !(r.state.restaurant as { is_demo?: boolean }).is_demo
+    )
     .map((r) => {
       const validOrders = (r.state.orders || []).filter((o) => o.status !== "rejected");
       const gmv = validOrders.reduce((s, o) => s + (o.total || 0), 0);

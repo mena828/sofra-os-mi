@@ -95,7 +95,11 @@ function CustomerMenuPage() {
     triggerWaiterCall,
     rateOrder,
     refreshRemoteNow,
+    resetDemoData,
   } = useSofra();
+
+  const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+  const isDeliveryPaused = Boolean(restaurant.deliveryPaused ?? restaurant.delivery_paused);
 
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const isAr = lang === "ar";
@@ -117,10 +121,13 @@ function CustomerMenuPage() {
   const [isWaiterOpen, setIsWaiterOpen] = useState(false);
 
   React.useEffect(() => {
-    if (restaurant.deliveryPaused) {
+    if (isDeliveryPaused) {
       setDeliveryPauseAck(false);
+      if (orderType === "delivery") {
+        setOrderType("takeaway");
+      }
     }
-  }, [restaurant.deliveryPaused]);
+  }, [isDeliveryPaused, orderType]);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [waiterSentMsg, setWaiterSentMsg] = useState<string | null>(null);
 
@@ -414,12 +421,14 @@ function CustomerMenuPage() {
   };
 
   const isOutsideWorkingHours =
+    !isDemoMode &&
     restaurant.plan !== "free" &&
     restaurant.workingHoursEnabled !== false &&
     !isWithinWorkingHours(restaurant.openTime || "10:00", restaurant.closeTime || "02:00");
   const isManuallyClosed =
-    !restaurant.isOpen || (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen);
-  const isRestaurantClosedNow = isManuallyClosed || isOutsideWorkingHours;
+    !isDemoMode &&
+    (!restaurant.isOpen || (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen));
+  const isRestaurantClosedNow = !isDemoMode && (isManuallyClosed || isOutsideWorkingHours);
 
   React.useEffect(() => {
     if (isRestaurantClosedNow) {
@@ -468,7 +477,7 @@ function CustomerMenuPage() {
     }
 
     if (orderType === "dine-in") {
-      if (restaurant.geofencingEnabled) {
+      if (!isDemoMode && restaurant.geofencingEnabled) {
         if (gpsDistanceMeters === null) {
           requestRealGps();
           setSecurityError(
@@ -683,6 +692,38 @@ function CustomerMenuPage() {
           </div>
         </div>
       </div>
+
+      {/* Demo Sandbox Slim Top Indicator Chip */}
+      {isDemoMode && (
+        <div className="mx-auto max-w-3xl px-4 mt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-[11px] font-bold text-amber-200">
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <span>وضع تجربة — طلباتك تجريبية ولا تُرسل لمطعم حقيقي</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                resetDemoData();
+                setCart([]);
+              }}
+              className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-200 hover:bg-amber-500/25 transition"
+            >
+              إعادة ضبط التجربة
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Delivery Paused Banner (Dine-in & Takeaway stay OPEN) */}
+      {!isRestaurantClosedNow && isDeliveryPaused && (
+        <div className="mx-auto max-w-3xl px-4 mt-3">
+          <div className="flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-[11px] font-bold text-amber-200">
+            <Bike className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            <span>التوصيل متوقف مؤقتاً — يمكنك الطلب للصالة أو الاستلام</span>
+          </div>
+        </div>
+      )}
 
       {/* Live Order Tracker Banner (if customer placed an order) */}
       {activeOrder && (
@@ -1030,7 +1071,7 @@ function CustomerMenuPage() {
       {/* Bottom Floating Bar: Mobile-safe Dine-in / Delivery Switch + Waiter Call + Smart Cart */}
       <div className="fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#09090B]/95 backdrop-blur-xl px-2.5 sm:px-4 py-2">
         <div className="mx-auto max-w-3xl flex items-center justify-between gap-1.5 sm:gap-2">
-          {/* Dine-In vs Delivery Switch */}
+          {/* Dine-In vs Takeaway vs Delivery Switch */}
           <div className="flex items-center rounded-xl bg-white/5 p-0.5 sm:p-1 border border-white/10 text-[10px] sm:text-xs font-bold shrink-0">
             <button
               onClick={() => setOrderType("dine-in")}
@@ -1047,14 +1088,37 @@ function CustomerMenuPage() {
               <span>{isAr ? `صالة (${tableNumber})` : `T${tableNumber}`}</span>
             </button>
             <button
-              onClick={() => setOrderType("delivery")}
+              onClick={() => setOrderType("takeaway")}
               style={
-                orderType === "delivery"
+                orderType === "takeaway"
                   ? { backgroundColor: restaurant.primaryColor, color: "#09090b" }
                   : undefined
               }
               className={`flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 transition ${
-                orderType === "delivery" ? "" : "text-zinc-400"
+                orderType === "takeaway" ? "" : "text-zinc-400"
+              }`}
+            >
+              <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span>{isAr ? "تيك أواي" : "Takeaway"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isDeliveryPaused}
+              title={isDeliveryPaused ? "التوصيل متوقف مؤقتاً — يمكنك الطلب للصالة أو الاستلام" : undefined}
+              onClick={() => {
+                if (!isDeliveryPaused) setOrderType("delivery");
+              }}
+              style={
+                orderType === "delivery" && !isDeliveryPaused
+                  ? { backgroundColor: restaurant.primaryColor, color: "#09090b" }
+                  : undefined
+              }
+              className={`flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 transition ${
+                isDeliveryPaused
+                  ? "opacity-45 cursor-not-allowed text-zinc-500"
+                  : orderType === "delivery"
+                    ? ""
+                    : "text-zinc-400"
               }`}
             >
               <Bike className="h-3 w-3 sm:h-3.5 sm:w-3.5" />

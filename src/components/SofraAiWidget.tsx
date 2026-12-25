@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MenuItem } from "@/lib/types";
 import { Send, X, Plus, Sparkles } from "lucide-react";
@@ -18,13 +18,32 @@ interface ChatMsg {
   id: string;
   role: "user" | "bot";
   text: string;
+  createdAt?: string;
   recommendations?: MenuItem[];
+  isError?: boolean;
+  retryPrompt?: string;
+}
+
+function formatChatTime(iso?: string): string {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("ar-EG", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "numeric",
+      month: "short",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
 }
 
 export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddToCart }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
   const [learnedPrefs, setLearnedPrefs] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
@@ -34,11 +53,31 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
     },
   ]);
 
+  useEffect(() => {
+    setMounted(true);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === "welcome" && !m.createdAt ? { ...m, createdAt: new Date().toISOString() } : m))
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
+    return () => window.clearTimeout(id);
+  }, [open, messages, loading]);
+
   const handleAsk = async (customText?: string) => {
     const query = (customText ?? input).trim();
     if (!query || loading) return;
 
-    const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: "user", text: query };
+    const userMsg: ChatMsg = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      text: query,
+      createdAt: new Date().toISOString(),
+    };
     setMessages((prev) => [...prev, userMsg]);
     if (!customText) setInput("");
     setLoading(true);
@@ -55,6 +94,20 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
         }),
       });
       const data = await res.json();
+      if (!res.ok || !data.reply) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: "bot",
+            text: data?.reply || "حصلت مشكلة في الاتصال، جرب تاني!",
+            createdAt: new Date().toISOString(),
+            isError: true,
+            retryPrompt: query,
+          },
+        ]);
+        return;
+      }
       const recs = menuItems.filter(
         (m) => Array.isArray(data.recommendedIds) && data.recommendedIds.includes(m.id)
       );
@@ -67,13 +120,21 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
         id: `b-${Date.now() + 1}`,
         role: "bot",
         text: data.reply,
+        createdAt: new Date().toISOString(),
         recommendations: recs,
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch {
       setMessages((prev) => [
         ...prev,
-        { id: `err-${Date.now()}`, role: "bot", text: "حصلت مشكلة في الاتصال، جرب تاني!" },
+        {
+          id: `err-${Date.now()}`,
+          role: "bot",
+          text: "حصلت مشكلة في الاتصال، جرب تاني!",
+          createdAt: new Date().toISOString(),
+          isError: true,
+          retryPrompt: query,
+        },
       ]);
     } finally {
       setLoading(false);
@@ -90,7 +151,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className="fixed bottom-36 left-4 z-50 w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-[#0B0D13]/90 backdrop-blur-2xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden"
+            className="fixed bottom-36 left-4 z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden"
           >
             {/* Header with 3D Glowing Glass Logo (Unified with Melor AI) */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
@@ -127,12 +188,14 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             </div>
 
             {/* Quick Mood Chips */}
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-white/10 bg-black/30">
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5 border-b border-white/10 bg-black/30">
               {["حاجة حرشة 🔥", "بتبظ جبنة 🧀", "مشويات 🍖", "عصير منعش 🍹"].map((chip) => (
                 <button
                   key={chip}
+                  type="button"
+                  disabled={loading}
                   onClick={() => handleAsk(chip)}
-                  className="shrink-0 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/50 hover:bg-amber-500/15 transition"
+                  className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10px] font-bold text-zinc-200 hover:border-amber-400/50 hover:bg-amber-500/15 disabled:opacity-50 transition"
                 >
                   {chip}
                 </button>
@@ -147,13 +210,30 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
                   className={`flex flex-col ${m.role === "user" ? "items-start" : "items-end"}`}
                 >
                   <div
-                    className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-[11.5px] leading-relaxed backdrop-blur-xl transition ${
+                    className={`w-fit max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[11.5px] leading-relaxed backdrop-blur-xl transition ${
                       m.role === "user"
                         ? "bg-gradient-to-br from-amber-500/25 via-amber-500/15 to-amber-600/10 border border-amber-400/40 border-t-amber-300/60 text-amber-50 font-semibold shadow-[0_8px_24px_rgba(245,158,11,0.18),inset_0_1px_0_rgba(255,255,255,0.25)]"
+                        : m.isError
+                        ? "bg-rose-500/10 border border-rose-400/35 text-rose-100 shadow-[0_10px_25px_rgba(0,0,0,0.45)]"
                         : "bg-gradient-to-br from-white/[0.1] via-white/[0.05] to-transparent border border-white/15 border-t-white/30 text-zinc-100 shadow-[0_10px_25px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
                     }`}
                   >
-                    {m.text}
+                    <div>{m.text}</div>
+                    {m.isError && m.retryPrompt && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleAsk(m.retryPrompt)}
+                        className="mt-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 transition"
+                      >
+                        إعادة المحاولة ↻
+                      </button>
+                    )}
+                    {mounted && m.createdAt && (
+                      <div className="mt-1 text-[9.5px] text-zinc-400/80 tabular-nums text-left">
+                        {formatChatTime(m.createdAt)}
+                      </div>
+                    )}
                   </div>
 
                   {m.recommendations && m.recommendations.length > 0 && (
@@ -195,6 +275,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
                   <AiTypingDots label="سُفرة يكتب" />
                 </div>
               )}
+              <div ref={bottomRef} />
             </div>
 
             {/* Input */}
@@ -203,18 +284,24 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
                 e.preventDefault();
                 handleAsk();
               }}
-              className="p-2.5 border-t border-white/10 bg-white/[0.03] flex gap-1.5"
+              className="p-2.5 border-t border-white/10 bg-white/[0.03] flex items-end gap-1.5"
             >
-              <input
-                type="text"
+              <textarea
+                rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleAsk();
+                  }
+                }}
                 placeholder="اكتب مزاجك هنا..."
-                className="flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                className="flex-1 resize-none max-h-24 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={loading}
+                disabled={!input.trim() || loading}
                 style={{ backgroundColor: primaryColor }}
                 className="rounded-xl px-3 py-2 text-zinc-950 font-bold disabled:opacity-50"
               >

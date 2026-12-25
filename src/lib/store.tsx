@@ -22,6 +22,11 @@ import {
 } from "./seed";
 
 const STORAGE_KEY = "sofra_os_state_v1";
+const DEMO_SANDBOX_KEY = "sofra_demo_sandbox_v1";
+
+function isDemoRestaurant(r?: { slug?: string; is_demo?: boolean } | null): boolean {
+  return Boolean(r && (r.slug === "nile-grill" || r.is_demo));
+}
 const CHANNEL_NAME = "sofra_os_realtime_sync";
 const OFFLINE_QUEUE_KEY = "sofra_offline_sync_queue";
 const MAX_OFFLINE_QUEUE_ITEMS = 25;
@@ -378,10 +383,40 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (activeSlug === DEFAULT_RESTAURANT.slug) {
+      let sandboxOrders = buildFreshDemoOrders();
+      let sandboxWaiterCalls: WaiterCall[] = [];
+      let sandboxNextOrder = 108;
+      try {
+        const rawSandbox = sessionStorage.getItem(DEMO_SANDBOX_KEY);
+        if (rawSandbox) {
+          const parsedSandbox = JSON.parse(rawSandbox) as {
+            orders?: Order[];
+            waiterCalls?: WaiterCall[];
+            nextOrderNumber?: number;
+          };
+          if (Array.isArray(parsedSandbox.orders)) sandboxOrders = parsedSandbox.orders;
+          if (Array.isArray(parsedSandbox.waiterCalls)) sandboxWaiterCalls = parsedSandbox.waiterCalls;
+          if (typeof parsedSandbox.nextOrderNumber === "number") {
+            sandboxNextOrder = parsedSandbox.nextOrderNumber;
+          }
+        }
+      } catch {
+        // ignore sessionStorage errors
+      }
       setState({
         ...initialPersistedState,
-        orders: buildFreshDemoOrders(),
-        nextOrderNumber: 108,
+        restaurant: {
+          ...DEFAULT_RESTAURANT,
+          is_demo: true,
+          isOpen: true,
+        },
+        shift: {
+          ...initialPersistedState.shift,
+          isOpen: true,
+        },
+        orders: sandboxOrders,
+        waiterCalls: sandboxWaiterCalls,
+        nextOrderNumber: sandboxNextOrder,
       });
     }
     setHydrated(true);
@@ -421,6 +456,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   // BroadcastChannel + storage event + Supabase Cloud Realtime Sync
   useEffect(() => {
     if (!hydrated) return;
+    if (isDemoRestaurant(state.restaurant)) return;
     let channel: BroadcastChannel | null = null;
     try {
       channel = new BroadcastChannel(CHANNEL_NAME);
@@ -609,6 +645,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                     ...prev.restaurant,
                     isOpen: record.is_open!,
                     deliveryPaused: Boolean(record.delivery_paused),
+                    delivery_paused: Boolean(record.delivery_paused),
                   },
                 }));
               }
@@ -662,14 +699,37 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     ) => {
       lastLocalWriteAtRef.current = Date.now();
       setState((prev) => {
-        const next = pruneStateForStorage(updater(prev));
-        const isDemoTenant = next.restaurant.slug === "nile-grill";
+        const nextRaw = pruneStateForStorage(updater(prev));
+        const isDemoTenant = isDemoRestaurant(nextRaw.restaurant);
+        const next: PersistedState = isDemoTenant
+          ? {
+              ...nextRaw,
+              restaurant: {
+                ...nextRaw.restaurant,
+                is_demo: true,
+                isOpen: true,
+              },
+              shift: {
+                ...nextRaw.shift,
+                isOpen: true,
+              },
+            }
+          : nextRaw;
         try {
           // Sync across open tabs in the same browser session
           const channel = new BroadcastChannel(CHANNEL_NAME);
           channel.postMessage({ type: "STATE_SYNC", payload: next });
           channel.close();
-          if (!isDemoTenant) {
+          if (isDemoTenant) {
+            sessionStorage.setItem(
+              DEMO_SANDBOX_KEY,
+              JSON.stringify({
+                orders: next.orders,
+                waiterCalls: next.waiterCalls,
+                nextOrderNumber: next.nextOrderNumber,
+              })
+            );
+          } else {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
           }
         } catch {
@@ -881,10 +941,23 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
   const updateRestaurant = useCallback(
     (patch: Partial<RestaurantConfig>) => {
-      commitState((prev) => ({
-        ...prev,
-        restaurant: { ...prev.restaurant, ...patch },
-      }));
+      commitState((prev) => {
+        const syncedDeliveryPaused =
+          patch.deliveryPaused !== undefined
+            ? patch.deliveryPaused
+            : patch.delivery_paused !== undefined
+            ? patch.delivery_paused
+            : prev.restaurant.deliveryPaused;
+        return {
+          ...prev,
+          restaurant: {
+            ...prev.restaurant,
+            ...patch,
+            deliveryPaused: syncedDeliveryPaused,
+            delivery_paused: syncedDeliveryPaused,
+          },
+        };
+      });
     },
     [commitState]
   );
@@ -1270,9 +1343,24 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetDemoData = useCallback(() => {
+    try {
+      sessionStorage.removeItem(DEMO_SANDBOX_KEY);
+    } catch {
+      // ignore
+    }
     const freshDemo: PersistedState = {
       ...initialPersistedState,
+      restaurant: {
+        ...DEFAULT_RESTAURANT,
+        is_demo: true,
+        isOpen: true,
+      },
+      shift: {
+        ...initialPersistedState.shift,
+        isOpen: true,
+      },
       orders: buildFreshDemoOrders(),
+      waiterCalls: [],
       nextOrderNumber: 108,
     };
     commitState(() => freshDemo);

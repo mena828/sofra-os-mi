@@ -130,8 +130,10 @@ export interface RestaurantConfig {
   };
   referredByCode?: string;
   isOpen: boolean;
+  is_demo?: boolean;
   allowCashierStoreToggle?: boolean;
   deliveryPaused?: boolean;
+  delivery_paused?: boolean;
   allowCashierDeliveryToggle?: boolean;
   orderDelayAlertMinutes?: number;
   autoCloseWhenShiftClosed?: boolean;

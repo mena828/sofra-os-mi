@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getGeminiModels } from "@/lib/aiRouter";
 import { trackTenantUsage } from "@/lib/usageTracker";
 
 interface ParsedDish {
@@ -185,24 +186,38 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
+    let data: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } | null = null;
+    for (const model of getGeminiModels()) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+        }
+      );
+      if (res.ok) {
+        data = await res.json();
+        break;
       }
-    );
-
-    if (!res.ok) {
-      return NextResponse.json({ items: localParseMenuText(rawText), source: "local" });
+      if (res.status === 401 || res.status === 403) break;
     }
 
-    const data = await res.json();
+    if (!data) {
+      return NextResponse.json({ items: localParseMenuText(rawText), source: "local" });
+    }
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) {
+      return NextResponse.json({ items: localParseMenuText(rawText), source: "local" });
+    }
     const parsed = JSON.parse(text);
     const items: ParsedDish[] = (Array.isArray(parsed) ? parsed : []).map((d) => {
       const nameAr = String(d.nameAr || "صنف جديد");
