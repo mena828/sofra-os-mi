@@ -12,6 +12,7 @@ import {
   OWNER_NAME_EN,
 } from "@/lib/contacts";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { VersionBadge } from "@/components/VersionBadge";
 import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import {
@@ -1763,7 +1764,7 @@ export default function SuperAdminPage() {
     { id: "plans", label: "الباقات والـ Kill Switch", shortLabel: "الباقات", icon: Sliders },
     { id: "support", label: "الدعم والبث والمندوبين", shortLabel: "الدعم", icon: MessageSquare },
     { id: "archive", label: `الأرشيف والتدقيق (${archivedTenants.length})`, shortLabel: "الأرشيف", icon: RotateCcw },
-    { id: "settings", label: "إعدادات المطور والأمان", shortLabel: "الأمان", icon: ShieldCheck },
+    { id: "settings", label: "إعدادات المطور والأمان", shortLabel: "الإعدادات", icon: ShieldCheck },
   ];
 
   return (
@@ -1804,102 +1805,124 @@ export default function SuperAdminPage() {
         className="hidden"
       />
 
-      {/* Floating Centered Glassmorphic Header (Matching Main Website Top Navbar) */}
+      {/* Floating Centered Glassmorphic Header (2-row on mobile < md, crisp single-row on >= md) */}
       <header className="sticky top-2 sm:top-3 z-40 mx-auto max-w-[1600px] px-2.5 sm:px-6">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/80 px-3.5 sm:px-5 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
-          {/* Right: New Brand Crest + سُفرة من أسوان + Developer & Mena Emad */}
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="relative group shrink-0"
-              title="شعار المنصة"
-            >
-              {editAvatar || settings?.ownerAvatarUrl ? (
-                <>
-                  <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
-                  <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden flex items-center justify-center rounded-full border border-amber-400/40">
-                    <img src={headerLogoSrc} alt="Sofra" className="h-full w-full object-cover" />
+        <div className="rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/85 px-3 sm:px-5 py-2 sm:py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+          {/* Row 1 (All screens) */}
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
+            {/* Right: Brand Crest + SofraWordmark (+ Desktop title/role) */}
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="relative group shrink-0"
+                title="شعار المنصة"
+              >
+                {editAvatar || settings?.ownerAvatarUrl ? (
+                  <>
+                    <span className="absolute -inset-1 rounded-full bg-amber-500/20 blur-md" />
+                    <div className="relative h-9 w-9 sm:h-11 sm:w-11 overflow-hidden flex items-center justify-center rounded-full border border-amber-400/40">
+                      <img src={headerLogoSrc} alt="Sofra" className="h-full w-full object-cover" />
+                    </div>
+                  </>
+                ) : (
+                  <SofraBrandLogo className="h-9 w-9 sm:h-11 sm:w-11 md:h-12 md:w-12" />
+                )}
+                <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                  <Camera className="h-3.5 w-3.5 text-amber-300" />
+                </span>
+              </button>
+
+              <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+                <SofraWordmark className="text-[18px] sm:text-[21px] md:text-[23px] -translate-y-[0.06em] shrink-0" />
+
+                <div className="hidden md:block h-8 w-px bg-white/15 shrink-0" />
+
+                <div className="hidden md:flex min-w-fit flex-col gap-1.5 border-r border-amber-500/15 pr-4">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap leading-none">
+                      لوحة تحكم المطور
+                    </h1>
+                    <span className="w-fit inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-300 whitespace-nowrap">
+                      <LivePulseDot size="sm" />
+                      مباشر
+                    </span>
                   </div>
-                </>
-              ) : (
-                <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
-              )}
-              <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                <Camera className="h-3.5 w-3.5 text-amber-300" />
-              </span>
-            </button>
-
-            <div className="flex items-center gap-3.5 min-w-0">
-              <SofraWordmark className="text-[20px] sm:text-[23px] -translate-y-[0.06em] shrink-0" />
-
-              <div className="hidden sm:block h-8 w-px bg-white/15 shrink-0" />
-
-              <div className="min-w-fit flex flex-col gap-1.5 border-r border-amber-500/15 pr-4">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-xs sm:text-sm font-black tracking-tight bg-gradient-to-l from-white via-zinc-100 to-amber-200 bg-clip-text text-transparent whitespace-nowrap leading-none">
-                    لوحة تحكم المطور
-                  </h1>
-                  <span className="w-fit inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-300 whitespace-nowrap">
-                    <LivePulseDot size="sm" />
-                    مباشر
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 flex-nowrap pt-0.5">
-                  <span className="font-agoka text-xs sm:text-sm leading-none bg-gradient-to-l from-amber-200 via-amber-300 to-yellow-500 bg-clip-text text-transparent drop-shadow-[0_1px_6px_rgba(245,158,11,0.22)] font-bold tracking-wide whitespace-nowrap">
-                    Mina Emad
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
-                    • مدير المنصة
-                    <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                  </span>
+                  <div className="flex items-center gap-2.5 flex-nowrap pt-0.5">
+                    <span className="font-agoka text-xs sm:text-sm leading-none bg-gradient-to-l from-amber-200 via-amber-300 to-yellow-500 bg-clip-text text-transparent drop-shadow-[0_1px_6px_rgba(245,158,11,0.22)] font-bold tracking-wide whitespace-nowrap">
+                      Mina Emad
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
+                      • مدير المنصة
+                      <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
+
+            {/* Center: Clean Nav Links (Wide Desktop only; Sidebar handles lg) */}
+            <nav className="hidden xl:flex items-center gap-5 text-xs font-bold text-zinc-300">
+              {navItems.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`transition-colors ${
+                    activeTab === tab.id ? "text-amber-400 font-black" : "hover:text-amber-400"
+                  }`}
+                >
+                  {tab.shortLabel}
+                </button>
+              ))}
+            </nav>
+
+            {/* Left: Actions */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="hidden sm:block">
+                <PwaInstallButton />
+              </div>
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] p-2 text-zinc-300 hover:bg-white/10 hover:text-white transition shrink-0"
+                title="العودة للموقع"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => fetchDashboard(username, password)}
+                className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] p-2 sm:px-3 sm:py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
+                title="تحديث البيانات"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-amber-400" : "text-amber-400"}`} />
+                <span className="hidden sm:inline">تحديث</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition shrink-0 whitespace-nowrap"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span>خروج</span>
+              </button>
+            </div>
           </div>
 
-          {/* Center: Clean Nav Links (Wide Desktop only; Sidebar handles lg) */}
-          <nav className="hidden xl:flex items-center gap-5 text-xs font-bold text-zinc-300">
-            {navItems.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`transition-colors ${
-                  activeTab === tab.id ? "text-amber-400 font-black" : "hover:text-amber-400"
-                }`}
-              >
-                {tab.shortLabel}
-              </button>
-            ))}
-          </nav>
-
-          {/* Left: Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <PwaInstallButton />
-            <Link
-              href="/"
-              className="hidden sm:inline-flex rounded-xl border border-white/10 bg-white/[0.06] p-2 text-zinc-300 hover:bg-white/10 hover:text-white transition"
-              title="العودة للموقع"
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => fetchDashboard(username, password)}
-              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 sm:px-3 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-amber-400" : "text-amber-400"}`} />
-              <span className="hidden sm:inline">تحديث</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 sm:px-3.5 py-2 text-[11px] sm:text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>خروج</span>
-            </button>
+          {/* Row 2 (Mobile < md slim sub-strip) */}
+          <div className="md:hidden flex items-center justify-between gap-2 pt-2 mt-2 border-t border-white/10">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <LivePulseDot size="sm" />
+              <span className="text-[11px] font-black text-white whitespace-nowrap">
+                لوحة تحكم المطور
+              </span>
+              <span className="text-zinc-500 text-[10px]">•</span>
+              <span className="text-[10px] font-bold text-amber-300 truncate min-w-0">
+                Mina Emad • مدير المنصة
+              </span>
+              <BadgeCheck className="h-3 w-3 text-emerald-400 shrink-0" />
+            </div>
+            <VersionBadge inline />
           </div>
         </div>
       </header>
@@ -1936,7 +1959,7 @@ export default function SuperAdminPage() {
         </aside>
 
         {/* Instant Snappy Content Area (No slow exit/jump lag) */}
-        <main className="lg:col-span-9 xl:col-span-10 min-w-0 pb-28 lg:pb-16">
+        <main className="lg:col-span-9 xl:col-span-10 min-w-0 pb-28 md:pb-10 lg:pb-16">
           <motion.div
             key={activeTab}
             initial={{ opacity: 0 }}
@@ -1982,16 +2005,16 @@ export default function SuperAdminPage() {
                     return (
                       <div
                         key={kpi.title}
-                        className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-5 shadow-[0_14px_35px_rgba(0,0,0,0.4)]"
+                        className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0A0D14]/90 backdrop-blur-xl p-3.5 sm:p-5 shadow-[0_14px_35px_rgba(0,0,0,0.4)] min-w-0"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[11px] sm:text-xs font-bold text-zinc-400">{kpi.title}</p>
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-0.5 text-[9px] font-black text-emerald-300">
+                        <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+                          <p className="text-[11px] sm:text-xs font-bold text-zinc-400 min-w-0 leading-snug">{kpi.title}</p>
+                          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-1.5 sm:px-2.5 py-0.5 text-[9px] font-black text-emerald-300">
                               <LivePulseDot size="sm" />
-                              مباشر
+                              <span className="hidden sm:inline">مباشر</span>
                             </span>
-                            <Icon className={`h-4 w-4 ${kpi.accent}`} />
+                            <Icon className={`h-4 w-4 shrink-0 ${kpi.accent}`} />
                           </div>
                         </div>
                         <p className={`text-xl sm:text-3xl font-black mt-2 tabular-nums ${kpi.accent}`}>{kpi.value}</p>
@@ -3512,7 +3535,7 @@ export default function SuperAdminPage() {
       )}
 
       {/* Sleek Frosted Glass 3D Founder AI Orb (Left Side) */}
-      <div className="fixed bottom-28 lg:bottom-14 left-4 sm:left-6 z-50">
+      <div className="fixed bottom-[74px] md:bottom-14 left-3 sm:left-6 z-50">
         <button
           type="button"
           onClick={() => {
@@ -3523,7 +3546,7 @@ export default function SuperAdminPage() {
           title="مستشار المطور الخاص — سُفرة AI"
         >
           <span className="absolute -inset-1.5 rounded-full bg-sky-500/20 blur-lg opacity-70 group-hover:opacity-100 transition" />
-          <div className="relative h-11 w-11 lg:h-16 lg:w-16 rounded-full border border-white/30 border-t-white/60 bg-white/[0.08] backdrop-blur-2xl p-0.5 shadow-[0_14px_34px_rgba(14,165,233,0.28),inset_0_2px_6px_rgba(255,255,255,0.35)] overflow-hidden">
+          <div className="relative h-11 w-11 md:h-16 md:w-16 rounded-full border border-white/30 border-t-white/60 bg-white/[0.08] backdrop-blur-2xl p-0.5 shadow-[0_14px_34px_rgba(14,165,233,0.28),inset_0_2px_6px_rgba(255,255,255,0.35)] overflow-hidden">
             <img
               src={aiOrbAvatarSrc}
               alt="Mena AI"
@@ -3531,8 +3554,8 @@ export default function SuperAdminPage() {
             />
             <span className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/20 via-transparent to-black/30" />
           </div>
-          <span className="absolute -top-0.5 -right-0.5 h-5 w-5 lg:h-6 lg:w-6 rounded-full border border-sky-300/60 bg-[#0A1220]/90 backdrop-blur-md text-sky-300 flex items-center justify-center shadow-lg">
-            <Sparkles className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
+          <span className="absolute -top-0.5 -right-0.5 h-5 w-5 md:h-6 md:w-6 rounded-full border border-sky-300/60 bg-[#0A1220]/90 backdrop-blur-md text-sky-300 flex items-center justify-center shadow-lg">
+            <Sparkles className="h-3 w-3 md:h-3.5 md:w-3.5" />
           </span>
         </button>
       </div>
@@ -3545,7 +3568,7 @@ export default function SuperAdminPage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-44 lg:bottom-32 left-3 right-3 sm:right-auto sm:left-6 z-[85] sm:w-[400px] rounded-[24px] border border-white/25 border-t-white/45 bg-slate-950/95 backdrop-blur-xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.28)] space-y-2.5"
+            className="fixed bottom-[128px] md:bottom-32 left-3 right-3 sm:right-auto sm:left-6 z-[85] sm:w-[400px] max-h-[75dvh] overflow-y-auto rounded-[24px] border border-white/25 border-t-white/45 bg-slate-950/95 backdrop-blur-xl p-3.5 sm:p-4 shadow-[0_28px_80px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.28)] space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/15">
               <div className="flex items-center gap-2.5">
@@ -3718,29 +3741,33 @@ export default function SuperAdminPage() {
         )}
       </AnimatePresence>
 
-      {/* Mobile App-Like Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#080B11]/95 backdrop-blur-2xl px-1.5 py-1.5 flex items-center justify-around shadow-[0_-12px_35px_rgba(0,0,0,0.7)]">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-bold transition ${
-                active ? "text-amber-400 bg-amber-500/10" : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{item.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* Mobile App-Like Bottom Navigation Bar (All tabs reachable via horizontal snap scroll + edge fade cues) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#080B11]/95 backdrop-blur-2xl shadow-[0_-12px_35px_rgba(0,0,0,0.7)]">
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#080B11] to-transparent z-10" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#080B11] to-transparent z-10" />
+        <nav className="flex items-center justify-start sm:justify-around gap-1 overflow-x-auto no-scrollbar snap-x snap-mandatory px-2.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={`shrink-0 snap-start min-w-[60px] flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition whitespace-nowrap ${
+                  active ? "text-amber-400 bg-amber-500/10" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
     </div>
   );
 }

@@ -159,7 +159,7 @@ function QueueInner() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0 max-w-full flex-wrap">
             {clockText && (
               <span
                 dir="ltr"

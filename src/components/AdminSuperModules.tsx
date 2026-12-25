@@ -70,7 +70,7 @@ function ConfirmDeleteModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-3xl border border-rose-500/35 bg-[#10131C] p-6 space-y-4 shadow-2xl">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl border border-rose-500/35 bg-[#10131C] p-5 sm:p-6 space-y-4 shadow-2xl">
         <h4 className="text-base font-black text-white">{title}</h4>
         <div className="rounded-2xl border border-rose-500/25 bg-rose-500/10 p-3.5 space-y-1">
           <p className="text-[11px] text-rose-200 font-bold">العنصر المحدد للحذف:</p>
@@ -582,7 +582,7 @@ export function AdminFinanceTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-3xl border border-amber-400/35 bg-[#10131C] p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl border border-amber-400/35 bg-[#10131C] p-5 sm:p-6 space-y-4 shadow-2xl">
             <h4 className="text-base font-black text-white">تأكيد التراجع عن الاعتماد</h4>
             <p className="text-xs text-zinc-300 leading-relaxed">
               سيتم إرجاع طلب <b>{undoTarget.restaurantName}</b> (مرجع{" "}
@@ -627,7 +627,7 @@ export function AdminFinanceTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#10131C] p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl border border-white/15 bg-[#10131C] p-5 sm:p-6 space-y-4 shadow-2xl">
             <h4 className="text-base font-black text-white">
               {confirmDecision.approve ? "تأكيد اعتماد طلب الترقية" : "تأكيد رفض طلب الترقية"}
             </h4>

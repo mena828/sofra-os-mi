@@ -74,17 +74,17 @@ export function ImpersonationBanner({
   return (
     <div className="no-print space-y-0">
       {impersonatedSlug && (
-        <div className="sticky top-0 z-50 border-b border-amber-400/40 bg-amber-500 text-zinc-950 px-4 py-1.5 flex items-center justify-between gap-2 text-xs font-black shadow-lg">
-          <div className="flex items-center gap-2">
+        <div className="sticky top-0 z-50 border-b border-amber-400/40 bg-amber-500 text-zinc-950 px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 text-xs font-black shadow-lg">
+          <div className="flex items-center gap-2 min-w-0">
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>أنت تتصفح بحساب «{restaurantName}» — وضع دعم فني (Impersonation)</span>
+            <span className="truncate">أنت تتصفح بحساب «{restaurantName}» — وضع دعم فني (Impersonation)</span>
           </div>
           <Link
             href="/admin"
             onClick={clearImpersonation}
-            className="inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-zinc-900"
+            className="inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-zinc-900 shrink-0 whitespace-nowrap"
           >
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3 w-3 shrink-0" />
             العودة للوحة المطور
           </Link>
         </div>

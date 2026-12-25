@@ -157,9 +157,9 @@ function KDSInner() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 flex-wrap">
             {/* Channel Filters with live counts */}
-            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0B0F14] p-1 text-[11px] font-bold">
+            <div className="no-scrollbar flex items-center gap-1 rounded-xl border border-white/10 bg-[#0B0F14] p-1 text-[11px] font-bold max-w-full overflow-x-auto flex-nowrap">
               {(
                 [
                   { id: "all", label: `الكل (${kitchenOrders.length})` },
@@ -173,7 +173,7 @@ function KDSInner() {
                   key={tab.id}
                   type="button"
                   onClick={() => setKdsFilter(tab.id)}
-                  className={`rounded-lg px-2.5 py-1.5 transition ${
+                  className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
                     kdsFilter === tab.id
                       ? tab.id === "late" && lateCount > 0
                         ? "bg-rose-500 text-white font-black"

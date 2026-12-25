@@ -291,7 +291,7 @@ export function MelorAiWidget({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className={`fixed ${windowBottomClass} ${isDashboard ? "right-3 lg:right-auto lg:left-4" : "left-4"} z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
+            className={`fixed ${windowBottomClass} ${isDashboard ? "right-3 lg:right-auto lg:left-4" : "left-4"} z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] max-h-[72dvh] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
           >
             {/* Header with 3D Glowing Glass Logo */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">

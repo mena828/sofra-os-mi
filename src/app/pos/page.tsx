@@ -926,20 +926,20 @@ function CloudPOSInner() {
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
         <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-4 py-2.5">
           <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
               <Link
                 href="/"
-                className="rounded-lg border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition"
+                className="rounded-lg border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition shrink-0"
               >
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <SofraBrandLogo className="h-10 w-10" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-sm sm:text-base font-extrabold text-white">
+              <SofraBrandLogo className="h-9 w-9 sm:h-10 sm:w-10 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                  <h1 className="text-sm sm:text-base font-extrabold text-white truncate max-w-[180px] sm:max-w-none">
                     {restaurant.nameAr}
                   </h1>
-                  <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300">
+                  <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
                     POS TERMINAL
                   </span>
                   {!isOnline ? (

@@ -1140,7 +1140,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </button>
 
               {branchMenuOpen && (
-                <div className="fixed top-[122px] right-3 xl:absolute xl:top-auto xl:left-0 xl:right-auto xl:mt-2 z-[70] w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
+                <div className="fixed top-[122px] right-3 xl:absolute xl:top-auto xl:left-0 xl:right-auto xl:mt-2 z-[70] w-64 max-w-[calc(100vw-1.5rem)] max-h-[70dvh] overflow-y-auto rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
                   <p className="px-2.5 py-1 text-[10px] font-black text-zinc-400">
                     اختر الفرع لإدارة إعداداته ومنيوه:
                   </p>
@@ -7028,7 +7028,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       )}
 
       {/* Mobile App-Like Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl px-2 py-1.5 flex items-center justify-around no-print shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] flex items-center justify-around overflow-x-auto no-scrollbar no-print shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
         {[
           { id: "overview", label: "التقارير", icon: LayoutDashboard },
           { id: "menu", label: "المنيو", icon: UtensilsCrossed },
