@@ -130,6 +130,8 @@ export interface RestaurantConfig {
   subscriptionEndsAt?: number;
   ownerName?: string;
   ownerEmail?: string;
+  ownerEmailVerified?: boolean;
+  authProvider?: string;
   ownerPhone?: string;
   ownerPassword?: string;
   isSuspended?: boolean;

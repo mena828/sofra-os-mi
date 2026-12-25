@@ -9,6 +9,7 @@ import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
+import { OwnerAccountSecurityCard } from "@/components/OwnerAccountSecurityCard";
 import { QrStudioSection } from "@/components/QrStudioSection";
 import { useSofra } from "@/lib/store";
 import { hashManagerPin, isHashedManagerPin } from "@/lib/pinSecurity";
@@ -4719,6 +4720,23 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 })}
               </div>
 
+              {/* Owner Account & Security (Email Verify, Change Email, Change Password) */}
+              <OwnerAccountSecurityCard
+                slug={restaurant.slug}
+                initialEmail={restaurant.ownerEmail || ""}
+                initialVerified={
+                  Boolean(restaurant.ownerEmailVerified) ||
+                  restaurant.authProvider === "google"
+                }
+                isDemoMode={isDemoMode}
+                onEmailUpdated={(nextEmail, verified) =>
+                  updateRestaurant({
+                    ownerEmail: nextEmail,
+                    ownerEmailVerified: verified,
+                  })
+                }
+              />
+
               {/* Explicit Save Changes Footer */}
               <div className="border-t border-white/10 pt-5 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-[11px] text-zinc-400">
@@ -7601,7 +7619,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         <button
           type="button"
           onClick={() => setMobileDrawerOpen(true)}
-          className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
+          className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
             ["branding", "qr", "promos", "delivery", "plans"].includes(activeTab)
               ? "text-amber-400 bg-amber-500/10"
               : "text-zinc-400 hover:text-white"
@@ -7609,6 +7627,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         >
           <MoreHorizontal className="h-4 w-4 shrink-0" />
           <span>المزيد</span>
+          {(platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
+            (restaurant.directNotice?.message ? 1 : 0) +
+            (pendingUpgrade ? 1 : 0) +
+            (recentBillingDecision ? 1 : 0) +
+            supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length) > 0 && (
+            <span className="absolute top-1 left-2.5 h-2 w-2 rounded-full bg-amber-400" />
+          )}
         </button>
       </nav>
       <AnimatePresence>
@@ -7756,6 +7781,32 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </div>
 
               <div className="border-t border-white/10 p-3 space-y-1.5 bg-black/30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    setInboxOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-200 hover:bg-amber-500/20 transition"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Bell className="h-3.5 w-3.5 text-amber-400" />
+                    <span>الرسائل والإشعارات</span>
+                  </span>
+                  {(platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
+                    (restaurant.directNotice?.message ? 1 : 0) +
+                    (pendingUpgrade ? 1 : 0) +
+                    (recentBillingDecision ? 1 : 0) +
+                    supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length) > 0 && (
+                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black text-zinc-950">
+                      {platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
+                        (restaurant.directNotice?.message ? 1 : 0) +
+                        (pendingUpgrade ? 1 : 0) +
+                        (recentBillingDecision ? 1 : 0) +
+                        supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length}
+                    </span>
+                  )}
+                </button>
                 <div className="grid grid-cols-2 gap-1.5">
                   <Link
                     href="/pos"
