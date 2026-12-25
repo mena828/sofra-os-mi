@@ -395,12 +395,12 @@ export default function LandingPage() {
               </div>
 
               <h1
-                className={`font-black tracking-tight text-white ${
+                className={`font-black text-white ${
                   !isAr
-                    ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
+                    ? "font-agoka tracking-tight text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.9] overflow-visible"
-                    : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
+                    ? "font-hamdy tracking-normal [word-spacing:0.12em] text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.9] overflow-visible pt-2"
+                    : "tracking-normal text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
                 }`}
               >
                 {isAr ? (
@@ -408,12 +408,8 @@ export default function LandingPage() {
                     <span className="block overflow-visible">النظام السحابي</span>
                     <span className="block overflow-visible">
                       <span className="text-white">المتكامل</span>{" "}
-                      <span
-                        className="inline-block overflow-visible align-baseline pt-[0.45em] pb-[0.2em] px-[0.35em] -mt-[0.33em] -mb-[0.14em] bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent"
-                        style={{ backgroundOrigin: "border-box", backgroundSize: "100% 100%" }}
-                      >
-                        لإدارة مطعمك
-                      </span>
+                      <span className="text-emerald-400">لإدارة</span>{" "}
+                      <span className="text-amber-400">مطعمك</span>
                     </span>
                     <span className="block overflow-visible">ومضاعفة مبيعاتك</span>
                   </>
