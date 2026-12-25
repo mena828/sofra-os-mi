@@ -4,6 +4,12 @@ import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
+import {
+  DEV_WHATSAPP,
+  DEV_WHATSAPP_INTL,
+  INSTAPAY_NUMBER,
+  OWNER_NAME_AR,
+} from "@/lib/contacts";
 import { PlanTier } from "@/lib/types";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import {
@@ -202,10 +208,10 @@ export function AuthSubscriptionModal({
   const [payError, setPayError] = useState<string | null>(null);
   const [copiedPayNum, setCopiedPayNum] = useState(false);
   const [platformCfg, setPlatformCfg] = useState({
-    instapayNumber: "01282892924",
-    walletNumber: "01064434517",
+    instapayNumber: INSTAPAY_NUMBER,
+    walletNumber: DEV_WHATSAPP,
     instapayHandle: "",
-    paymentName: "مينا عماد",
+    paymentName: OWNER_NAME_AR,
     allowRegistrations: true,
   });
 
@@ -432,10 +438,10 @@ export function AuthSubscriptionModal({
         .then((d) => {
           if (d?.instapayNumber || d?.walletNumber) {
             setPlatformCfg({
-              instapayNumber: d.instapayNumber || "01282892924",
-              walletNumber: d.walletNumber || "01064434517",
+              instapayNumber: d.instapayNumber || INSTAPAY_NUMBER,
+              walletNumber: d.walletNumber || DEV_WHATSAPP,
               instapayHandle: d.instapayHandle || "",
-              paymentName: d.paymentName || "مينا عماد",
+              paymentName: d.paymentName || OWNER_NAME_AR,
               allowRegistrations: d.allowRegistrations !== false,
             });
           }
@@ -506,6 +512,7 @@ export function AuthSubscriptionModal({
         }
         switchRestaurantState(data.state);
         try {
+          localStorage.setItem("sofra_session_role", "owner");
           sessionStorage.setItem("sofra_welcome_intro", "1");
         } catch {
           // ignore
@@ -540,6 +547,11 @@ export function AuthSubscriptionModal({
       }
       if (found.role === "cashier") {
         toggleShift(1000, found.name);
+      }
+      try {
+        localStorage.setItem("sofra_session_role", found.role);
+      } catch {
+        // ignore
       }
       onClose();
       if (found.role === "kitchen") {
@@ -925,8 +937,9 @@ export function AuthSubscriptionModal({
       const waText = `أهلاً إدارة سُفرة، قمت بتحويل اشتراك باقة (${currentPlanInfo.label} - ${
         billing === "yearly" ? "سنوي" : "شهري"
       }) بمبلغ ${amountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${targetSlug}\nرقم الموبايل: ${cleanPhone || phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nتم رفع الطلب بالموقع ومرفق السكرين لتفعيل الباقة.`;
-      window.open(`https://wa.me/201064434517?text=${encodeURIComponent(waText)}`, "_blank");
+      window.open(`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(waText)}`, "_blank");
       try {
+        localStorage.setItem("sofra_session_role", "owner");
         sessionStorage.setItem("sofra_welcome_intro", "1");
       } catch {
         // ignore

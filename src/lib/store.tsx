@@ -23,6 +23,164 @@ import {
 
 const STORAGE_KEY = "sofra_os_state_v1";
 const CHANNEL_NAME = "sofra_os_realtime_sync";
+const OFFLINE_QUEUE_KEY = "sofra_offline_sync_queue";
+const MAX_OFFLINE_QUEUE_ITEMS = 25;
+const MAX_OFFLINE_QUEUE_BYTES = 1_500_000;
+
+interface OfflineQueueEntry {
+  id: string;
+  slug: string;
+  client_order_id?: string;
+  state: PersistedState;
+  queuedAt: number;
+  includesMenuEdit?: boolean;
+}
+
+function generateClientOrderId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `co-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function readOfflineQueue(): OfflineQueueEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (e): e is OfflineQueueEntry =>
+          Boolean(e && typeof e === "object" && e.slug && e.slug !== "nile-grill" && e.state)
+      );
+    }
+    // Backward compatibility with legacy single-snapshot queue object
+    const legacy = parsed as { slug?: string; state?: PersistedState; queuedAt?: number } | null;
+    if (legacy?.slug && legacy.state && legacy.slug !== "nile-grill") {
+      return [
+        {
+          id: `legacy-${legacy.queuedAt || Date.now()}`,
+          slug: legacy.slug,
+          state: legacy.state,
+          queuedAt: legacy.queuedAt || Date.now(),
+        },
+      ];
+    }
+  } catch {
+    // ignore corrupt queue
+  }
+  return [];
+}
+
+function writeOfflineQueue(entries: OfflineQueueEntry[]): OfflineQueueEntry[] {
+  if (typeof window === "undefined") return entries;
+  let bounded = entries
+    .filter((e) => e.slug && e.slug !== "nile-grill")
+    .slice(-MAX_OFFLINE_QUEUE_ITEMS)
+    .map((e) => ({ ...e, state: pruneStateForStorage(e.state) }));
+
+  let serialized = JSON.stringify(bounded);
+  while (serialized.length > MAX_OFFLINE_QUEUE_BYTES && bounded.length > 1) {
+    // Drop oldest non-order snapshot first if possible, otherwise oldest entry
+    const dropIdx = bounded.findIndex((e) => !e.client_order_id);
+    bounded.splice(dropIdx >= 0 ? dropIdx : 0, 1);
+    serialized = JSON.stringify(bounded);
+  }
+
+  try {
+    if (bounded.length === 0) {
+      localStorage.removeItem(OFFLINE_QUEUE_KEY);
+    } else {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, serialized);
+    }
+  } catch {
+    // QuotaExceededError fallback: keep only the latest entry
+    if (bounded.length > 1) {
+      bounded = bounded.slice(-1);
+      try {
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(bounded));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  window.dispatchEvent(
+    new CustomEvent("sofra:offline-sync", {
+      detail: { pending: bounded.length > 0, count: bounded.length },
+    })
+  );
+  return bounded;
+}
+
+function enqueueOfflineMutation(entry: Omit<OfflineQueueEntry, "id" | "queuedAt">): number {
+  const existing = readOfflineQueue();
+  const nextEntry: OfflineQueueEntry = {
+    ...entry,
+    id: entry.client_order_id || `sync-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    queuedAt: Date.now(),
+  };
+
+  // Coalesce consecutive non-order state snapshots for the same slug to keep queue bounded
+  const last = existing[existing.length - 1];
+  if (
+    last &&
+    last.slug === nextEntry.slug &&
+    !last.client_order_id &&
+    !nextEntry.client_order_id
+  ) {
+    existing[existing.length - 1] = {
+      ...nextEntry,
+      includesMenuEdit: Boolean(last.includesMenuEdit || nextEntry.includesMenuEdit),
+    };
+  } else {
+    existing.push(nextEntry);
+  }
+
+  return writeOfflineQueue(existing).length;
+}
+
+function mergeServerAndLocalState(
+  serverState: PersistedState,
+  localState: PersistedState,
+  preferServerMenu: boolean
+): PersistedState {
+  const orderMap = new Map<string, Order>();
+  for (const o of serverState.orders || []) {
+    const key = o.client_order_id || o.id;
+    orderMap.set(key, o);
+  }
+  for (const o of localState.orders || []) {
+    const key = o.client_order_id || o.id;
+    orderMap.set(key, o);
+  }
+  const mergedOrders = Array.from(orderMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+
+  const callMap = new Map<string, WaiterCall>();
+  for (const c of serverState.waiterCalls || []) callMap.set(c.id, c);
+  for (const c of localState.waiterCalls || []) callMap.set(c.id, c);
+  const mergedCalls = Array.from(callMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+
+  const localShiftOpened = localState.shift?.openedAt || 0;
+  const serverShiftOpened = serverState.shift?.openedAt || 0;
+
+  return pruneStateForStorage({
+    restaurant: preferServerMenu ? serverState.restaurant : localState.restaurant,
+    categories: preferServerMenu ? serverState.categories : localState.categories,
+    menuItems: preferServerMenu ? serverState.menuItems : localState.menuItems,
+    staffAccounts: preferServerMenu
+      ? serverState.staffAccounts || DEFAULT_STAFF
+      : localState.staffAccounts || DEFAULT_STAFF,
+    orders: mergedOrders,
+    waiterCalls: mergedCalls,
+    shift: localShiftOpened >= serverShiftOpened ? localState.shift : serverState.shift,
+    nextOrderNumber: Math.max(
+      serverState.nextOrderNumber || 1,
+      localState.nextOrderNumber || 1
+    ),
+  });
+}
 
 interface PersistedState {
   restaurant: RestaurantConfig;
@@ -67,6 +225,9 @@ interface SofraContextValue extends PersistedState {
   resolveWaiterCall: (callId: string) => void;
   toggleShift: (openingCash?: number, cashierName?: string, forceOpen?: boolean) => void;
   resetDemoData: () => void;
+  isOnline: boolean;
+  pendingCount: number;
+  syncNow: () => Promise<void>;
 }
 
 const initialPersistedState: PersistedState = {
@@ -155,8 +316,12 @@ export function playNotificationChime(type: "order" | "waiter" | "ready" = "orde
 export function SofraProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(initialPersistedState);
   const [hydrated, setHydrated] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingCount, setPendingCount] = useState(0);
   const lastRemoteUpdatedRef = React.useRef<string>("");
   const lastLocalWriteAtRef = React.useRef<number>(0);
+  const lastConfigVersionRef = React.useRef<string | number | null>(null);
+  const flushingQueueRef = React.useRef<boolean>(false);
 
   // Load initial state from ?tenant=<slug> (Admin Impersonation) or localStorage + Supabase Cloud
   useEffect(() => {
@@ -282,7 +447,112 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     // 1. True Supabase Realtime WebSocket push (<100ms, ~95% less bandwidth)
     let ws: WebSocket | null = null;
     let hbTimer: ReturnType<typeof setInterval> | null = null;
-    let wsConnected = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+    let pollingStopped = false;
+    let backoffIdx = -1;
+    let lastSyncAttemptAt = 0;
+    const FALLBACK_MS = 20000;
+    const BACKOFF_MS = [30000, 60000, 120000];
+
+    const isVisibleAndOnline = () =>
+      (typeof document === "undefined" || document.visibilityState === "visible") &&
+      (typeof navigator === "undefined" || navigator.onLine !== false);
+
+    const clearFallbackTimer = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+
+    const scheduleFallback = (delayMs = FALLBACK_MS) => {
+      clearFallbackTimer();
+      if (disposed || pollingStopped || !isVisibleAndOnline()) return;
+      fallbackTimer = setTimeout(() => {
+        void syncOnce();
+      }, delayMs);
+    };
+
+    // 2. Low-bandwidth fallback check (only when tab is visible & online, sends ?since= so unchanged = 17 bytes)
+    const syncOnce = async (forceRealtimeTrigger = false) => {
+      if (disposed || pollingStopped || !isVisibleAndOnline()) {
+        clearFallbackTimer();
+        return;
+      }
+      const now = Date.now();
+      if (!forceRealtimeTrigger && now - lastLocalWriteAtRef.current < 2500) {
+        scheduleFallback();
+        return;
+      }
+      if (now - lastSyncAttemptAt < 1500) {
+        scheduleFallback();
+        return;
+      }
+      lastSyncAttemptAt = now;
+
+      let nextDelay = FALLBACK_MS;
+      try {
+        const sinceParam = lastRemoteUpdatedRef.current
+          ? `&since=${encodeURIComponent(lastRemoteUpdatedRef.current)}`
+          : "";
+        const res = await fetch(
+          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}${sinceParam}`,
+          { cache: "no-store" }
+        );
+        if (res.status === 401 || res.status === 404) {
+          backoffIdx += 1;
+          if (backoffIdx >= BACKOFF_MS.length) {
+            pollingStopped = true;
+            clearFallbackTimer();
+            return;
+          }
+          scheduleFallback(BACKOFF_MS[backoffIdx]);
+          return;
+        }
+        const remote = await res.json();
+        const errCode = String(remote?.code || remote?.error?.code || "");
+        if (errCode === "42501" || String(remote?.error || "").includes("42501")) {
+          backoffIdx += 1;
+          if (backoffIdx >= BACKOFF_MS.length) {
+            pollingStopped = true;
+            clearFallbackTimer();
+            return;
+          }
+          scheduleFallback(BACKOFF_MS[backoffIdx]);
+          return;
+        }
+
+        if (res.ok) {
+          backoffIdx = -1;
+        }
+
+        if (
+          remote?.found &&
+          remote?.changed !== false &&
+          remote?.state?.restaurant &&
+          remote.updatedAt &&
+          remote.updatedAt !== lastRemoteUpdatedRef.current
+        ) {
+          lastRemoteUpdatedRef.current = remote.updatedAt;
+          const hasPending = readOfflineQueue().some((q) => q.slug === state.restaurant.slug);
+          setState((prev) => {
+            const nextState = hasPending
+              ? mergeServerAndLocalState(remote.state, prev, true)
+              : remote.state;
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+            } catch {
+              // ignore
+            }
+            return nextState;
+          });
+        }
+      } catch {
+        // ignore network hiccup; keep relaxed fallback cadence
+      }
+      scheduleFallback(nextDelay);
+    };
 
     const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
     const sbKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -294,7 +564,6 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         );
         const topic = `realtime:public:sofra_public_pulse`;
         ws.onopen = () => {
-          wsConnected = true;
           ws?.send(
             JSON.stringify({
               topic,
@@ -315,7 +584,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             })
           );
           hbTimer = setInterval(() => {
-            if (ws?.readyState === WebSocket.OPEN) {
+            if (ws?.readyState === WebSocket.OPEN && isVisibleAndOnline()) {
               ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: "hb" }));
             }
           }, 25000);
@@ -325,174 +594,290 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             if (Date.now() - lastLocalWriteAtRef.current < 2000) return;
             const parsed = JSON.parse(msg.data);
             const record = parsed?.payload?.data?.record as
-              | { is_open?: boolean; delivery_paused?: boolean; updated_at?: string }
+              | {
+                  is_open?: boolean;
+                  delivery_paused?: boolean;
+                  updated_at?: string;
+                  config_version?: number | string;
+                }
               | undefined;
-            if (record && typeof record.is_open === "boolean") {
-              setState((prev) => ({
-                ...prev,
-                restaurant: {
-                  ...prev.restaurant,
-                  isOpen: record.is_open!,
-                  deliveryPaused: Boolean(record.delivery_paused),
-                },
-              }));
-              syncOnce();
+            if (record) {
+              if (typeof record.is_open === "boolean") {
+                setState((prev) => ({
+                  ...prev,
+                  restaurant: {
+                    ...prev.restaurant,
+                    isOpen: record.is_open!,
+                    deliveryPaused: Boolean(record.delivery_paused),
+                  },
+                }));
+              }
+              if (record.config_version !== undefined) {
+                lastConfigVersionRef.current = record.config_version;
+              }
+              void syncOnce(true);
             }
           } catch {
             // ignore non-record frames
           }
         };
         ws.onclose = () => {
-          wsConnected = false;
+          // Fallback timer handles recovery when visible & online
         };
       } catch {
-        wsConnected = false;
+        // Fallback timer handles recovery when visible & online
       }
     }
 
-    // 2. Low-bandwidth fallback check (only when tab is visible, sends ?since= so unchanged = 17 bytes)
-    const syncOnce = async () => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      if (Date.now() - lastLocalWriteAtRef.current < 2500) return;
-      try {
-        const sinceParam = lastRemoteUpdatedRef.current
-          ? `&since=${encodeURIComponent(lastRemoteUpdatedRef.current)}`
-          : "";
-        const res = await fetch(
-          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}${sinceParam}`,
-          { cache: "no-store" }
-        );
-        const remote = await res.json();
-        if (
-          remote?.found &&
-          remote?.changed !== false &&
-          remote?.state?.restaurant &&
-          remote.updatedAt &&
-          remote.updatedAt !== lastRemoteUpdatedRef.current
-        ) {
-          lastRemoteUpdatedRef.current = remote.updatedAt;
-          setState(remote.state);
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
-          } catch {
-            // ignore
-          }
-        }
-      } catch {
-        // ignore network hiccup
+    scheduleFallback(FALLBACK_MS);
+
+    const onVisibilityOrOnline = () => {
+      if (isVisibleAndOnline()) {
+        void syncOnce();
+      } else {
+        clearFallbackTimer();
       }
     };
-
-    const cloudPoll = setInterval(() => {
-      // Fast 1.5s visible-tab delta sync (?since= returns 17 bytes when unchanged)
-      syncOnce();
-    }, 1500);
-
-    const safetyPoll = setInterval(syncOnce, 15000);
-
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        syncOnce();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("visibilitychange", onVisibilityOrOnline);
+    window.addEventListener("online", onVisibilityOrOnline);
+    window.addEventListener("offline", onVisibilityOrOnline);
 
     return () => {
+      disposed = true;
       window.removeEventListener("storage", onStorage);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", onVisibilityOrOnline);
+      window.removeEventListener("online", onVisibilityOrOnline);
+      window.removeEventListener("offline", onVisibilityOrOnline);
       channel?.close();
       if (hbTimer) clearInterval(hbTimer);
       ws?.close();
-      clearInterval(cloudPoll);
-      clearInterval(safetyPoll);
+      clearFallbackTimer();
     };
   }, [hydrated, state.restaurant.slug]);
 
-  const commitState = useCallback((updater: (prev: PersistedState) => PersistedState) => {
-    lastLocalWriteAtRef.current = Date.now();
-    setState((prev) => {
-      const next = pruneStateForStorage(updater(prev));
-      const isDemoTenant = next.restaurant.slug === "nile-grill";
-      try {
-        // Sync across open tabs in the same browser session
-        const channel = new BroadcastChannel(CHANNEL_NAME);
-        channel.postMessage({ type: "STATE_SYNC", payload: next });
-        channel.close();
-        if (!isDemoTenant) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        }
-      } catch {
-        // Ignore storage errors
-      }
-      // Never persist public demo ("nile-grill") changes to Supabase so each visitor gets a clean demo on refresh
-      if (!isDemoTenant) {
-        const queueOfflineSnapshot = () => {
-          try {
-            localStorage.setItem(
-              "sofra_offline_sync_queue",
-              JSON.stringify({ slug: next.restaurant.slug, state: next, queuedAt: Date.now() })
-            );
-            window.dispatchEvent(new CustomEvent("sofra:offline-sync", { detail: { pending: true } }));
-          } catch {
-            // ignore storage errors
+  const commitState = useCallback(
+    (
+      updater: (prev: PersistedState) => PersistedState,
+      options?: { clientOrderId?: string; includesMenuEdit?: boolean }
+    ) => {
+      lastLocalWriteAtRef.current = Date.now();
+      setState((prev) => {
+        const next = pruneStateForStorage(updater(prev));
+        const isDemoTenant = next.restaurant.slug === "nile-grill";
+        try {
+          // Sync across open tabs in the same browser session
+          const channel = new BroadcastChannel(CHANNEL_NAME);
+          channel.postMessage({ type: "STATE_SYNC", payload: next });
+          channel.close();
+          if (!isDemoTenant) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
           }
-        };
-
-        if (typeof navigator !== "undefined" && !navigator.onLine) {
-          queueOfflineSnapshot();
-        } else {
-          fetch("/api/tenant-sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slug: next.restaurant.slug, state: next }),
-          })
-            .then((res) => {
-              if (!res.ok) queueOfflineSnapshot();
-            })
-            .catch(() => {
-              queueOfflineSnapshot();
+        } catch {
+          // Ignore storage errors
+        }
+        // Never persist public demo ("nile-grill") changes to Supabase so each visitor gets a clean demo on refresh
+        if (!isDemoTenant) {
+          const queueOfflineSnapshot = () => {
+            const count = enqueueOfflineMutation({
+              slug: next.restaurant.slug,
+              client_order_id: options?.clientOrderId,
+              state: next,
+              includesMenuEdit: options?.includesMenuEdit,
             });
-        }
-      }
-      return next;
-    });
-  }, []);
+            setPendingCount(count);
+          };
 
-  // Auto-flush queued offline mutations when internet connection returns
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const flushOfflineQueue = async () => {
-      if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      try {
-        const raw = localStorage.getItem("sofra_offline_sync_queue");
-        if (!raw) return;
-        const queued = JSON.parse(raw) as { slug?: string; state?: unknown };
-        if (!queued?.slug || !queued?.state || queued.slug === "nile-grill") {
-          localStorage.removeItem("sofra_offline_sync_queue");
-          return;
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            queueOfflineSnapshot();
+          } else {
+            fetch("/api/tenant-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                slug: next.restaurant.slug,
+                state: next,
+                client_order_id: options?.clientOrderId,
+              }),
+            })
+              .then((res) => {
+                if (!res.ok) queueOfflineSnapshot();
+              })
+              .catch(() => {
+                queueOfflineSnapshot();
+              });
+          }
         }
+        return next;
+      });
+    },
+    []
+  );
+
+  const flushOfflineQueueOnce = useCallback(async (): Promise<"ok" | "backoff" | "idle"> => {
+    if (typeof window === "undefined") return "idle";
+    if (typeof navigator !== "undefined" && !navigator.onLine) return "idle";
+    if (flushingQueueRef.current) return "idle";
+
+    const queue = readOfflineQueue();
+    setPendingCount(queue.length);
+    if (queue.length === 0) return "idle";
+
+    flushingQueueRef.current = true;
+    try {
+      let remaining = [...queue];
+      for (const entry of queue) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          break;
+        }
+
+        let payloadState = entry.state;
+        // Never overwrite newer server menu edits from stale offline cache
+        if (!entry.includesMenuEdit) {
+          try {
+            const checkRes = await fetch(
+              `/api/tenant-sync?slug=${encodeURIComponent(entry.slug)}`,
+              { cache: "no-store" }
+            );
+            if (checkRes.ok) {
+              const remote = (await checkRes.json().catch(() => null)) as
+                | { found?: boolean; state?: PersistedState }
+                | null;
+              if (remote?.found && remote?.state?.restaurant) {
+                payloadState = mergeServerAndLocalState(remote.state, entry.state, true);
+              }
+            }
+          } catch {
+            // Proceed with local entry state if pre-check fails
+          }
+        }
+
         const res = await fetch("/api/tenant-sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slug: queued.slug, state: queued.state }),
+          body: JSON.stringify({
+            slug: entry.slug,
+            state: payloadState,
+            client_order_id: entry.client_order_id,
+          }),
         });
-        if (res.ok) {
-          localStorage.removeItem("sofra_offline_sync_queue");
-          window.dispatchEvent(new CustomEvent("sofra:offline-sync", { detail: { pending: false } }));
+
+        if (res.status === 401 || res.status === 404) {
+          return "backoff";
         }
-      } catch {
-        // retry on next online event / interval
+        if (!res.ok) {
+          return "idle";
+        }
+
+        remaining = remaining.filter((item) => item.id !== entry.id);
+        const persisted = writeOfflineQueue(remaining);
+        setPendingCount(persisted.length);
+      }
+      return "ok";
+    } catch {
+      return "idle";
+    } finally {
+      flushingQueueRef.current = false;
+    }
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    await flushOfflineQueueOnce();
+  }, [flushOfflineQueueOnce]);
+
+  // Auto-flush queued offline mutations sequentially when internet connection returns
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine !== false);
+    setPendingCount(readOfflineQueue().length);
+
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let backoffIdx = -1;
+    let lastFlushAt = 0;
+    const BASE_MS = 20000;
+    const BACKOFF_MS = [30000, 60000, 120000];
+
+    const canRun = () =>
+      (typeof document === "undefined" || document.visibilityState === "visible") &&
+      (typeof navigator === "undefined" || navigator.onLine !== false);
+
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
       }
     };
 
-    flushOfflineQueue();
-    window.addEventListener("online", flushOfflineQueue);
-    const timer = window.setInterval(flushOfflineQueue, 12000);
-    return () => {
-      window.removeEventListener("online", flushOfflineQueue);
-      window.clearInterval(timer);
+    const scheduleNext = (delayMs = BASE_MS) => {
+      clearTimer();
+      if (disposed || stopped || !canRun()) return;
+      timer = setTimeout(() => {
+        void runFlush();
+      }, delayMs);
     };
-  }, []);
+
+    const runFlush = async () => {
+      if (disposed || stopped || !canRun()) {
+        clearTimer();
+        return;
+      }
+      const now = Date.now();
+      if (now - lastFlushAt < 1500) {
+        scheduleNext();
+        return;
+      }
+      lastFlushAt = now;
+
+      const status = await flushOfflineQueueOnce();
+      if (status === "backoff") {
+        backoffIdx += 1;
+        if (backoffIdx >= BACKOFF_MS.length) {
+          stopped = true;
+          clearTimer();
+          return;
+        }
+        scheduleNext(BACKOFF_MS[backoffIdx]);
+        return;
+      }
+      if (status === "ok") {
+        backoffIdx = -1;
+      }
+      scheduleNext();
+    };
+
+    const onResumeOrPause = () => {
+      setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine !== false);
+      if (canRun()) {
+        void runFlush();
+      } else {
+        clearTimer();
+      }
+    };
+
+    const onOfflineEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ count?: number }>).detail;
+      if (typeof detail?.count === "number") {
+        setPendingCount(detail.count);
+      } else {
+        setPendingCount(readOfflineQueue().length);
+      }
+    };
+
+    void runFlush();
+    window.addEventListener("online", onResumeOrPause);
+    window.addEventListener("offline", onResumeOrPause);
+    window.addEventListener("sofra:offline-sync", onOfflineEvent);
+    document.addEventListener("visibilitychange", onResumeOrPause);
+    return () => {
+      disposed = true;
+      window.removeEventListener("online", onResumeOrPause);
+      window.removeEventListener("offline", onResumeOrPause);
+      window.removeEventListener("sofra:offline-sync", onOfflineEvent);
+      document.removeEventListener("visibilitychange", onResumeOrPause);
+      clearTimer();
+    };
+  }, [flushOfflineQueueOnce]);
 
   const updateRestaurant = useCallback(
     (patch: Partial<RestaurantConfig>) => {
@@ -538,119 +923,145 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
   const addMenuItem = useCallback(
     (item: MenuItem) => {
-      commitState((prev) => ({
-        ...prev,
-        menuItems: [item, ...prev.menuItems],
-      }));
+      commitState(
+        (prev) => ({
+          ...prev,
+          menuItems: [item, ...prev.menuItems],
+        }),
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const updateMenuItem = useCallback(
     (id: string, patch: Partial<MenuItem>) => {
-      commitState((prev) => ({
-        ...prev,
-        menuItems: prev.menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m)),
-      }));
+      commitState(
+        (prev) => ({
+          ...prev,
+          menuItems: prev.menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+        }),
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const deleteMenuItem = useCallback(
     (id: string) => {
-      commitState((prev) => ({
-        ...prev,
-        menuItems: prev.menuItems.filter((m) => m.id !== id),
-      }));
+      commitState(
+        (prev) => ({
+          ...prev,
+          menuItems: prev.menuItems.filter((m) => m.id !== id),
+        }),
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const addCategory = useCallback(
     (cat: MenuCategory) => {
-      commitState((prev) => ({
-        ...prev,
-        categories: [...prev.categories, cat],
-      }));
+      commitState(
+        (prev) => ({
+          ...prev,
+          categories: [...prev.categories, cat],
+        }),
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const toggleCategory = useCallback(
     (id: string) => {
-      commitState((prev) => ({
-        ...prev,
-        categories: prev.categories.map((c) =>
-          c.id === id ? { ...c, active: c.active === false ? true : false } : c
-        ),
-      }));
+      commitState(
+        (prev) => ({
+          ...prev,
+          categories: prev.categories.map((c) =>
+            c.id === id ? { ...c, active: c.active === false ? true : false } : c
+          ),
+        }),
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const deleteCategory = useCallback(
     (id: string) => {
-      commitState((prev) => ({
-        ...prev,
-        categories: prev.categories.filter((c) => c.id !== id),
-      }));
+      commitState(
+        (prev) => ({
+          ...prev,
+          categories: prev.categories.filter((c) => c.id !== id),
+        }),
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const reorderCategories = useCallback(
     (fromIdx: number, toIdx: number) => {
-      commitState((prev) => {
-        if (
-          fromIdx < 0 ||
-          toIdx < 0 ||
-          fromIdx >= prev.categories.length ||
-          toIdx >= prev.categories.length ||
-          fromIdx === toIdx
-        ) {
-          return prev;
-        }
-        const nextCats = [...prev.categories];
-        const [moved] = nextCats.splice(fromIdx, 1);
-        nextCats.splice(toIdx, 0, moved);
-        return { ...prev, categories: nextCats };
-      });
+      commitState(
+        (prev) => {
+          if (
+            fromIdx < 0 ||
+            toIdx < 0 ||
+            fromIdx >= prev.categories.length ||
+            toIdx >= prev.categories.length ||
+            fromIdx === toIdx
+          ) {
+            return prev;
+          }
+          const nextCats = [...prev.categories];
+          const [moved] = nextCats.splice(fromIdx, 1);
+          nextCats.splice(toIdx, 0, moved);
+          return { ...prev, categories: nextCats };
+        },
+        { includesMenuEdit: true }
+      );
     },
     [commitState]
   );
 
   const placeOrder = useCallback(
     (orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">): Order => {
+      const clientOrderId = orderInput.client_order_id || generateClientOrderId();
       let createdOrder!: Order;
-      commitState((prev) => {
-        const nowTs = Date.now();
-        const currentDayKey = getBusinessDayKey(
-          nowTs,
-          prev.restaurant.openTime,
-          prev.restaurant.closeTime
-        );
-        const lastOrder = prev.orders[0];
-        const lastDayKey = lastOrder
-          ? getBusinessDayKey(
-              lastOrder.createdAt,
-              prev.restaurant.openTime,
-              prev.restaurant.closeTime
-            )
-          : "";
-        const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
+      commitState(
+        (prev) => {
+          const nowTs = Date.now();
+          const currentDayKey = getBusinessDayKey(
+            nowTs,
+            prev.restaurant.openTime,
+            prev.restaurant.closeTime
+          );
+          const lastOrder = prev.orders[0];
+          const lastDayKey = lastOrder
+            ? getBusinessDayKey(
+                lastOrder.createdAt,
+                prev.restaurant.openTime,
+                prev.restaurant.closeTime
+              )
+            : "";
+          const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
 
-        createdOrder = {
-          ...orderInput,
-          id: `ord-${nowTs}`,
-          orderNumber: nextNum,
-          createdAt: nowTs,
-        };
-        return {
-          ...prev,
-          orders: [createdOrder, ...prev.orders],
-          nextOrderNumber: nextNum + 1,
-        };
-      });
+          createdOrder = {
+            ...orderInput,
+            id: `ord-${nowTs}`,
+            client_order_id: clientOrderId,
+            orderNumber: nextNum,
+            createdAt: nowTs,
+          };
+          return {
+            ...prev,
+            orders: [createdOrder, ...prev.orders],
+            nextOrderNumber: nextNum + 1,
+          };
+        },
+        { clientOrderId }
+      );
       return createdOrder;
     },
     [commitState]
@@ -819,14 +1230,12 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // queue offline
       }
-      try {
-        localStorage.setItem(
-          "sofra_offline_sync_queue",
-          JSON.stringify({ slug: patch.slug, state: createdState, queuedAt: Date.now() })
-        );
-      } catch {
-        // ignore
-      }
+      const count = enqueueOfflineMutation({
+        slug: patch.slug,
+        state: createdState,
+        includesMenuEdit: true,
+      });
+      setPendingCount(count);
       return false;
     },
     []
@@ -895,6 +1304,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         resolveWaiterCall,
         toggleShift,
         resetDemoData,
+        isOnline,
+        pendingCount,
+        syncNow,
       }}
     >
       {children}
@@ -906,4 +1318,9 @@ export function useSofra() {
   const ctx = useContext(SofraContext);
   if (!ctx) throw new Error("useSofra must be used within SofraProvider");
   return ctx;
+}
+
+export function useOfflineSync() {
+  const { isOnline, pendingCount, syncNow } = useSofra();
+  return { isOnline, pendingCount, syncNow };
 }

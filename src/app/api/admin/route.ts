@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { sendSofraEmail } from "@/lib/mailer";
 import {
+  DEV_WHATSAPP,
+  INSTAPAY_NUMBER,
+  OWNER_NAME_AR,
+  OWNER_NAME_EN,
+} from "@/lib/contacts";
+import {
   deleteTenantState,
   fetchAllTenants,
   fetchTenantState,
@@ -139,7 +145,7 @@ function buildSecurityEmailHtml(opts: {
     </div>
 
     <div style="padding:14px 24px;border-top:1px solid #1f2430;background-color:#07090e;text-align:center;font-size:11px;color:#71717a;">
-      © 2026 SofraOS Security • رسالة تلقائية مشفرة لحساب المالك Mena Emad
+      © 2026 SofraOS Security • رسالة تلقائية مشفرة لحساب المالك ${OWNER_NAME_EN}
     </div>
   </div>
 </body>
@@ -307,10 +313,10 @@ export async function GET(req: Request) {
       notifyOnLogin: Boolean(cfg.notifyOnLogin),
       hasCustomPin: Boolean(cfg.settingsPin && cfg.settingsPin !== "1024"),
       securityLogs: pruneSecurityLogs(cfg.securityLogs),
-      paymentNumber: cfg.paymentNumber || "01282892924",
-      walletNumber: cfg.walletNumber || "01064434517",
+      paymentNumber: cfg.paymentNumber || INSTAPAY_NUMBER,
+      walletNumber: cfg.walletNumber || DEV_WHATSAPP,
       instapayHandle: cfg.instapayHandle || "",
-      paymentName: cfg.paymentName || "مينا عماد",
+      paymentName: cfg.paymentName || OWNER_NAME_AR,
       allowRegistrations: cfg.allowRegistrations !== false,
       platformAnnouncement: cfg.platformAnnouncement || "",
       announcementType: cfg.announcementType || "feature",
@@ -414,7 +420,7 @@ export async function POST(req: Request) {
             badge: "دخول موثق • GOOGLE OWNER",
             badgeColor: "#10b981",
             title: "تم تسجيل الدخول للوحة المطور بحساب Google المالك",
-            summary: `أهلاً <b>Mena Emad</b>، تم الدخول بنجاح إلى لوحة تحكم المطور عبر حسابك الموثق (${verifiedEmail}).`,
+            summary: `أهلاً <b>${OWNER_NAME_EN}</b>، تم الدخول بنجاح إلى لوحة تحكم المطور عبر حسابك الموثق (${verifiedEmail}).`,
             details: [
               { label: "الحساب", value: verifiedEmail },
               { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
@@ -445,7 +451,7 @@ export async function POST(req: Request) {
               badge: "دخول ناجح ✓",
               badgeColor: "#34d399",
               title: "تم تسجيل الدخول إلى لوحة تحكم المطور",
-              summary: `أهلاً <b>Mena Emad</b>، نُعلمك أنه تم تسجيل الدخول بنجاح إلى لوحة تحكم المطور الخاصة بمنصة سُفرة.`,
+              summary: `أهلاً <b>${OWNER_NAME_EN}</b>، نُعلمك أنه تم تسجيل الدخول بنجاح إلى لوحة تحكم المطور الخاصة بمنصة سُفرة.`,
               details: [
                 { label: "الحساب", value: cfg.username },
                 { label: "التاريخ والوقت", value: new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) },
@@ -630,7 +636,7 @@ export async function POST(req: Request) {
           badge: "رسالة تجريبية • TEST",
           badgeColor: "#38bdf8",
           title: "تم تسجيل الدخول إلى لوحة تحكم المطور",
-          summary: `أهلاً <b>Mena Emad</b>، نظام تنبيهات الأمان مربوط بنجاح! ده نفس الشكل الاحترافي اللي هيوصلك فوراً عند أي دخول أو محاولة اختراق.`,
+          summary: `أهلاً <b>${OWNER_NAME_EN}</b>، نظام تنبيهات الأمان مربوط بنجاح! ده نفس الشكل الاحترافي اللي هيوصلك فوراً عند أي دخول أو محاولة اختراق.`,
           details: [
             { label: "الحساب", value: cfg.username },
             { label: "الإيميل المستلم", value: targetEmail },

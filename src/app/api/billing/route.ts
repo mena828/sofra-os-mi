@@ -135,3 +135,139 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "تعذر إرسال طلب التحويل" }, { status: 500 });
   }
 }
+
+export async function GET(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const slug = (searchParams.get("slug") || "").trim().toLowerCase();
+    if (!slug || slug === "nile-grill") {
+      return NextResponse.json({ ok: true, pendingRequest: null });
+    }
+
+    const remote = await fetchTenantState<AdminRow>(ADMIN_ROW_SLUG);
+    const adminState: AdminRow = remote?.state || {};
+    const existingReqs = Array.isArray(adminState.billingRequests)
+      ? adminState.billingRequests
+      : [];
+
+    const pending = existingReqs.find(
+      (r) => r.tenantSlug?.toLowerCase() === slug && r.status === "pending"
+    );
+
+    if (!pending) {
+      return NextResponse.json({ ok: true, pendingRequest: null });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      pendingRequest: {
+        id: pending.id,
+        tenantSlug: pending.tenantSlug,
+        targetPlan: pending.targetPlan,
+        billingCycle: pending.billingCycle,
+        amountEgp: pending.amountEgp,
+        paymentMethod: pending.paymentMethod,
+        txRef: pending.txRef,
+        hasScreenshot: Boolean(pending.screenshotTempDataUrl),
+        status: pending.status,
+        createdAt: pending.createdAt,
+      },
+    });
+  } catch {
+    return NextResponse.json({ ok: false, pendingRequest: null }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const body = (await req.json()) as {
+      tenantSlug?: string;
+      requestId?: string;
+      txRef?: string;
+      screenshotDataUrl?: string;
+    };
+
+    const slug = (body.tenantSlug || "").trim().toLowerCase();
+    const requestId = (body.requestId || "").trim();
+    if (!slug || !requestId) {
+      return NextResponse.json(
+        { ok: false, error: "بيانات الطلب غير مكتملة" },
+        { status: 400 }
+      );
+    }
+
+    const remote = await fetchTenantState<AdminRow>(ADMIN_ROW_SLUG);
+    const adminState: AdminRow = remote?.state || {};
+    const existingReqs = Array.isArray(adminState.billingRequests)
+      ? adminState.billingRequests
+      : [];
+
+    const targetIdx = existingReqs.findIndex(
+      (r) =>
+        r.id === requestId &&
+        r.tenantSlug?.toLowerCase() === slug &&
+        r.status === "pending"
+    );
+    if (targetIdx === -1) {
+      return NextResponse.json(
+        { ok: false, error: "لم يتم العثور على طلب معلق لهذا المطعم" },
+        { status: 404 }
+      );
+    }
+
+    const nextTxRef = body.txRef?.trim();
+    if (nextTxRef) {
+      const dupTx = existingReqs.find(
+        (r) =>
+          r.id !== requestId &&
+          r.txRef.trim().toLowerCase() === nextTxRef.toLowerCase() &&
+          r.status !== "rejected"
+      );
+      if (dupTx) {
+        return NextResponse.json(
+          { ok: false, error: "رقم العملية هذا مستخدم بالفعل في طلب آخر." },
+          { status: 409 }
+        );
+      }
+    }
+
+    const current = existingReqs[targetIdx];
+    const updated: BillingRequest = {
+      ...current,
+      txRef: nextTxRef || current.txRef,
+      screenshotTempDataUrl: body.screenshotDataUrl || current.screenshotTempDataUrl,
+    };
+
+    const nextReqs = [...existingReqs];
+    nextReqs[targetIdx] = updated;
+
+    const saved = await upsertTenantState(ADMIN_ROW_SLUG, {
+      ...adminState,
+      billingRequests: nextReqs,
+    });
+    if (!saved) {
+      return NextResponse.json(
+        { ok: false, error: "تعذر تحديث طلب الترقية" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      pendingRequest: {
+        id: updated.id,
+        tenantSlug: updated.tenantSlug,
+        targetPlan: updated.targetPlan,
+        billingCycle: updated.billingCycle,
+        amountEgp: updated.amountEgp,
+        paymentMethod: updated.paymentMethod,
+        txRef: updated.txRef,
+        hasScreenshot: Boolean(updated.screenshotTempDataUrl),
+        status: updated.status,
+        createdAt: updated.createdAt,
+      },
+    });
+  } catch {
+    return NextResponse.json({ ok: false, error: "تعذر تحديث الطلب" }, { status: 500 });
+  }
+}

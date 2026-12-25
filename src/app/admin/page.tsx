@@ -4,6 +4,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanTier } from "@/lib/types";
+import {
+  DEV_WHATSAPP,
+  INSTAPAY_NUMBER,
+  OWNER_NAME_AR,
+  OWNER_NAME_EN,
+} from "@/lib/contacts";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
@@ -287,10 +293,10 @@ export default function SuperAdminPage() {
   const [gpsLat, setGpsLat] = useState<number | undefined>(undefined);
   const [gpsLng, setGpsLng] = useState<number | undefined>(undefined);
   const [gpsRadius, setGpsRadius] = useState(150);
-  const [editPayNumber, setEditPayNumber] = useState("01282892924");
-  const [editWalletNumber, setEditWalletNumber] = useState("01064434517");
+  const [editPayNumber, setEditPayNumber] = useState(INSTAPAY_NUMBER);
+  const [editWalletNumber, setEditWalletNumber] = useState(DEV_WHATSAPP);
   const [editInstapay, setEditInstapay] = useState("");
-  const [editPayName, setEditPayName] = useState("مينا عماد");
+  const [editPayName, setEditPayName] = useState(OWNER_NAME_AR);
   const [allowRegs, setAllowRegs] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -327,11 +333,22 @@ export default function SuperAdminPage() {
           headers: { "x-admin-user": u, "x-admin-pass": p },
           cache: "no-store",
         });
+        if (res.status === 401) {
+          setAuthed(false);
+          return "stop" as const;
+        }
+        if (res.status === 404) {
+          return "backoff" as const;
+        }
         if (!res.ok) {
           setAuthed(false);
-          return;
+          return "stop" as const;
         }
         const data = await res.json();
+        const errCode = String(data?.code || data?.error?.code || "");
+        if (errCode === "42501" || String(data?.error || "").includes("42501")) {
+          return "backoff" as const;
+        }
         setRestaurants(data.restaurants || []);
         setHealth(data.health || null);
         setSettings(data.adminSettings || null);
@@ -357,10 +374,10 @@ export default function SuperAdminPage() {
           setGpsLat(data.adminSettings.recoveryLat);
           setGpsLng(data.adminSettings.recoveryLng);
           setGpsRadius(data.adminSettings.recoveryRadiusMeters || 150);
-          setEditPayNumber(data.adminSettings.paymentNumber || "01282892924");
-          setEditWalletNumber(data.adminSettings.walletNumber || "01064434517");
+          setEditPayNumber(data.adminSettings.paymentNumber || INSTAPAY_NUMBER);
+          setEditWalletNumber(data.adminSettings.walletNumber || DEV_WHATSAPP);
           setEditInstapay(data.adminSettings.instapayHandle || "");
-          setEditPayName(data.adminSettings.paymentName || "مينا عماد");
+          setEditPayName(data.adminSettings.paymentName || OWNER_NAME_AR);
           setAllowRegs(data.adminSettings.allowRegistrations !== false);
           setBroadcastInput(data.adminSettings.platformAnnouncement || "");
         }
@@ -462,12 +479,84 @@ export default function SuperAdminPage() {
 
   useEffect(() => {
     if (!authed || !username || !password) return;
-    const timer = setInterval(() => {
-      if (typeof document === "undefined" || document.visibilityState === "visible") {
-        fetchDashboard(username, password, true);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let backoffIdx = -1;
+    let lastPollAt = 0;
+    const BASE_MS = 20000;
+    const BACKOFF_MS = [30000, 60000, 120000];
+
+    const canRun = () =>
+      (typeof document === "undefined" || document.visibilityState === "visible") &&
+      (typeof navigator === "undefined" || navigator.onLine !== false);
+
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
       }
-    }, 12000);
-    return () => clearInterval(timer);
+    };
+
+    const scheduleNext = (delayMs = BASE_MS) => {
+      clearTimer();
+      if (disposed || stopped || !canRun()) return;
+      timer = setTimeout(() => {
+        void runPoll();
+      }, delayMs);
+    };
+
+    const runPoll = async () => {
+      if (disposed || stopped || !canRun()) {
+        clearTimer();
+        return;
+      }
+      const now = Date.now();
+      if (now - lastPollAt < 2000) {
+        scheduleNext();
+        return;
+      }
+      lastPollAt = now;
+
+      const outcome = await fetchDashboard(username, password, true);
+      if (outcome === "stop") {
+        stopped = true;
+        clearTimer();
+        return;
+      }
+      if (outcome === "backoff") {
+        backoffIdx += 1;
+        if (backoffIdx >= BACKOFF_MS.length) {
+          stopped = true;
+          clearTimer();
+          return;
+        }
+        scheduleNext(BACKOFF_MS[backoffIdx]);
+        return;
+      }
+      backoffIdx = -1;
+      scheduleNext();
+    };
+
+    const onResumeOrPause = () => {
+      if (canRun()) {
+        void runPoll();
+      } else {
+        clearTimer();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener("visibilitychange", onResumeOrPause);
+    window.addEventListener("online", onResumeOrPause);
+    window.addEventListener("offline", onResumeOrPause);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onResumeOrPause);
+      window.removeEventListener("online", onResumeOrPause);
+      window.removeEventListener("offline", onResumeOrPause);
+      clearTimer();
+    };
   }, [authed, username, password, fetchDashboard]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -909,10 +998,10 @@ export default function SuperAdminPage() {
           recoveryLat: gpsLat,
           recoveryLng: gpsLng,
           recoveryRadiusMeters: gpsRadius,
-          paymentNumber: editPayNumber.trim() || "01282892924",
-          walletNumber: editWalletNumber.trim() || "01064434517",
+          paymentNumber: editPayNumber.trim() || INSTAPAY_NUMBER,
+          walletNumber: editWalletNumber.trim() || DEV_WHATSAPP,
           instapayHandle: editInstapay.trim(),
-          paymentName: editPayName.trim() || "مينا عماد",
+          paymentName: editPayName.trim() || OWNER_NAME_AR,
           allowRegistrations: allowRegs,
         }),
       });
@@ -1016,7 +1105,7 @@ export default function SuperAdminPage() {
                   </h1>
                   <div className="flex items-center gap-2 flex-nowrap">
                     <span className="font-agoka text-base leading-none text-amber-300 whitespace-nowrap pt-1 drop-shadow-[0_0_10px_rgba(251,191,36,0.45)]">
-                      Mena Emad
+                      {OWNER_NAME_EN}
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-black text-emerald-300 whitespace-nowrap shrink-0 leading-none">
                       <span>مدير المنصة</span>
@@ -1450,7 +1539,7 @@ export default function SuperAdminPage() {
                       {
                         name: "قاعدة بيانات Supabase",
                         ok: health?.supabase,
-                        desc: health?.supabase ? "متصل وشغال لحظياً (Realtime + 2s Sync)" : "غير مفعلة",
+                        desc: health?.supabase ? "متصل وشغال لحظياً (Realtime + 20s Fallback)" : "غير مفعلة",
                       },
                       {
                         name: "محرك Gemini AI",
@@ -2703,7 +2792,7 @@ export default function SuperAdminPage() {
                     <span>سُفرة AI — مستشار المطور</span>
                     <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                   </h3>
-                  <p className="text-[10px] text-sky-300 font-bold">خاص بـ Mena Emad • تحكم في اللوحة وأنت فاتحه</p>
+                  <p className="text-[10px] text-sky-300 font-bold">خاص بـ {OWNER_NAME_EN} • تحكم في اللوحة وأنت فاتحه</p>
                 </div>
               </div>
               <button

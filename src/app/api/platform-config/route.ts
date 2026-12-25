@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DEV_WHATSAPP, INSTAPAY_NUMBER, OWNER_NAME_AR } from "@/lib/contacts";
 import { fetchTenantState } from "@/lib/supabaseRest";
 import {
   DEFAULT_KILL_SWITCHES,
@@ -33,10 +34,10 @@ export async function GET() {
   const killSwitches = { ...DEFAULT_KILL_SWITCHES, ...(s?.killSwitches || {}) };
   return NextResponse.json(
     {
-      instapayNumber: s?.paymentNumber || "01282892924",
-      walletNumber: s?.walletNumber || "01064434517",
+      instapayNumber: s?.paymentNumber || INSTAPAY_NUMBER,
+      walletNumber: s?.walletNumber || DEV_WHATSAPP,
       instapayHandle: s?.instapayHandle || "",
-      paymentName: s?.paymentName || "مينا عماد",
+      paymentName: s?.paymentName || OWNER_NAME_AR,
       allowRegistrations: s?.allowRegistrations !== false && killSwitches.newRegistrations !== false,
       platformAnnouncement: s?.platformAnnouncement || "",
       announcementType: s?.announcementType || "feature",

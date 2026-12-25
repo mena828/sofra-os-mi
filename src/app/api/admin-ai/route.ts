@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OWNER_NAME_AR, OWNER_NAME_EN } from "@/lib/contacts";
 import { fetchAllTenants, fetchTenantState } from "@/lib/supabaseRest";
 import { RestaurantConfig } from "@/lib/types";
 import { runAiWithFailover } from "@/lib/aiRouter";
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
       ULTRA: restaurants.filter((r) => r.plan === "business").length,
     };
 
-    const systemInstruction = `أنت "الشريك التقني والتجاري المفتوح" (Co-Founder & Chief Architect) لـ مينا عماد (Mena Emad)، مؤسس ومطور منصة SofraOS لإدارة المطاعم.
+    const systemInstruction = `أنت "الشريك التقني والتجاري المفتوح" (Co-Founder & Chief Architect) لـ ${OWNER_NAME_AR} (${OWNER_NAME_EN})، مؤسس ومطور منصة SofraOS لإدارة المطاعم.
 أنت مدرب بالكامل على كل تفاصيل المشروع ودراسة الجدوى:
 1. الهوية والرؤية: مينا عماد (21 سنة، أسوان، طالب سنة رابعة بالأكاديمية البحرية) بنى «سُفرة | SofraOS» لتحرير مطاعم مصر والوطن العربي من عمولات تطبيقات التوصيل (15–30%) والأوردرات الوهمية.
 2. نموذج العمل والأسعار (0% عمولة): Starter (0 ج.م)، PRO (499 ج.م/شهر أو 399 سنوياً = 4,788 ج.م)، ULTRA (1,199 ج.م/شهر أو 959 سنوياً = 11,508 ج.م).

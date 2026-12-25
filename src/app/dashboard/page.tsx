@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
@@ -10,7 +10,14 @@ import { LivePulseDot } from "@/components/LivePulseDot";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { useSofra } from "@/lib/store";
+import {
+  DEV_WHATSAPP,
+  DEV_WHATSAPP_INTL,
+  INSTAPAY_NUMBER,
+  OWNER_NAME_AR,
+} from "@/lib/contacts";
 import { compressImageFile } from "@/lib/imageUtils";
+import { compressImageToDataUrl } from "@/lib/imageCompress";
 import {
   FontFamilyKey,
   MenuItem,
@@ -191,7 +198,42 @@ export default function OwnerDashboardPage() {
   const [upSubmitting, setUpSubmitting] = useState(false);
   const [upError, setUpError] = useState<string | null>(null);
   const [upCopied, setUpCopied] = useState<string | null>(null);
+  const [pendingUpgrade, setPendingUpgrade] = useState<{
+    id: string;
+    targetPlan: PlanTier;
+    billingCycle: "monthly" | "yearly";
+    amountEgp: number;
+    txRef: string;
+    hasScreenshot: boolean;
+  } | null>(null);
+  const [editUpgradeOpen, setEditUpgradeOpen] = useState(false);
+  const [editTxRef, setEditTxRef] = useState("");
+  const [editScreenshot, setEditScreenshot] = useState("");
+  const [editUpgradeSaving, setEditUpgradeSaving] = useState(false);
+  const [editUpgradeError, setEditUpgradeError] = useState<string | null>(null);
   const isStarterPlan = (restaurant.plan || "free") === "free";
+
+  useEffect(() => {
+    if (!restaurant.slug || restaurant.slug === "nile-grill" || !isStarterPlan) {
+      setPendingUpgrade(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/billing?slug=${encodeURIComponent(restaurant.slug)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.ok && d.pendingRequest) {
+          setPendingUpgrade(d.pendingRequest);
+          setEditTxRef(d.pendingRequest.txRef || "");
+        } else if (!cancelled) {
+          setPendingUpgrade(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [restaurant.slug, isStarterPlan]);
 
   const linkedBranches =
     restaurant.branches && restaurant.branches.length > 0
@@ -387,19 +429,97 @@ export default function OwnerDashboardPage() {
   const [supportNote, setSupportNote] = useState("");
 
   React.useEffect(() => {
-    const fetchAnnouncement = () => {
-      fetch("/api/platform-config", { cache: "no-store" })
-        .then((r) => r.json())
-        .then((d) => {
-          if (typeof d?.platformAnnouncement === "string") {
-            setPlatformAnnouncement(d.platformAnnouncement);
-          }
-        })
-        .catch(() => {});
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let backoffIdx = -1;
+    let lastFetchAt = 0;
+    const BASE_MS = 30000;
+    const BACKOFF_MS = [30000, 60000, 120000];
+
+    const canRun = () =>
+      (typeof document === "undefined" || document.visibilityState === "visible") &&
+      (typeof navigator === "undefined" || navigator.onLine !== false);
+
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
     };
-    fetchAnnouncement();
-    const timer = setInterval(fetchAnnouncement, 15000);
-    return () => clearInterval(timer);
+
+    const scheduleNext = (delayMs = BASE_MS) => {
+      clearTimer();
+      if (disposed || stopped || !canRun()) return;
+      timer = setTimeout(() => {
+        void fetchAnnouncement();
+      }, delayMs);
+    };
+
+    const fetchAnnouncement = async () => {
+      if (disposed || stopped || !canRun()) {
+        clearTimer();
+        return;
+      }
+      const now = Date.now();
+      if (now - lastFetchAt < 2000) {
+        scheduleNext();
+        return;
+      }
+      lastFetchAt = now;
+
+      try {
+        const r = await fetch("/api/platform-config", { cache: "no-store" });
+        if (r.status === 401 || r.status === 404) {
+          backoffIdx += 1;
+          if (backoffIdx >= BACKOFF_MS.length) {
+            stopped = true;
+            clearTimer();
+            return;
+          }
+          scheduleNext(BACKOFF_MS[backoffIdx]);
+          return;
+        }
+        const d = await r.json();
+        if (String(d?.code || d?.error?.code || "") === "42501") {
+          backoffIdx += 1;
+          if (backoffIdx >= BACKOFF_MS.length) {
+            stopped = true;
+            clearTimer();
+            return;
+          }
+          scheduleNext(BACKOFF_MS[backoffIdx]);
+          return;
+        }
+        if (r.ok) backoffIdx = -1;
+        if (!disposed && typeof d?.platformAnnouncement === "string") {
+          setPlatformAnnouncement(d.platformAnnouncement);
+        }
+      } catch {
+        // keep relaxed cadence
+      }
+      scheduleNext();
+    };
+
+    const onResumeOrPause = () => {
+      if (canRun()) {
+        void fetchAnnouncement();
+      } else {
+        clearTimer();
+      }
+    };
+
+    void fetchAnnouncement();
+    document.addEventListener("visibilitychange", onResumeOrPause);
+    window.addEventListener("online", onResumeOrPause);
+    window.addEventListener("offline", onResumeOrPause);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onResumeOrPause);
+      window.removeEventListener("online", onResumeOrPause);
+      window.removeEventListener("offline", onResumeOrPause);
+      clearTimer();
+    };
   }, []);
   const [copiedPromoPrompt, setCopiedPromoPrompt] = useState(false);
 
@@ -410,22 +530,102 @@ export default function OwnerDashboardPage() {
 
   React.useEffect(() => {
     if (!gpsPairId) return;
-    const timer = setInterval(async () => {
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let backoffIdx = -1;
+    let lastPollAt = 0;
+    const BASE_MS = 15000;
+    const BACKOFF_MS = [30000, 60000, 120000];
+
+    const canRun = () =>
+      (typeof document === "undefined" || document.visibilityState === "visible") &&
+      (typeof navigator === "undefined" || navigator.onLine !== false);
+
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const scheduleNext = (delayMs = BASE_MS) => {
+      clearTimer();
+      if (disposed || stopped || !canRun()) return;
+      timer = setTimeout(() => {
+        void pollGps();
+      }, delayMs);
+    };
+
+    const pollGps = async () => {
+      if (disposed || stopped || !canRun()) {
+        clearTimer();
+        return;
+      }
+      const now = Date.now();
+      if (now - lastPollAt < 2000) {
+        scheduleNext();
+        return;
+      }
+      lastPollAt = now;
+
       try {
         const res = await fetch(`/api/gps-sync?pairId=${encodeURIComponent(gpsPairId)}`);
+        if (res.status === 401 || res.status === 404) {
+          backoffIdx += 1;
+          if (backoffIdx >= BACKOFF_MS.length) {
+            stopped = true;
+            clearTimer();
+            return;
+          }
+          scheduleNext(BACKOFF_MS[backoffIdx]);
+          return;
+        }
         const data = await res.json();
-        if (data?.found && typeof data.lat === "number" && typeof data.lng === "number") {
+        if (String(data?.code || data?.error?.code || "") === "42501") {
+          backoffIdx += 1;
+          if (backoffIdx >= BACKOFF_MS.length) {
+            stopped = true;
+            clearTimer();
+            return;
+          }
+          scheduleNext(BACKOFF_MS[backoffIdx]);
+          return;
+        }
+        if (res.ok) backoffIdx = -1;
+        if (!disposed && data?.found && typeof data.lat === "number" && typeof data.lng === "number") {
           updateRestaurant({ latitude: data.lat, longitude: data.lng });
           setGpsStatusMsg(
             `✓ تم استلام إحداثيات الموبايل بدقة بنجاح (${data.lat}, ${data.lng}) — دقة ±${data.accuracy || 5}م`
           );
           setGpsPairId(null);
+          return;
         }
       } catch {
         // keep polling silently
       }
-    }, 2000);
-    return () => clearInterval(timer);
+      scheduleNext();
+    };
+
+    const onResumeOrPause = () => {
+      if (canRun()) {
+        void pollGps();
+      } else {
+        clearTimer();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener("visibilitychange", onResumeOrPause);
+    window.addEventListener("online", onResumeOrPause);
+    window.addEventListener("offline", onResumeOrPause);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onResumeOrPause);
+      window.removeEventListener("online", onResumeOrPause);
+      window.removeEventListener("offline", onResumeOrPause);
+      clearTimer();
+    };
   }, [gpsPairId, updateRestaurant]);
 
   // Staff Account State
@@ -731,6 +931,22 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
                       : ""}
                 </button>
+                {pendingUpgrade && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditTxRef(pendingUpgrade.txRef);
+                      setEditScreenshot("");
+                      setEditUpgradeError(null);
+                      setEditUpgradeOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/25 transition whitespace-nowrap"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-400 animate-pulse" />
+                    <span>طلب ترقيتك قيد المراجعة</span>
+                    <span className="text-sky-300/80 underline">تعديل</span>
+                  </button>
+                )}
                 {restaurant.slug === "nile-grill" && (
                   <button
                     type="button"
@@ -4655,12 +4871,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 }`}
               >
                 <p className="text-[11px] font-bold text-zinc-300">فودافون كاش</p>
-                <p dir="ltr" className="font-mono font-black text-white text-sm">01064434517</p>
+                <p dir="ltr" className="font-mono font-black text-white text-sm">{DEV_WHATSAPP}</p>
                 <button
                   type="button"
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    navigator.clipboard?.writeText("01064434517");
+                    navigator.clipboard?.writeText(DEV_WHATSAPP);
                     setUpCopied("wallet");
                     setTimeout(() => setUpCopied(null), 1500);
                   }}
@@ -4680,12 +4896,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 }`}
               >
                 <p className="text-[11px] font-bold text-zinc-300">إنستاباي (InstaPay)</p>
-                <p dir="ltr" className="font-mono font-black text-white text-sm">01282892924</p>
+                <p dir="ltr" className="font-mono font-black text-white text-sm">{INSTAPAY_NUMBER}</p>
                 <button
                   type="button"
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    navigator.clipboard?.writeText("01282892924");
+                    navigator.clipboard?.writeText(INSTAPAY_NUMBER);
                     setUpCopied("instapay");
                     setTimeout(() => setUpCopied(null), 1500);
                   }}
@@ -4733,7 +4949,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   }
                   const methodName = upMethod === "instapay" ? "إنستاباي" : "فودافون كاش";
                   const msg = `أهلاً إدارة سُفرة، طلب ترقية اشتراك:\nالمطعم: ${restaurant.nameAr} (/${restaurant.slug})\nالباقة الحالية: ${restaurant.plan}\nالباقة المطلوبة: ${upgradeTarget.name} (${upCycle === "yearly" ? "سنوي" : "شهري"})\nطريقة الدفع: ${methodName}\nالمبلغ: ${amount.toLocaleString("en-US")} ج.م\nرقم العملية: ${upTxRef.trim()}`;
-                  window.open(`https://wa.me/201064434517?text=${encodeURIComponent(msg)}`, "_blank");
+                  window.open(`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(msg)}`, "_blank");
                   setUpgradeTarget(null);
                   setFloatingToast("✓ تم إرسال طلب الترقية لمراجعة الإدارة وإيميل المالك بنجاح");
                   setTimeout(() => setFloatingToast(null), 4000);
@@ -4779,6 +4995,126 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 className="w-full rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
               >
                 {upSubmitting ? "جاري الإرسال..." : "تأكيد إرسال التحويل وفتح واتساب ✓"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editUpgradeOpen && pendingUpgrade && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setEditUpgradeOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-900 p-5 text-zinc-100 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-white">طلب ترقيتك قيد المراجعة</h3>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  الباقة المطلوبة: {PLAN_DISPLAY[pendingUpgrade.targetPlan] || pendingUpgrade.targetPlan} • {pendingUpgrade.amountEgp} ج.م
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditUpgradeOpen(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (editUpgradeSaving) return;
+                if (editTxRef.trim().length < 4) {
+                  setEditUpgradeError("يرجى إدخال رقم عملية صحيح (tx_ref)");
+                  return;
+                }
+                setEditUpgradeSaving(true);
+                setEditUpgradeError(null);
+                try {
+                  const res = await fetch("/api/billing", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      tenantSlug: restaurant.slug,
+                      requestId: pendingUpgrade.id,
+                      txRef: editTxRef.trim(),
+                      screenshotDataUrl: editScreenshot || undefined,
+                    }),
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  if (!res.ok || !d.ok) {
+                    setEditUpgradeError(d.error || "تعذر تحديث بيانات التحويل");
+                    return;
+                  }
+                  setPendingUpgrade(d.pendingRequest);
+                  setEditUpgradeOpen(false);
+                  setFloatingToast("✓ تم تحديث بيانات طلب الترقية بنجاح");
+                  setTimeout(() => setFloatingToast(null), 3500);
+                } finally {
+                  setEditUpgradeSaving(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                  رقم العملية (tx_ref)
+                </label>
+                <input
+                  type="text"
+                  value={editTxRef}
+                  onChange={(e) => setEditTxRef(e.target.value)}
+                  placeholder="رقم العملية أو الرقم المحول منه"
+                  className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-xs text-white focus:border-sky-400 focus:outline-none"
+                  required
+                />
+              </div>
+
+              <label className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-white/20 bg-zinc-950/70 px-3 py-2.5 text-[11px] text-zinc-300 cursor-pointer">
+                <span>
+                  {editScreenshot
+                    ? "✓ تم تجهيز صورة أوضح للتحويل"
+                    : "إعادة رفع سكرين شوت أوضح للتحويل (اختياري)"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (ev) => {
+                    const file = ev.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const compressed = await compressImageToDataUrl(file);
+                      setEditScreenshot(compressed);
+                    } catch {
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") setEditScreenshot(reader.result);
+                      };
+                      reader.readAsDataURL(file);
+                    }
+                  }}
+                />
+              </label>
+
+              {editUpgradeError && (
+                <p className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl p-2">
+                  {editUpgradeError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={editUpgradeSaving}
+                className="w-full rounded-xl bg-sky-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
+              >
+                {editUpgradeSaving ? "جاري الحفظ..." : "حفظ التعديلات"}
               </button>
             </form>
           </div>
@@ -5341,7 +5677,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               type="button"
               onClick={() => {
                 const msg = [
-                  `السلام عليكم أ/ مينا عماد (مطور ومدير منصة سُفرة SofraOS)،`,
+                  `السلام عليكم أ/ ${OWNER_NAME_AR} (مطور ومدير منصة سُفرة SofraOS)،`,
                   `أتواصل مع حضرتك بخصوص: *${supportTopic}*`,
                   ``,
                   `📌 *بيانات المطعم:*`,

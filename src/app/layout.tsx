@@ -1,9 +1,11 @@
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import Script from "next/script";
 import { Cairo, Tajawal, IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
 import "./globals.css";
 import { SofraProvider } from "@/lib/store";
 import { SofraRouteTransition } from "@/components/SofraRouteTransition";
+import { VersionBadge } from "@/components/VersionBadge";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
@@ -58,11 +60,16 @@ export default function RootLayout({
     >
       <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">
         <Script id="pwa-prompt-capture" strategy="beforeInteractive">
-          {`window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); }); if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('/sw.js').catch(function(){}); }); }`}
+          {process.env.NODE_ENV === "production"
+            ? `window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); }); if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('/sw.js').catch(function(){}); }); }`
+            : `window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); });`}
         </Script>
         <SofraProvider>
           <SofraRouteTransition />
           {children}
+          <Suspense fallback={null}>
+            <VersionBadge />
+          </Suspense>
         </SofraProvider>
       </body>
     </html>

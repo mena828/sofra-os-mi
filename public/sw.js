@@ -1,5 +1,5 @@
-const STATIC_CACHE = "sofraos-static-v2";
-const PAGE_CACHE = "sofraos-pages-v2";
+const STATIC_CACHE = "sofraos-static-v3";
+const PAGE_CACHE = "sofraos-pages-v3";
 const APP_SHELL_ROUTES = [
   "/",
   "/pos",
@@ -19,7 +19,9 @@ self.addEventListener("install", (event) => {
           APP_SHELL_ROUTES.map((route) =>
             fetch(route, { cache: "reload" })
               .then((res) => {
-                if (res && res.ok) return cache.put(route, res);
+                if (res && res.ok && isCacheableResponse(res)) {
+                  return cache.put(route, res);
+                }
               })
               .catch(() => {})
           )
@@ -44,6 +46,18 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function isCacheableResponse(response) {
+  if (!response || response.status !== 200 || response.type !== "basic") {
+    return false;
+  }
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  // NEVER cache private API JSON responses in shared Cache Storage
+  if (contentType.includes("application/json")) {
+    return false;
+  }
+  return true;
+}
+
 function fetchWithTimeout(request, timeoutMs) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
@@ -63,6 +77,11 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
 
+  // Never intercept data: URLs (e.g. Base64 images) or cross-origin requests
+  if (request.url.startsWith("data:") || request.url.startsWith("blob:")) {
+    return;
+  }
+
   const url = new URL(request.url);
   if (
     url.origin !== self.location.origin ||
@@ -72,7 +91,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 1. Immutable Next.js static chunks, images, fonts -> Cache-First (instant offline POS/KDS load)
+  // 1. Immutable Next.js static chunks, public images, fonts -> Cache-First (instant offline POS/KDS load)
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/images/") ||
@@ -85,7 +104,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((response) => {
-          if (response && response.status === 200 && response.type === "basic") {
+          if (isCacheableResponse(response)) {
             const cloned = response.clone();
             caches.open(STATIC_CACHE).then((cache) => cache.put(request, cloned));
           }
@@ -96,12 +115,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Page navigations (/pos, /kds, /dashboard, etc.) -> Network-First with fast 2.5s timeout + offline shell fallback
-  if (request.mode === "navigate") {
+  // 2. HTML navigations & /pos shell -> Network-First with fast 3s timeout + offline shell fallback
+  const acceptHeader = request.headers.get("accept") || "";
+  if (
+    request.mode === "navigate" ||
+    acceptHeader.includes("text/html") ||
+    url.pathname === "/pos" ||
+    url.pathname.startsWith("/pos/")
+  ) {
     event.respondWith(
-      fetchWithTimeout(request, 2500)
+      fetchWithTimeout(request, 3000)
         .then((response) => {
-          if (response && response.status === 200 && response.type === "basic") {
+          if (isCacheableResponse(response)) {
             const cloned = response.clone();
             const clonedPath = response.clone();
             caches.open(PAGE_CACHE).then((cache) => {
@@ -122,11 +147,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Other same-origin GETs (RSC payloads, manifest, etc.) -> Network-First with cache fallback
+  // 3. Other same-origin GETs (RSC payloads, manifest, etc.) -> Network-First without caching JSON
   event.respondWith(
-    fetchWithTimeout(request, 2500)
+    fetchWithTimeout(request, 3000)
       .then((response) => {
-        if (response && response.status === 200 && response.type === "basic") {
+        if (isCacheableResponse(response)) {
           const cloned = response.clone();
           caches.open(PAGE_CACHE).then((cache) => cache.put(request, cloned));
         }

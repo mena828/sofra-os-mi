@@ -208,6 +208,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  client_order_id?: string;
   orderNumber: number;
   createdAt: number;
   type: OrderType;

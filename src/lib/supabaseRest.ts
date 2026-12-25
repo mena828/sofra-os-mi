@@ -1,13 +1,37 @@
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const SUPABASE_SERVICE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+import { NextResponse } from "next/server";
+
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+
+let loggedMissingServiceRole = false;
+
+export const MISSING_SERVICE_ROLE_ERROR = {
+  ok: false,
+  error: "خطأ في إعدادات السيرفر: مفتاح قاعدة البيانات (SUPABASE_SERVICE_ROLE_KEY) غير مضبوط.",
+} as const;
+
+export function missingServiceRoleResponse(status = 500): NextResponse {
+  return NextResponse.json(MISSING_SERVICE_ROLE_ERROR, { status });
+}
+
+function logMissingServiceRole(context: string): void {
+  if (!loggedMissingServiceRole) {
+    loggedMissingServiceRole = true;
+    console.error(
+      `[SofraOS][supabaseRest] SUPABASE_SERVICE_ROLE_KEY is missing; server-only operation "${context}" aborted.`
+    );
+  }
+}
 
 export function isSupabaseConfigured(): boolean {
+  if (!SUPABASE_SERVICE_KEY && !loggedMissingServiceRole) {
+    logMissingServiceRole("isSupabaseConfigured");
+  }
   return Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY);
 }
 
 export function isServiceRoleConfigured(): boolean {
-  return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(SUPABASE_SERVICE_KEY);
 }
 
 function getHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -16,6 +40,7 @@ function getHeaders(extra?: Record<string, string>): Record<string, string> {
     "Content-Type": "application/json",
     ...extra,
   };
+  // Legacy JWT service_role keys (eyJ...) require Authorization: Bearer; new sb_secret_ keys use apikey only.
   if (SUPABASE_SERVICE_KEY.startsWith("eyJ")) {
     headers.Authorization = `Bearer ${SUPABASE_SERVICE_KEY}`;
   }

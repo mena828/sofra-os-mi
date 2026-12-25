@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
 import {
@@ -40,6 +41,8 @@ import {
 const HERO_STYLE_PRESET: 1 | 2 = 2;
 
 export default function LandingPage() {
+  const router = useRouter();
+  const [redirectingToRole, setRedirectingToRole] = useState(false);
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const [monthlySales, setMonthlySales] = useState(120000);
   const [commissionRate, setCommissionRate] = useState(25);
@@ -52,6 +55,29 @@ export default function LandingPage() {
   }>({ open: false, mode: "register", plan: "growth" });
 
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("preview_site") !== "1") {
+        const activeSlug = localStorage.getItem("sofra_active_slug");
+        const sessionRole = localStorage.getItem("sofra_session_role");
+        const hasSession =
+          Boolean(sessionRole) || Boolean(activeSlug && activeSlug !== "nile-grill");
+        if (hasSession) {
+          setRedirectingToRole(true);
+          const targetRoute =
+            sessionRole === "kitchen"
+              ? "/kds"
+              : sessionRole === "cashier"
+                ? "/pos"
+                : "/dashboard";
+          router.replace(targetRoute);
+          return;
+        }
+      }
+    } catch {
+      // ignore storage access issues
+    }
+
     try {
       const rawDraft = sessionStorage.getItem("sofra_auth_draft");
       if (rawDraft) {
@@ -81,9 +107,13 @@ export default function LandingPage() {
     };
     window.addEventListener("sofra:open-auth", handleOpenAuth);
     return () => window.removeEventListener("sofra:open-auth", handleOpenAuth);
-  }, []);
+  }, [router]);
   const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
   const [btnHovered, setBtnHovered] = useState(false);
+
+  if (redirectingToRole) {
+    return <div className="min-h-screen w-full bg-[#070709]" />;
+  }
 
   const isAr = lang === "ar";
   const monthlySaved = Math.round((monthlySales * commissionRate) / 100);
