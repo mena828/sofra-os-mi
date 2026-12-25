@@ -1248,7 +1248,7 @@ export function AuthSubscriptionModal({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                           {(["free", "growth", "business"] as PlanTier[]).map((tier) => {
                             const info = planPrices[tier];
                             const selected = plan === tier;
@@ -1258,7 +1258,7 @@ export function AuthSubscriptionModal({
                                 key={tier}
                                 type="button"
                                 onClick={() => setPlan(tier)}
-                                className={`relative rounded-xl border p-2.5 text-right transition cursor-pointer select-none flex flex-col justify-between ${
+                                className={`relative min-w-0 rounded-xl border p-1.5 sm:p-2.5 text-right transition cursor-pointer select-none flex flex-col justify-between ${
                                   selected
                                     ? tier === "business"
                                       ? "border-emerald-400 bg-emerald-500/15 shadow-[0_0_18px_rgba(16,185,129,0.2)]"
@@ -1266,9 +1266,9 @@ export function AuthSubscriptionModal({
                                     : "border-white/10 bg-white/[0.04] hover:border-white/25"
                                 }`}
                               >
-                                <div className="flex items-center justify-between gap-1 mb-1">
+                                <div className="flex items-center justify-between gap-0.5 sm:gap-1 mb-1">
                                   <span
-                                    className={`rounded px-1.5 py-0.5 text-[9px] font-mono font-black ${
+                                    className={`rounded px-1 sm:px-1.5 py-0.5 text-[7.5px] sm:text-[9px] font-mono font-black whitespace-nowrap truncate ${
                                       tier === "business"
                                         ? "bg-emerald-500/25 text-emerald-300"
                                         : tier === "growth"
@@ -1279,37 +1279,36 @@ export function AuthSubscriptionModal({
                                     {info.badge}
                                   </span>
                                   {selected ? (
-                                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                                  ) : tier === "growth" ? (
-                                    <span className="text-[8.5px] font-black text-amber-300">الأكثر طلباً</span>
+                                    <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-400 shrink-0" />
                                   ) : null}
                                 </div>
-                                <p className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+                                <p className="text-[10px] sm:text-xs font-extrabold text-white truncate">
                                   {info.label}
                                 </p>
                                 <div className="mt-1 tabular-nums">
                                   {tier === "free" ? (
-                                    <p className="text-xs sm:text-sm font-black text-white">0 / مجاناً</p>
+                                    <p className="text-[11px] sm:text-sm font-black text-white">0 / مجاناً</p>
                                   ) : billing === "monthly" ? (
-                                    <p className="text-xs sm:text-sm font-black text-amber-400">
+                                    <p className="text-[11px] sm:text-sm font-black text-amber-400">
                                       {info.monthly.toLocaleString("en-US")}{" "}
-                                      <span className="text-[9px] text-zinc-400 font-bold">ج.م/ش</span>
+                                      <span className="text-[8px] sm:text-[9px] text-zinc-400 font-bold">ج.م/ش</span>
                                     </p>
                                   ) : (
-                                    <div className="space-y-1">
-                                      <div className="flex items-baseline gap-1.5 flex-wrap">
-                                        <span className="text-[10px] sm:text-[11px] font-bold text-zinc-500 line-through">
-                                          {info.monthly.toLocaleString("en-US")} ج.م
+                                    <div className="space-y-0.5 sm:space-y-1">
+                                      <div className="flex items-baseline gap-1 sm:gap-1.5 flex-wrap">
+                                        <span className="text-[8.5px] sm:text-[11px] font-bold text-zinc-500 line-through">
+                                          {info.monthly.toLocaleString("en-US")}
+                                          <span className="hidden sm:inline"> ج.م</span>
                                         </span>
-                                        <span className="text-xs sm:text-sm font-black text-amber-400 leading-tight">
+                                        <span className="text-[11px] sm:text-sm font-black text-amber-400 leading-tight">
                                           {info.yearlyPerMonth.toLocaleString("en-US")}{" "}
-                                          <span className="text-[9.5px] text-zinc-300 font-bold">ج.م/ش</span>
+                                          <span className="text-[8px] sm:text-[9.5px] text-zinc-300 font-bold">ج.م/ش</span>
                                         </span>
                                       </div>
-                                      <p className="text-[9.5px] sm:text-[10px] font-bold text-emerald-400 leading-snug">
-                                        إجمالي السنة: {info.yearlyTotal.toLocaleString("en-US")} ج.م
+                                      <p className="text-[8px] sm:text-[10px] font-bold text-emerald-400 leading-tight sm:leading-snug">
+                                        سنة: {info.yearlyTotal.toLocaleString("en-US")} ج.م
                                         {yearlySavings > 0
-                                          ? ` • وفّرت ${yearlySavings.toLocaleString("en-US")} ج.م`
+                                          ? ` • وفّرت ${yearlySavings.toLocaleString("en-US")}`
                                           : ""}
                                       </p>
                                     </div>

@@ -304,7 +304,7 @@ export function SofraWordmark({
     <span
       dir="rtl"
       aria-label="سُفرة من أسوان"
-      className={`relative inline-block font-black tracking-tight leading-[1.08] pt-[0.02em] pb-[0.22em] overflow-visible select-none ${
+      className={`relative inline-block font-black tracking-tight leading-[1.06] pt-[0.02em] pb-[0.11em] overflow-visible select-none ${
         isDesign2 ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" : ""
       } ${className}`}
     >
@@ -319,18 +319,18 @@ export function SofraWordmark({
         سُفرة
       </span>
 
-      {/* Integrated "أسوان": small refined 0.23em on the RIGHT under س/ف with clean gap */}
+      {/* Integrated "أسوان": tucked snugly under سـف with crisp gap & unclipped hamza */}
       <span
         aria-hidden="true"
         style={{ right: "0%", width: "56%", bottom: "-0.02em" }}
         className="pointer-events-none absolute flex items-baseline justify-start leading-none overflow-visible"
       >
         <span
-          style={{ fontSize: "0.23em", lineHeight: 1.35 }}
+          style={{ fontSize: "0.23em", lineHeight: 1.25 }}
           className={
             isDesign2
-              ? "inline-block px-[0.06em] pt-[0.16em] pb-[0.04em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent overflow-visible"
-              : "inline-block px-[0.06em] pt-[0.16em] pb-[0.04em] font-black text-white whitespace-nowrap tracking-normal overflow-visible"
+              ? "inline-block px-[0.05em] pt-[0.1em] pb-[0.02em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent overflow-visible"
+              : "inline-block px-[0.05em] pt-[0.1em] pb-[0.02em] font-black text-white whitespace-nowrap tracking-normal overflow-visible"
           }
         >
           أسوان
@@ -344,11 +344,11 @@ export function SofraWordmark({
         className="pointer-events-none absolute flex items-baseline justify-center leading-none overflow-visible"
       >
         <span
-          style={{ fontSize: "0.23em", lineHeight: 1.35 }}
+          style={{ fontSize: "0.23em", lineHeight: 1.25 }}
           className={
             isDesign2
-              ? "inline-block px-[0.04em] pt-[0.16em] pb-[0.04em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent overflow-visible"
-              : "inline-block px-[0.04em] pt-[0.16em] pb-[0.04em] font-black text-amber-200 whitespace-nowrap overflow-visible"
+              ? "inline-block px-[0.04em] pt-[0.1em] pb-[0.02em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent overflow-visible"
+              : "inline-block px-[0.04em] pt-[0.1em] pb-[0.02em] font-black text-amber-200 whitespace-nowrap overflow-visible"
           }
         >
           من
