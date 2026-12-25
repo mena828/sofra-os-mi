@@ -399,20 +399,20 @@ export default function LandingPage() {
                   !isAr
                     ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.85]"
+                    ? "font-hamdy text-center text-2xl sm:text-4xl lg:text-[40px] leading-[1.8] sm:leading-[1.9] overflow-visible"
                     : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.18]"
                 }`}
               >
                 {isAr ? (
                   <>
-                    <span className="block">النظام السحابي</span>
-                    <span className="block">
+                    <span className="block overflow-visible">النظام السحابي</span>
+                    <span className="block overflow-visible">
                       المتكامل{" "}
-                      <span className="inline-block py-4 -my-4 px-3 mr-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="inline-block px-3 sm:px-4 pt-3 sm:pt-4 pb-2 sm:pb-3 -my-3 sm:-my-4 -mx-1 sm:-mx-2 mr-1.5 overflow-visible bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         لإدارة مطعمك
                       </span>
                     </span>
-                    <span className="block">ومضاعفة مبيعاتك</span>
+                    <span className="block overflow-visible">ومضاعفة مبيعاتك</span>
                   </>
                 ) : (
                   <>
