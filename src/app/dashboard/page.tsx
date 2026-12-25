@@ -217,6 +217,10 @@ export default function OwnerDashboardPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   // Per-Device Web Push & Browser Notification State
   const [deviceNotifPerm, setDeviceNotifPerm] = useState<
@@ -1021,7 +1025,7 @@ export default function OwnerDashboardPage() {
       : null;
 
   const baseUrl =
-    typeof window !== "undefined" ? window.location.origin : "https://sofraos.com";
+    hydrated && typeof window !== "undefined" ? window.location.origin : "https://sofraos.com";
 
   // Top Selling Items for Accounting & Review
   const topDishes = React.useMemo(() => {
@@ -1296,7 +1300,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   باقة {PLAN_DISPLAY[restaurant.plan] || "Starter"}
                   {restaurant.plan === "free"
                     ? " • مجانية"
-                    : restaurant.subscriptionEndsAt
+                    : hydrated && restaurant.subscriptionEndsAt
                       ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
                       : ""}
                 </button>
@@ -1334,7 +1338,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
           </div>
 
-          <div className="no-scrollbar w-full xl:w-auto min-w-0 flex items-center justify-start gap-2 overflow-x-auto xl:overflow-visible flex-nowrap overscroll-x-contain touch-pan-x snap-x pb-0.5 xl:pb-0 pl-4 xl:pl-0">
+          <div className="w-full xl:w-auto min-w-0 flex flex-wrap xl:flex-nowrap items-center justify-start gap-1.5 sm:gap-2 pb-0.5 xl:pb-0">
             {/* Header Branch Switcher right next to Menu Link */}
             <div className="relative shrink-0 snap-start">
               <button
@@ -1729,7 +1733,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
           )}
           {(restaurant.isSuspended ||
-            (restaurant.plan !== "free" &&
+            (hydrated &&
+              restaurant.plan !== "free" &&
               typeof restaurant.subscriptionEndsAt === "number" &&
               restaurant.subscriptionEndsAt <= Date.now())) && (
             <div className="rounded-[24px] border-2 border-rose-500/60 bg-gradient-to-br from-rose-500/20 via-[#150B10] to-black p-5 sm:p-6 shadow-[0_20px_60px_rgba(244,63,94,0.25)] space-y-2">
@@ -1748,7 +1753,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           <div
             className={
               restaurant.isSuspended ||
-              (restaurant.plan !== "free" &&
+              (hydrated &&
+                restaurant.plan !== "free" &&
                 typeof restaurant.subscriptionEndsAt === "number" &&
                 restaurant.subscriptionEndsAt <= Date.now())
                 ? "pointer-events-none select-none opacity-30 blur-[2px] transition space-y-6"
@@ -1946,11 +1952,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                               {ev.reason} ({ev.actorName || "الكاشير"})
                             </p>
                           </div>
-                          <span className="text-[10px] text-zinc-500 shrink-0">
-                            {new Date(ev.atIso).toLocaleTimeString("ar-EG", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                          <span className="text-[10px] text-zinc-500 shrink-0" suppressHydrationWarning>
+                            {hydrated
+                              ? new Date(ev.atIso).toLocaleTimeString("ar-EG", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })
+                              : ""}
                           </span>
                         </div>
                       ))}
@@ -2458,15 +2466,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       <tbody className="divide-y divide-white/5">
                         {validOrders.map((o) => {
                           const dt = new Date(o.createdAt);
-                          const dateStr = dt.toLocaleDateString("ar-EG", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            year: "numeric",
-                          });
-                          const timeStr = dt.toLocaleTimeString("ar-EG", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          });
+                          const dateStr = hydrated
+                            ? dt.toLocaleDateString("ar-EG", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                              })
+                            : "";
+                          const timeStr = hydrated
+                            ? dt.toLocaleTimeString("ar-EG", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : "";
                           return (
                             <tr key={o.id} className="hover:bg-white/[0.02]">
                               <td className="py-2.5 font-mono font-bold text-amber-400">#{o.orderNumber}</td>
@@ -6270,7 +6282,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       باقة سُفرة {PLAN_DISPLAY[restaurant.plan || "free"]}
                     </h2>
                     <p className="text-xs text-zinc-300 mt-1">
-                      {restaurant.plan !== "free" && restaurant.subscriptionEndsAt
+                      {restaurant.plan !== "free" && hydrated && restaurant.subscriptionEndsAt
                         ? `متبقي على التجديد: ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
                         : "الاشتراك مفعل مجاناً بدون مدة انتهاء"}
                     </p>

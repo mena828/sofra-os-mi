@@ -148,6 +148,7 @@ function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inl
 
   const isPosRoute = pathname === "/pos" || pathname.startsWith("/pos/");
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isQueueRoute = pathname === "/queue" || pathname.startsWith("/queue/");
   const hasMobileBottomNav =
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/") ||
@@ -155,7 +156,7 @@ function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inl
 
   const positionClass = isPosRoute
     ? "hidden md:flex bottom-2.5 right-3"
-    : isAdminRoute
+    : isAdminRoute || isQueueRoute
       ? "hidden md:flex bottom-2.5 left-3"
       : hasMobileBottomNav
         ? "bottom-[66px] lg:bottom-2.5 left-3"

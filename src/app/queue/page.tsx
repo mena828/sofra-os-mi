@@ -6,6 +6,7 @@ import { useSofra, playNotificationChime } from "@/lib/store";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
+import { VersionBadge } from "@/components/VersionBadge";
 import {
   ArrowRight,
   Clock,
@@ -317,8 +318,13 @@ function QueueInner() {
         </div>
 
         {/* Bottom Welcome Ticker */}
-        <footer className="rounded-2xl border border-white/[0.08] bg-[#131922] px-4 py-3 text-center text-xs sm:text-sm font-semibold text-zinc-300">
-          {restaurant.receiptConfig?.headerNote || `أهلاً بكم في ${restaurant.nameAr}`} • يرجى التوجّه إلى كاونتر الاستلام فور ظهور رقم طلبك في خانة «جاهز للاستلام الآن»
+        <footer className="rounded-2xl border border-white/[0.08] bg-[#131922] px-4 py-3 text-center text-xs sm:text-sm font-semibold text-zinc-300 flex flex-wrap items-center justify-center gap-2">
+          <span>
+            {restaurant.receiptConfig?.headerNote || `أهلاً بكم في ${restaurant.nameAr}`} • يرجى التوجّه إلى كاونتر الاستلام فور ظهور رقم طلبك في خانة «جاهز للاستلام الآن»
+          </span>
+          <span className="md:hidden">
+            <VersionBadge inline />
+          </span>
         </footer>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getGeminiModels } from "@/lib/aiRouter";
 import { trackTenantUsage } from "@/lib/usageTracker";
 import { insertSecurityEvent } from "@/lib/supabaseRest";
+import { getRequestAuthContext } from "@/lib/adminAuth";
 
 interface ParsedDish {
   nameAr: string;
@@ -146,6 +147,14 @@ function localParseMenuText(rawText: string): ParsedDish[] {
 export async function POST(req: NextRequest) {
   let tenantSlugForLog: string | null = null;
   try {
+    const { isAdmin, sessionSlug } = await getRequestAuthContext(req.headers.get("cookie"));
+    if (!isAdmin && !sessionSlug) {
+      return NextResponse.json(
+        { items: [], message: "يجب تسجيل الدخول أولاً لاستخدام استيراد المنيو" },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const { rawText = "", imageBase64 = "", mimeType = "image/jpeg", tenantSlug } = body as {
       rawText?: string;
@@ -153,7 +162,14 @@ export async function POST(req: NextRequest) {
       mimeType?: string;
       tenantSlug?: string;
     };
-    tenantSlugForLog = tenantSlug ? String(tenantSlug).trim() : null;
+    const requestedSlug = tenantSlug ? String(tenantSlug).trim().toLowerCase() : null;
+    if (!isAdmin && requestedSlug && requestedSlug !== sessionSlug) {
+      return NextResponse.json(
+        { items: [], message: "غير مصرح باستيراد منيو لمطعم آخر" },
+        { status: 403 }
+      );
+    }
+    tenantSlugForLog = requestedSlug || sessionSlug;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {

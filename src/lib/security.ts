@@ -68,6 +68,23 @@ export function verifySessionToken(cookieHeader: string | null, expectedSlug: st
 }
 
 /**
+ * Extract and verify the tenant slug from a `sofra_session` cookie without knowing the slug beforehand.
+ */
+export function extractVerifiedSessionSlug(cookieHeader: string | null): string | null {
+  if (!cookieHeader) return null;
+  const match = cookieHeader.match(/(?:^|;\s*)sofra_session=([^;]+)/);
+  if (!match) return null;
+  try {
+    const decoded = Buffer.from(match[1], "base64url").toString("utf8");
+    const [slug] = decoded.split("|");
+    if (!slug) return null;
+    return verifySessionToken(cookieHeader, slug) ? slug : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Create a signed HMAC session token for the Super Admin (/admin) HttpOnly cookie.
  */
 export function createAdminSessionToken(username: string): string {

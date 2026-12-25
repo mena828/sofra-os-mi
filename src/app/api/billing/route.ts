@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRequestAuthContext } from "@/lib/adminAuth";
 import {
   createBillingRequestInTable,
   deletePendingBillingRequestFromTable,
@@ -112,6 +113,14 @@ function buildBillingAlertEmailHtml(opts: {
 
 export async function POST(req: Request) {
   try {
+    const { isAdmin, sessionSlug } = await getRequestAuthContext(req.headers.get("cookie"));
+    if (!isAdmin && !sessionSlug) {
+      return NextResponse.json(
+        { ok: false, error: "يجب تسجيل الدخول أولاً لتسجيل طلب الترقية" },
+        { status: 401 }
+      );
+    }
+
     const telemetry = extractRequestTelemetry(req, "/api/billing");
     const body = (await req.json()) as {
       tenantSlug?: string;
@@ -130,12 +139,19 @@ export async function POST(req: Request) {
       screenshotPublicId?: string;
     };
 
-    const tenantSlug = (body.tenantSlug || "").trim();
+    const tenantSlug = (body.tenantSlug || "").trim().toLowerCase();
     const cleanTxRef = (body.txRef || "").trim();
     if (!tenantSlug || !cleanTxRef || !body.targetPlan) {
       return NextResponse.json(
         { ok: false, error: "يرجى إدخال رقم العملية وبيانات الباقة المطلوبة" },
         { status: 400 }
+      );
+    }
+
+    if (!isAdmin && sessionSlug !== tenantSlug) {
+      return NextResponse.json(
+        { ok: false, error: "غير مصرح بتقديم طلب ترقية لمطعم آخر" },
+        { status: 403 }
       );
     }
 
@@ -254,8 +270,8 @@ export async function POST(req: Request) {
       ownerPhone: body.ownerPhone || "",
       targetPlan: normalizedPlan,
       billingCycle,
-      months: body.months || (billingCycle === "yearly" ? 12 : 1),
-      amountEgp: Number(body.amountEgp) > 0 && !validatedCoupon ? Number(body.amountEgp) : computedAmount,
+      months: billingCycle === "yearly" ? 12 : 1,
+      amountEgp: basePlanPrice > 0 ? computedAmount : Math.max(0, Number(body.amountEgp) || 0),
       paymentMethod: body.paymentMethod === "wallet" ? "wallet" : "instapay",
       txRef: cleanTxRef,
       couponCode: cleanCouponCode,
@@ -322,8 +338,24 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   try {
+    const { isAdmin, sessionSlug } = await getRequestAuthContext(req.headers.get("cookie"));
+    if (!isAdmin && !sessionSlug) {
+      return NextResponse.json(
+        { ok: false, error: "يجب تسجيل الدخول أولاً", pendingRequest: null },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
-    const slug = (searchParams.get("slug") || "").trim().toLowerCase();
+    const requestedSlug = (searchParams.get("slug") || "").trim().toLowerCase();
+    if (!isAdmin && requestedSlug && requestedSlug !== sessionSlug) {
+      return NextResponse.json(
+        { ok: false, error: "غير مصرح بالوصول لفواتير مطعم آخر", pendingRequest: null },
+        { status: 403 }
+      );
+    }
+
+    const slug = isAdmin ? requestedSlug : sessionSlug!;
     if (!slug || slug === "nile-grill") {
       return NextResponse.json({ ok: true, pendingRequest: null });
     }
@@ -410,6 +442,14 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const { isAdmin, sessionSlug } = await getRequestAuthContext(req.headers.get("cookie"));
+    if (!isAdmin && !sessionSlug) {
+      return NextResponse.json(
+        { ok: false, error: "يجب تسجيل الدخول أولاً" },
+        { status: 401 }
+      );
+    }
+
     const telemetry = extractRequestTelemetry(req, "/api/billing");
     const body = (await req.json()) as {
       tenantSlug?: string;
@@ -425,6 +465,12 @@ export async function PATCH(req: Request) {
       return NextResponse.json(
         { ok: false, error: "بيانات الطلب غير مكتملة" },
         { status: 400 }
+      );
+    }
+    if (!isAdmin && sessionSlug !== slug) {
+      return NextResponse.json(
+        { ok: false, error: "غير مصرح بتعديل طلب مطعم آخر" },
+        { status: 403 }
       );
     }
 
@@ -561,6 +607,14 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const { isAdmin, sessionSlug } = await getRequestAuthContext(req.headers.get("cookie"));
+    if (!isAdmin && !sessionSlug) {
+      return NextResponse.json(
+        { ok: false, error: "يجب تسجيل الدخول أولاً" },
+        { status: 401 }
+      );
+    }
+
     const body = (await req.json().catch(() => ({}))) as {
       tenantSlug?: string;
       requestId?: string;
@@ -571,6 +625,12 @@ export async function DELETE(req: Request) {
       return NextResponse.json(
         { ok: false, error: "بيانات الطلب غير مكتملة" },
         { status: 400 }
+      );
+    }
+    if (!isAdmin && sessionSlug !== slug) {
+      return NextResponse.json(
+        { ok: false, error: "غير مصرح بإلغاء طلب مطعم آخر" },
+        { status: 403 }
       );
     }
 

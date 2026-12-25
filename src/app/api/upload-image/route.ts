@@ -5,9 +5,35 @@ import {
   MAX_IMAGE_BYTES,
   uploadImageToCloudinary,
 } from "@/lib/cloudinary";
+import { getRequestAuthContext } from "@/lib/adminAuth";
+
+// In-memory rate limit for unauthenticated pre-session billing proof uploads (per IP)
+const proofUploadHits = new Map<string, { count: number; resetAt: number }>();
+const PROOF_RATE_WINDOW_MS = 15 * 60 * 1000;
+const PROOF_RATE_MAX = 12;
+
+function getClientIp(req: Request): string {
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0].trim();
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function isProofUploadRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = proofUploadHits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    proofUploadHits.set(ip, { count: 1, resetAt: now + PROOF_RATE_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > PROOF_RATE_MAX;
+}
 
 export async function POST(req: Request) {
   try {
+    const cookieHeader = req.headers.get("cookie");
+    const { isAdmin, sessionSlug } = await getRequestAuthContext(cookieHeader);
+
     const contentType = req.headers.get("content-type") || "";
     let folder = "";
     let mimeType = "";
@@ -68,6 +94,32 @@ export async function POST(req: Request) {
         { ok: false, reason: "invalid_folder" },
         { status: 400 }
       );
+    }
+
+    // Auth & tenant-scope check:
+    // - Authenticated restaurant owner (`sofra_session`) or Super Admin (`sofra_admin_session`) can upload to allowed folders.
+    // - `sofra/cms` is strictly Super Admin only.
+    // - Unauthenticated callers are ONLY allowed to upload pre-session signup billing proofs (`sofra/billing`) under strict IP rate limiting.
+    if (folder === "sofra/cms" && !isAdmin) {
+      return NextResponse.json(
+        { ok: false, reason: "forbidden", error: "غير مصرح برفع صور الواجهة الرئيسية" },
+        { status: sessionSlug ? 403 : 401 }
+      );
+    }
+
+    if (!isAdmin && !sessionSlug) {
+      if (folder !== "sofra/billing") {
+        return NextResponse.json(
+          { ok: false, reason: "unauthorized", error: "يجب تسجيل الدخول أولاً" },
+          { status: 401 }
+        );
+      }
+      if (isProofUploadRateLimited(getClientIp(req))) {
+        return NextResponse.json(
+          { ok: false, reason: "rate_limited", error: "تم تجاوز الحد المسموح لرفع إثباتات الدفع، حاول لاحقاً" },
+          { status: 429 }
+        );
+      }
     }
 
     if (!isAllowedImageMime(mimeType)) {

@@ -5,7 +5,346 @@ import {
   upsertOrdersBatch,
   upsertTenantState,
 } from "@/lib/supabaseRest";
-import { sanitizeTenantState, verifySessionToken } from "@/lib/security";
+import {
+  createSessionToken,
+  hashPassword,
+  sanitizeTenantState,
+  verifySessionToken,
+} from "@/lib/security";
+import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
+import { sendWebPushToSubscriptions } from "@/lib/webPush";
+import { PushSubscriptionRecord } from "@/lib/types";
+
+const SLUG_RE = /^[a-z0-9-]{2,64}$/;
+
+interface OrderItemLike {
+  menuItemId?: string;
+  nameAr?: string;
+  nameEn?: string;
+  unitPrice?: number;
+  quantity?: number;
+  selectedAddons?: Array<{ id?: string; nameAr?: string; price?: number }>;
+  notes?: string;
+}
+
+interface OrderLike {
+  id?: string;
+  orderNumber?: number;
+  type?: string;
+  tableNumber?: string;
+  status?: string;
+  cancelReason?: string;
+  paid?: boolean;
+  items?: OrderItemLike[];
+  subtotal?: number;
+  discountAmount?: number;
+  promoCode?: string;
+  vatAmount?: number;
+  serviceAmount?: number;
+  deliveryFee?: number;
+  total?: number;
+  customerPhone?: string;
+  createdAt?: number;
+  [key: string]: unknown;
+}
+
+interface WaiterCallLike {
+  id?: string;
+  tableNumber?: string;
+  reason?: string;
+  kind?: string;
+  paymentPreference?: string;
+  addOnTotal?: number;
+  resolved?: boolean;
+  createdAt?: number;
+  [key: string]: unknown;
+}
+
+interface MenuItemLike {
+  id?: string;
+  nameAr?: string;
+  price?: number;
+  available?: boolean;
+  addons?: Array<{ id?: string; nameAr?: string; price?: number }>;
+  [key: string]: unknown;
+}
+
+interface TenantSyncState {
+  restaurant?: {
+    slug?: string;
+    nameAr?: string;
+    plan?: string;
+    plan_expires_at?: number;
+    subscriptionEndsAt?: number;
+    subscriptionMonths?: number;
+    is_demo?: boolean;
+    isOpen?: boolean;
+    deliveryPaused?: boolean;
+    autoPrintDineIn?: boolean;
+    vatPercent?: number;
+    servicePercent?: number;
+    deliveryFee?: number;
+    ownerEmail?: string;
+    ownerPassword?: string;
+    featureFlags?: Record<string, unknown>;
+    cashierHeartbeatAt?: number;
+    cashierOfflineAt?: number;
+    [key: string]: unknown;
+  };
+  categories?: Array<{ id?: string; nameAr?: string; [key: string]: unknown }>;
+  menuItems?: MenuItemLike[];
+  orders?: OrderLike[];
+  waiterCalls?: WaiterCallLike[];
+  staffAccounts?: Array<{ id?: string; role?: string; name?: string; [key: string]: unknown }>;
+  shift?: { isOpen?: boolean; openingCash?: number; [key: string]: unknown };
+  shiftTimeline?: Array<{ id?: string; action?: string; orderId?: string; [key: string]: unknown }>;
+  pushSubscriptions?: PushSubscriptionRecord[];
+  posApprovalCodes?: unknown[];
+  nextOrderNumber?: number;
+  [key: string]: unknown;
+}
+
+function stableJson(val: unknown): string {
+  return JSON.stringify(val ?? null);
+}
+
+function hasProtectedFieldTampering(
+  existing: TenantSyncState,
+  incoming: TenantSyncState
+): boolean {
+  // Check menuItems
+  if (Array.isArray(incoming.menuItems)) {
+    const exMenu = (existing.menuItems || []).map((m) => ({
+      id: m.id,
+      price: m.price,
+      nameAr: m.nameAr,
+      available: m.available,
+    }));
+    const inMenu = incoming.menuItems.map((m) => ({
+      id: m.id,
+      price: m.price,
+      nameAr: m.nameAr,
+      available: m.available,
+    }));
+    if (stableJson(exMenu) !== stableJson(inMenu)) return true;
+  }
+
+  // Check categories
+  if (Array.isArray(incoming.categories)) {
+    const exCats = (existing.categories || []).map((c) => ({ id: c.id, nameAr: c.nameAr }));
+    const inCats = incoming.categories.map((c) => ({ id: c.id, nameAr: c.nameAr }));
+    if (stableJson(exCats) !== stableJson(inCats)) return true;
+  }
+
+  // Check restaurant config
+  if (incoming.restaurant && existing.restaurant) {
+    const exR = existing.restaurant;
+    const inR = incoming.restaurant;
+    if (
+      (inR.slug !== undefined && inR.slug !== exR.slug) ||
+      (inR.nameAr !== undefined && inR.nameAr !== exR.nameAr) ||
+      (inR.plan !== undefined && inR.plan !== exR.plan) ||
+      (inR.isOpen !== undefined && inR.isOpen !== exR.isOpen) ||
+      (inR.deliveryPaused !== undefined && inR.deliveryPaused !== exR.deliveryPaused) ||
+      (inR.vatPercent !== undefined && inR.vatPercent !== exR.vatPercent) ||
+      (inR.servicePercent !== undefined && inR.servicePercent !== exR.servicePercent)
+    ) {
+      return true;
+    }
+  }
+
+  // Check staffAccounts
+  if (Array.isArray(incoming.staffAccounts)) {
+    const exStaff = (existing.staffAccounts || []).map((s) => ({ id: s.id, role: s.role, name: s.name }));
+    const inStaff = incoming.staffAccounts.map((s) => ({ id: s.id, role: s.role, name: s.name }));
+    if (stableJson(exStaff) !== stableJson(inStaff)) return true;
+  }
+
+  // Check shift
+  if (incoming.shift && existing.shift) {
+    if (
+      incoming.shift.isOpen !== existing.shift.isOpen ||
+      incoming.shift.openingCash !== existing.shift.openingCash
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function recomputeCustomerOrder(
+  order: OrderLike,
+  existingState: TenantSyncState
+): OrderLike {
+  const menuList = Array.isArray(existingState.menuItems) ? existingState.menuItems : [];
+  const menuById = new Map(menuList.map((m) => [m.id, m]));
+
+  const safeItems: OrderItemLike[] = Array.isArray(order.items)
+    ? order.items.slice(0, 80).map((item) => {
+        const qty = Math.max(1, Math.min(99, Math.round(Number(item.quantity) || 1)));
+        const menuMatch = item.menuItemId ? menuById.get(item.menuItemId) : undefined;
+        const unitPrice = menuMatch && typeof menuMatch.price === "number"
+          ? menuMatch.price
+          : Math.max(0, Number(item.unitPrice) || 0);
+        return {
+          ...item,
+          unitPrice,
+          quantity: qty,
+        };
+      })
+    : [];
+
+  const computedSubtotal = safeItems.reduce((sum, item) => {
+    const addonsSum = Array.isArray(item.selectedAddons)
+      ? item.selectedAddons.reduce((a, ad) => a + Math.max(0, Number(ad.price) || 0), 0)
+      : 0;
+    return sum + ((Number(item.unitPrice) || 0) + addonsSum) * (Number(item.quantity) || 1);
+  }, 0);
+
+  const vatRate = Math.max(0, Number(existingState.restaurant?.vatPercent) || 0) / 100;
+  const serviceRate =
+    order.type === "dine-in"
+      ? Math.max(0, Number(existingState.restaurant?.servicePercent) || 0) / 100
+      : 0;
+  const discount = Math.min(computedSubtotal, Math.max(0, Number(order.discountAmount) || 0));
+  const taxable = Math.max(0, computedSubtotal - discount);
+  const vatAmount = Math.round(taxable * vatRate * 100) / 100;
+  const serviceAmount = Math.round(taxable * serviceRate * 100) / 100;
+  const deliveryFee =
+    order.type === "delivery" ? Math.max(0, Number(order.deliveryFee) || 0) : 0;
+  const total = Math.max(0, Math.round((taxable + vatAmount + serviceAmount + deliveryFee) * 100) / 100);
+
+  const allowAutoAccept =
+    existingState.restaurant?.autoPrintDineIn === true && order.type === "dine-in";
+
+  return {
+    ...order,
+    status: allowAutoAccept && order.status === "accepted" ? "accepted" : "pending",
+    paid: false,
+    items: safeItems,
+    subtotal: computedSubtotal,
+    discountAmount: discount,
+    vatAmount,
+    serviceAmount,
+    deliveryFee,
+    total,
+  };
+}
+
+async function fireCustomerEventWebPush(
+  slug: string,
+  prevState: TenantSyncState | undefined,
+  nextState: TenantSyncState,
+  updatedAt?: string
+): Promise<void> {
+  try {
+    const subs = Array.isArray(prevState?.pushSubscriptions)
+      ? prevState.pushSubscriptions
+      : Array.isArray(nextState.pushSubscriptions)
+        ? nextState.pushSubscriptions
+        : [];
+    if (subs.length === 0) return;
+
+    const prevOrders = Array.isArray(prevState?.orders) ? prevState.orders : [];
+    const nextOrders = Array.isArray(nextState.orders) ? nextState.orders : [];
+    const prevOrdersMap = new Map(prevOrders.map((o) => [o.id, o]));
+
+    const prevCalls = Array.isArray(prevState?.waiterCalls) ? prevState.waiterCalls : [];
+    const nextCalls = Array.isArray(nextState.waiterCalls) ? nextState.waiterCalls : [];
+    const prevCallIds = new Set(prevCalls.map((c) => c.id));
+
+    const payloads: Array<{ title: string; body: string; url: string; tag: string }> = [];
+
+    // 1. New customer orders
+    for (const o of nextOrders) {
+      if (o.id && !prevOrdersMap.has(o.id) && (o.status === "pending" || o.status === "accepted")) {
+        const typeLabel =
+          o.type === "dine-in"
+            ? `صالة${o.tableNumber ? ` (ترابيزة ${o.tableNumber})` : ""}`
+            : o.type === "delivery"
+              ? "دليفري"
+              : "تيك أواي";
+        payloads.push({
+          title: `طلب جديد #${o.orderNumber || ""}`.trim(),
+          body: `${typeLabel} • الإجمالي ${Number(o.total || 0).toLocaleString("en-US")} ج.م`,
+          url: "/dashboard",
+          tag: `sofra-new-order-${o.id}`,
+        });
+      }
+    }
+
+    // 2. Customer self-cancel
+    for (const o of nextOrders) {
+      const prev = o.id ? prevOrdersMap.get(o.id) : undefined;
+      if (
+        prev &&
+        prev.status === "pending" &&
+        o.status === "rejected" &&
+        o.cancelReason === "ألغاه العميل بنفسه"
+      ) {
+        payloads.push({
+          title: `إلغاء طلب #${o.orderNumber || ""} من العميل`,
+          body: "ألغاه العميل بنفسه قبل التحضير",
+          url: "/dashboard",
+          tag: `sofra-cancel-${o.id}`,
+        });
+      }
+    }
+
+    // 3. New waiter calls / check requests / quick-add requests
+    for (const c of nextCalls) {
+      if (c.id && !prevCallIds.has(c.id) && !c.resolved) {
+        const tbl = c.tableNumber || "؟";
+        if (c.kind === "check_request" || c.reason === "check_request") {
+          payloads.push({
+            title: `طلب الحساب — ترابيزة ${tbl}`,
+            body: `العميل على ترابيزة ${tbl} يطلب الحساب (${c.paymentPreference || "كاش"})`,
+            url: "/dashboard",
+            tag: `sofra-check-${c.id}`,
+          });
+        } else if (c.kind === "paid_addon" || c.reason === "paid_addon") {
+          payloads.push({
+            title: `إضافة سريعة — ترابيزة ${tbl}`,
+            body: `طلب إضافة مدفوعة لترابيزة ${tbl} (${Number(c.addOnTotal || 0)} ج.م)`,
+            url: "/dashboard",
+            tag: `sofra-addon-${c.id}`,
+          });
+        } else {
+          payloads.push({
+            title: `نداء ويتر — ترابيزة ${tbl}`,
+            body: `ترابيزة ${tbl} تطلب خدمة الويتر`,
+            url: "/dashboard",
+            tag: `sofra-waiter-${c.id}`,
+          });
+        }
+      }
+    }
+
+    if (payloads.length === 0) return;
+
+    const deadSet = new Set<string>();
+    const results = await Promise.allSettled(
+      payloads.slice(0, 5).map((p) => sendWebPushToSubscriptions(subs, p))
+    );
+    for (const r of results) {
+      if (r.status === "fulfilled") {
+        for (const ep of r.value.deadEndpoints) deadSet.add(ep);
+      }
+    }
+
+    if (deadSet.size > 0) {
+      const cleaned = subs.filter((s) => !deadSet.has(s.endpoint));
+      await upsertTenantState(
+        slug,
+        { ...nextState, pushSubscriptions: cleaned },
+        updatedAt
+      ).catch(() => {});
+    }
+  } catch {
+    // Non-blocking: never fail tenant-sync if web push fails
+  }
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -31,12 +370,14 @@ export async function GET(req: Request) {
       updatedAt: remote.updatedAt,
     });
   }
-  const isOwner = verifySessionToken(req.headers.get("cookie"), slug);
+  const cookieHeader = req.headers.get("cookie");
+  const isOwner = verifySessionToken(cookieHeader, slug);
+  const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
   return NextResponse.json({
     configured: true,
     found: true,
     changed: true,
-    state: sanitizeTenantState(remote.state as Record<string, unknown>, isOwner),
+    state: sanitizeTenantState(remote.state as Record<string, unknown>, isOwner || isAdmin),
     updatedAt: remote.updatedAt,
   });
 }
@@ -95,25 +436,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: true, ok, ts: now });
     }
 
-    if (!state) {
+    if (!state || typeof state !== "object") {
       return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
     }
 
-    // Server-side guard: if incoming state has a brand-new pending order, validate against live restaurant flags
-    const incoming = state as {
-      restaurant?: {
-        isOpen?: boolean;
-        deliveryPaused?: boolean;
-        cashierHeartbeatAt?: number;
-        cashierOfflineAt?: number;
-        [key: string]: unknown;
-      };
-      orders?: Array<{ id?: string; status?: string; type?: string; items?: Array<{ menuItemId?: string }> }>;
-      menuItems?: Array<{ id?: string; available?: boolean }>;
-      [key: string]: unknown;
-    };
-    const existing = await fetchTenantState<typeof incoming>(slug);
+    const cookieHeader = req.headers.get("cookie");
+    const isOwner = verifySessionToken(cookieHeader, slug);
+    const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
+    const isAuthenticated = isOwner || isAdmin;
+
+    const incoming = state as TenantSyncState;
+    const existing = await fetchTenantState<TenantSyncState>(slug);
+
+    // Case 1: Brand-new tenant creation (signup or business branch creation)
     if (!existing) {
+      if (!SLUG_RE.test(slug)) {
+        return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
+      }
       const adminRow = await fetchTenantState<{
         deletedSlugs?: string[];
         archivedTenants?: Array<{ slug: string }>;
@@ -127,8 +466,180 @@ export async function POST(req: Request) {
           { status: 410 }
         );
       }
+
+      if (!incoming.restaurant?.nameAr) {
+        return NextResponse.json({ ok: false, error: "بيانات المطعم ناقصة" }, { status: 400 });
+      }
+
+      const rawPass = incoming.restaurant.ownerPassword;
+      const safePass =
+        typeof rawPass === "string" && rawPass && !rawPass.startsWith("scrypt$")
+          ? hashPassword(rawPass)
+          : rawPass;
+
+      const newTenantState: TenantSyncState = {
+        ...incoming,
+        restaurant: {
+          ...incoming.restaurant,
+          slug,
+          is_demo: false,
+          plan: isAdmin ? incoming.restaurant.plan || "free" : "free",
+          ...(safePass ? { ownerPassword: safePass } : {}),
+        },
+      };
+
+      const ok = await upsertTenantState(slug, newTenantState);
+      const res = NextResponse.json({ configured: true, ok });
+      if (ok) {
+        res.cookies.set("sofra_session", createSessionToken(slug), {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: 30 * 24 * 3600,
+        });
+      }
+      return res;
     }
-    if (existing?.state?.restaurant && Array.isArray(incoming.orders) && incoming.orders.length > 0) {
+
+    // Case 2: Unauthenticated / Public Customer Caller (QR menu /m/[slug])
+    if (!isAuthenticated) {
+      if (hasProtectedFieldTampering(existing.state, incoming)) {
+        return NextResponse.json(
+          { ok: false, error: "غير مصرح بتعديل بيانات المطعم أو المنيو بدون تسجيل دخول" },
+          { status: 403 }
+        );
+      }
+
+      const existingOrders = Array.isArray(existing.state.orders) ? existing.state.orders : [];
+      const existingOrderMap = new Map(existingOrders.map((o) => [o.id, o]));
+      const incomingOrders = Array.isArray(incoming.orders) ? incoming.orders : [];
+      const incomingOrderMap = new Map(incomingOrders.map((o) => [o.id, o]));
+
+      // Reject deleting or tampering with existing non-pending orders
+      for (const exOrder of existingOrders) {
+        const match = exOrder.id ? incomingOrderMap.get(exOrder.id) : undefined;
+        if (!match) {
+          return NextResponse.json(
+            { ok: false, error: "غير مصرح بحذف الطلبات" },
+            { status: 403 }
+          );
+        }
+        const isValidSelfCancel =
+          exOrder.status === "pending" &&
+          match.status === "rejected" &&
+          match.cancelReason === "ألغاه العميل بنفسه" &&
+          (!exOrder.customerPhone || match.customerPhone === exOrder.customerPhone);
+        if (!isValidSelfCancel && match.status !== exOrder.status) {
+          return NextResponse.json(
+            { ok: false, error: "غير مصرح بتغيير حالة طلب قائم" },
+            { status: 403 }
+          );
+        }
+      }
+
+      // Collect brand-new pending orders
+      const newPendingOrders = incomingOrders
+        .filter((o) => o.id && !existingOrderMap.has(o.id))
+        .map((o) => recomputeCustomerOrder(o, existing.state));
+
+      if (newPendingOrders.length > 0) {
+        if (existing.state.restaurant?.isOpen === false) {
+          return NextResponse.json(
+            { ok: false, error: "المطعم مغلق مؤقتاً الآن — لا يمكن إرسال طلبات جديدة." },
+            { status: 409 }
+          );
+        }
+        const hasDelivery = newPendingOrders.some((o) => o.type === "delivery");
+        if (hasDelivery && existing.state.restaurant?.deliveryPaused) {
+          return NextResponse.json(
+            { ok: false, error: "تم إيقاف الدليفري مؤقتاً وقت الذروة — يمكنك إكمال الطلب صالة أو تيك أواي." },
+            { status: 409 }
+          );
+        }
+      }
+
+      // Collect valid self-cancels
+      const selfCancelIds = new Set<string>();
+      for (const exOrder of existingOrders) {
+        const match = exOrder.id ? incomingOrderMap.get(exOrder.id) : undefined;
+        if (
+          exOrder.id &&
+          match &&
+          exOrder.status === "pending" &&
+          match.status === "rejected" &&
+          match.cancelReason === "ألغاه العميل بنفسه" &&
+          (!exOrder.customerPhone || match.customerPhone === exOrder.customerPhone)
+        ) {
+          selfCancelIds.add(exOrder.id);
+        }
+      }
+
+      const mergedOrders = [
+        ...newPendingOrders,
+        ...existingOrders.map((o) =>
+          o.id && selfCancelIds.has(o.id)
+            ? { ...o, status: "rejected", cancelReason: "ألغاه العميل بنفسه" }
+            : o
+        ),
+      ];
+
+      // Collect brand-new waiter calls
+      const existingCalls = Array.isArray(existing.state.waiterCalls) ? existing.state.waiterCalls : [];
+      const existingCallIds = new Set(existingCalls.map((c) => c.id));
+      const incomingCalls = Array.isArray(incoming.waiterCalls) ? incoming.waiterCalls : [];
+      const newCalls = incomingCalls
+        .filter((c) => c.id && !existingCallIds.has(c.id))
+        .slice(0, 10)
+        .map((c) => ({
+          ...c,
+          resolved: false,
+          tableNumber: String(c.tableNumber || "1").slice(0, 20),
+        }));
+      const mergedCalls = [...newCalls, ...existingCalls].slice(0, 60);
+
+      // Allow appending customer_cancel timeline events only for valid selfCancelIds
+      const existingTimeline = Array.isArray(existing.state.shiftTimeline)
+        ? existing.state.shiftTimeline
+        : [];
+      const existingTimelineIds = new Set(existingTimeline.map((t) => t.id));
+      const incomingTimeline = Array.isArray(incoming.shiftTimeline) ? incoming.shiftTimeline : [];
+      const newCancelEvents = incomingTimeline.filter(
+        (t) =>
+          t.id &&
+          !existingTimelineIds.has(t.id) &&
+          t.action === "customer_cancel" &&
+          t.orderId &&
+          selfCancelIds.has(t.orderId)
+      );
+
+      if (newPendingOrders.length === 0 && selfCancelIds.size === 0 && newCalls.length === 0) {
+        return NextResponse.json({ configured: true, ok: true });
+      }
+
+      const nextNextOrderNumber = Math.max(
+        Number(existing.state.nextOrderNumber) || 1,
+        ...mergedOrders.map((o) => (Number(o.orderNumber) || 0) + 1)
+      );
+
+      const stateToSave: TenantSyncState = {
+        ...existing.state,
+        orders: mergedOrders,
+        waiterCalls: mergedCalls,
+        shiftTimeline: [...newCancelEvents, ...existingTimeline].slice(0, 200),
+        nextOrderNumber: nextNextOrderNumber,
+      };
+
+      const ok = await upsertTenantState(slug, stateToSave, existing.updatedAt);
+      if (ok) {
+        upsertOrdersBatch(slug, mergedOrders as Parameters<typeof upsertOrdersBatch>[1]).catch(() => {});
+        void fireCustomerEventWebPush(slug, existing.state, stateToSave);
+      }
+      return NextResponse.json({ configured: true, ok });
+    }
+
+    // Case 3: Authenticated Owner / Staff / Super Admin
+    if (existing.state.restaurant && Array.isArray(incoming.orders) && incoming.orders.length > 0) {
       const existingIds = new Set((existing.state.orders || []).map((o) => o.id));
       const newPendingOrders = incoming.orders.filter(
         (o) => o.id && !existingIds.has(o.id) && o.status === "pending"
@@ -150,35 +661,48 @@ export async function POST(req: Request) {
       }
     }
 
-    // Preserve fresher cashierHeartbeatAt / cashierOfflineAt from existing state so ordinary syncs never clobber heartbeat
-    let stateToSave = state;
-    if (existing?.state?.restaurant && typeof state === "object" && state !== null && incoming.restaurant) {
+    let stateToSave: TenantSyncState = incoming;
+    if (existing.state.restaurant && incoming.restaurant) {
       const existingHb = Number(existing.state.restaurant.cashierHeartbeatAt) || 0;
       const incomingHb = Number(incoming.restaurant.cashierHeartbeatAt) || 0;
       const existingOff = Number(existing.state.restaurant.cashierOfflineAt) || 0;
       const incomingOff = Number(incoming.restaurant.cashierOfflineAt) || 0;
       const bestHb = Math.max(existingHb, incomingHb);
       const bestOff = Math.max(existingOff, incomingOff);
+
       stateToSave = {
         ...incoming,
         restaurant: {
           ...incoming.restaurant,
+          // Never allow non-admin callers to tamper with platform billing/plan fields
+          ...(!isAdmin
+            ? {
+                plan: existing.state.restaurant.plan,
+                plan_expires_at: existing.state.restaurant.plan_expires_at,
+                subscriptionEndsAt: existing.state.restaurant.subscriptionEndsAt,
+                subscriptionMonths: existing.state.restaurant.subscriptionMonths,
+                is_demo: existing.state.restaurant.is_demo,
+                ...(existing.state.restaurant.featureFlags !== undefined
+                  ? { featureFlags: existing.state.restaurant.featureFlags }
+                  : {}),
+              }
+            : {}),
           ...(bestHb > 0 ? { cashierHeartbeatAt: bestHb } : {}),
           ...(bestOff > bestHb ? { cashierOfflineAt: bestOff } : {}),
         },
-        ...(Array.isArray((existing.state as Record<string, unknown>).posApprovalCodes)
-          ? { posApprovalCodes: (existing.state as Record<string, unknown>).posApprovalCodes }
+        ...(Array.isArray(existing.state.posApprovalCodes)
+          ? { posApprovalCodes: existing.state.posApprovalCodes }
           : {}),
-        ...(Array.isArray((existing.state as Record<string, unknown>).pushSubscriptions)
-          ? { pushSubscriptions: (existing.state as Record<string, unknown>).pushSubscriptions }
+        ...(Array.isArray(existing.state.pushSubscriptions)
+          ? { pushSubscriptions: existing.state.pushSubscriptions }
           : {}),
       };
     }
 
-    const ok = await upsertTenantState(slug, stateToSave, existing?.updatedAt);
-    if (ok && typeof state === "object" && state !== null && Array.isArray((state as { orders?: unknown[] }).orders)) {
-      const orders = (state as { orders: Parameters<typeof upsertOrdersBatch>[1] }).orders;
-      upsertOrdersBatch(slug, orders).catch(() => {});
+    const ok = await upsertTenantState(slug, stateToSave, existing.updatedAt);
+    if (ok && Array.isArray(stateToSave.orders)) {
+      upsertOrdersBatch(slug, stateToSave.orders as Parameters<typeof upsertOrdersBatch>[1]).catch(() => {});
+      void fireCustomerEventWebPush(slug, existing.state, stateToSave);
     }
     return NextResponse.json({ configured: true, ok });
   } catch {

@@ -3580,38 +3580,80 @@ export default function SuperAdminPage() {
                       {getFilteredSecurityEvents().length === 0 ? (
                         <p className="text-[11px] text-zinc-400">لا توجد أحداث أمنية مطابقة.</p>
                       ) : (
-                        <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-lg border border-white/10">
-                          <table className="w-full text-right text-[11px]">
-                            <thead className="bg-white/5 text-zinc-400 sticky top-0">
-                              <tr>
-                                <th className="px-3 py-2 font-bold">الوقت (القاهرة)</th>
-                                <th className="px-3 py-2 font-bold">النوع</th>
-                                <th className="px-3 py-2 font-bold">المطعم</th>
-                                <th className="px-3 py-2 font-bold">التفاصيل</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                              {getFilteredSecurityEvents().map((ev) => (
-                                <tr key={ev.id} className="hover:bg-white/[0.03]">
-                                  <td className="px-3 py-2 font-mono text-[10px] text-zinc-400 whitespace-nowrap" dir="ltr">
+                        <>
+                          {/* Mobile compact event cards (< md) */}
+                          <div className="md:hidden max-h-80 overflow-y-auto space-y-2 pr-0.5">
+                            {getFilteredSecurityEvents().map((ev) => (
+                              <div
+                                key={ev.id}
+                                className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-1.5"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                  <span
+                                    dir="ltr"
+                                    className="inline-flex items-center rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300"
+                                  >
+                                    {ev.event_type}
+                                  </span>
+                                  <span
+                                    dir="ltr"
+                                    className="font-mono text-[10px] text-zinc-400"
+                                  >
                                     {new Date(ev.created_at).toLocaleString("ar-EG", {
                                       timeZone: "Africa/Cairo",
                                     })}
-                                  </td>
-                                  <td className="px-3 py-2 font-mono font-bold text-amber-300 whitespace-nowrap" dir="ltr">
-                                    {ev.event_type}
-                                  </td>
-                                  <td className="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap" dir="ltr">
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px]">
+                                  <span className="text-zinc-500">المطعم:</span>
+                                  <span dir="ltr" className="font-mono font-semibold text-sky-300 truncate">
                                     {ev.tenant_slug || "platform"}
-                                  </td>
-                                  <td className="px-3 py-2 text-zinc-300 break-all max-w-md" dir="ltr">
-                                    {ev.details || "-"}
-                                  </td>
+                                  </span>
+                                </div>
+                                <p
+                                  dir="ltr"
+                                  className="text-[11px] text-zinc-300 break-words leading-relaxed"
+                                >
+                                  {ev.details || "-"}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Desktop table (>= md) */}
+                          <div className="hidden md:block overflow-x-auto max-h-72 overflow-y-auto rounded-lg border border-white/10">
+                            <table className="w-full text-right text-[11px]">
+                              <thead className="bg-white/5 text-zinc-400 sticky top-0">
+                                <tr>
+                                  <th className="px-3 py-2 font-bold">الوقت (القاهرة)</th>
+                                  <th className="px-3 py-2 font-bold">النوع</th>
+                                  <th className="px-3 py-2 font-bold">المطعم</th>
+                                  <th className="px-3 py-2 font-bold">التفاصيل</th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                              </thead>
+                              <tbody className="divide-y divide-white/5">
+                                {getFilteredSecurityEvents().map((ev) => (
+                                  <tr key={ev.id} className="hover:bg-white/[0.03]">
+                                    <td className="px-3 py-2 font-mono text-[10px] text-zinc-400 whitespace-nowrap" dir="ltr">
+                                      {new Date(ev.created_at).toLocaleString("ar-EG", {
+                                        timeZone: "Africa/Cairo",
+                                      })}
+                                    </td>
+                                    <td className="px-3 py-2 font-mono font-bold text-amber-300 whitespace-nowrap" dir="ltr">
+                                      {ev.event_type}
+                                    </td>
+                                    <td className="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap" dir="ltr">
+                                      {ev.tenant_slug || "platform"}
+                                    </td>
+                                    <td className="px-3 py-2 text-zinc-300 break-all max-w-md" dir="ltr">
+                                      {ev.details || "-"}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
                       )}
                     </div>
                   </>
