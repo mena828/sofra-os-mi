@@ -401,16 +401,16 @@ export default function LandingPage() {
       })()}
 
       {/* Hero Section */}
-      <section className="relative mx-auto max-w-7xl px-4 pt-6 pb-12 sm:px-6 lg:pt-12 lg:pb-20">
-        <div className="grid gap-10 lg:gap-12 lg:grid-cols-12 lg:items-center">
+      <section className="relative mx-auto max-w-7xl px-4 pt-3.5 pb-10 sm:px-6 sm:pt-6 sm:pb-12 lg:pt-12 lg:pb-20">
+        <div className="grid gap-7 sm:gap-10 lg:gap-12 lg:grid-cols-12 lg:items-center">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45 }}
-            className="lg:col-span-6 min-w-0 space-y-5"
+            className="lg:col-span-6 min-w-0 space-y-3.5 sm:space-y-5"
           >
-            <div className="flex flex-col items-center w-full space-y-4">
-              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 sm:px-4 py-1.5 text-[10.5px] sm:text-xs font-bold text-amber-300 text-center leading-relaxed">
+            <div className="flex flex-col items-center w-full space-y-2.5 sm:space-y-4">
+              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 sm:px-4 py-1 sm:py-1.5 text-[10px] sm:text-xs font-bold text-amber-300 text-center leading-relaxed">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
@@ -424,20 +424,20 @@ export default function LandingPage() {
                   !isAr
                     ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center lg:text-right text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.9]"
+                    ? "font-hamdy text-center lg:text-right text-[clamp(1.18rem,5.2vw,1.5rem)] sm:text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.52] sm:leading-[1.9]"
                     : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.35]"
                 }`}
               >
                 {isAr ? (
-                  <span className="flex flex-col gap-2 sm:gap-2.5">
-                    <span className="block">النظام السحابي المتكامل</span>
-                    <span className="block">
+                  <span className="flex flex-col gap-1 sm:gap-2.5">
+                    <span className="block whitespace-nowrap">النظام السحابي المتكامل</span>
+                    <span className="block whitespace-nowrap">
                       لإدارة{" "}
-                      <span className="inline-block py-1.5 px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="inline-block py-0.5 sm:py-1.5 px-1 sm:px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         مطعمك أو كافيهك
                       </span>
                     </span>
-                    <span className="block">ومضاعفة مبيعاتك</span>
+                    <span className="block whitespace-nowrap">ومضاعفة مبيعاتك</span>
                   </span>
                 ) : (
                   <>
@@ -451,23 +451,23 @@ export default function LandingPage() {
               </h1>
             </div>
 
-            <p className="max-w-xl mx-auto lg:mx-0 text-center lg:text-start text-sm leading-relaxed text-zinc-400 sm:text-lg">
+            <p className="max-w-xl mx-auto lg:mx-0 text-center lg:text-start text-[13px] leading-relaxed text-zinc-400 sm:text-lg">
               {isAr
                 ? "منيو 3D ذكي بـ 3 قوالب، كاشير سحابي يطبع بون حراري 80mm تلقائياً (حتى لو مفيش شاشة في المطبخ أو البار)، وحماية متكاملة ضد الطلبات الوهمية."
                 : "3D QR Menu with 3 dynamic templates, Cloud POS with auto 80mm thermal printing for kitchen & bar, and multi-layer anti-spam protection."}
             </p>
 
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3 pt-0.5 sm:pt-1">
               <Link
                 href="/m/nile-grill?table=4&demo=1"
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 px-6 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 px-4 sm:px-6 py-2.5 sm:py-3.5 text-xs sm:text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
               >
                 <Smartphone className="h-4 w-4" />
                 {isAr ? "افتح المنيو التفاعلي الآن" : "Open Live Menu"}
               </Link>
               <Link
                 href="/pos?slug=nile-grill&demo=1"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-bold text-white hover:bg-white/10 transition"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 sm:px-5 py-2.5 sm:py-3.5 text-xs sm:text-sm font-bold text-white hover:bg-white/10 transition"
               >
                 <Monitor className="h-4 w-4 text-emerald-400" />
                 {isAr ? "جرب شاشة الكاشير" : "Try Cloud POS"}
@@ -491,7 +491,7 @@ export default function LandingPage() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-4 border-t border-white/10">
+              <div className="grid grid-cols-3 gap-2 sm:gap-8 pt-3 sm:pt-4 border-t border-white/10">
                 {[
                   {
                     num: "0%",
@@ -509,18 +509,18 @@ export default function LandingPage() {
                     color: "text-emerald-400",
                   },
                 ].map((m) => (
-                  <div key={m.num} className="relative pt-7 pb-1 text-center lg:text-start">
+                  <div key={m.num} className="relative pt-5 sm:pt-7 pb-1 text-center lg:text-start">
                     <span
                       aria-hidden="true"
                       style={{
                         maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
                         WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
                       }}
-                      className={`pointer-events-none select-none absolute top-0 right-1/2 translate-x-1/2 lg:translate-x-0 lg:right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
+                      className={`pointer-events-none select-none absolute top-0 right-1/2 translate-x-1/2 lg:translate-x-0 lg:right-0 text-2xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
                     >
                       {m.num}
                     </span>
-                    <p className="relative z-10 text-xs sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                    <p className="relative z-10 text-[11px] sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                       {m.label}
                     </p>
                   </div>
@@ -1031,8 +1031,8 @@ export default function LandingPage() {
 
       {/* Architecture & Features */}
       <section id="architecture" className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-        <div className="text-center max-w-2xl mx-auto mb-12">
-          <h2 className="text-2xl font-black text-white sm:text-4xl">
+        <div className="text-center max-w-4xl lg:max-w-none mx-auto mb-12">
+          <h2 className="text-2xl font-black text-white sm:text-3xl lg:text-[2.15rem] xl:text-4xl lg:whitespace-nowrap">
             {isAr ? "مصمم لتشغيل المطاعم الحقيقي في مصر" : "Engineered for Real Kitchens"}
           </h2>
           <p className="mt-3 text-sm text-zinc-400">
