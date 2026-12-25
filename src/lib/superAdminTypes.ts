@@ -408,7 +408,7 @@ export interface LandingCmsConfig {
 }
 
 export const DEFAULT_LANDING_CMS: LandingCmsConfig = {
-  heroBadge: "منظومة المطاعم الذكية • 0% عمولة",
+  heroBadge: "منظومة المطاعم والكافيهات الذكية • 0% عمولة",
   announcementText: "",
   announcementType: "feature",
   seasonalPromoText: "",
@@ -417,8 +417,8 @@ export const DEFAULT_LANDING_CMS: LandingCmsConfig = {
   demoLinksEnabled: true,
   hiddenSections: [],
   sectionOrder: ["demo", "features", "comparison", "pricing", "faq"],
-  seoTitle: "سُفرة OS — منظومة المطاعم الذكية بدون عمولة",
-  seoDescription: "منيو QR 3D، كاشير سحابي، شاشة مطبخ KDS، وطلبات أونلاين بـ 0% عمولة.",
+  seoTitle: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
+  seoDescription: "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
   ogImageUrl: "",
 };
 

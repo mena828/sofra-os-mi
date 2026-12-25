@@ -407,9 +407,9 @@ export default function LandingPage() {
                   <>
                     <span className="block">النظام السحابي</span>
                     <span className="block">
-                      المتكامل{" "}
+                      المتكامل لإدارة{" "}
                       <span className="inline-block py-4 -my-4 px-3 mr-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
-                        لإدارة مطعمك
+                        مطعمك أو كافيهك
                       </span>
                     </span>
                     <span className="block">ومضاعفة مبيعاتك</span>
@@ -420,7 +420,7 @@ export default function LandingPage() {
                     <span className="inline-block bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                       Cloud OS
                     </span>{" "}
-                    For Modern Restaurants
+                    For Restaurants &amp; Cafes
                   </>
                 )}
               </h1>
@@ -428,8 +428,8 @@ export default function LandingPage() {
 
             <p className="max-w-xl mx-auto lg:mx-0 text-center lg:text-start text-sm leading-relaxed text-zinc-400 sm:text-lg">
               {isAr
-                ? "منيو 3D ذكي بـ 3 قوالب، كاشير سحابي يطبع بون حراري 80mm تلقائياً (حتى لو مفيش شاشة في المطبخ)، وحماية متكاملة ضد الطلبات الوهمية."
-                : "3D QR Menu with 3 dynamic templates, Cloud POS with auto 80mm thermal printing, and multi-layer anti-spam protection."}
+                ? "منيو 3D ذكي بـ 3 قوالب، كاشير سحابي يطبع بون حراري 80mm تلقائياً (حتى لو مفيش شاشة في المطبخ أو البار)، وحماية متكاملة ضد الطلبات الوهمية."
+                : "3D QR Menu with 3 dynamic templates, Cloud POS with auto 80mm thermal printing for kitchen & bar, and multi-layer anti-spam protection."}
             </p>
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
@@ -466,12 +466,12 @@ export default function LandingPage() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-6 border-t border-white/10">
+              <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 border-t border-white/10">
                 {[
                   {
                     num: "0%",
                     label: isAr ? "عمولة على الأوردرات" : "Order Commission",
-                    color: "text-zinc-200",
+                    color: "text-white",
                   },
                   {
                     num: "80mm",
@@ -484,18 +484,13 @@ export default function LandingPage() {
                     color: "text-emerald-400",
                   },
                 ].map((m) => (
-                  <div key={m.num} className="relative pt-7 pb-1 text-center lg:text-start">
+                  <div key={m.num} className="flex flex-col gap-1 py-1 text-center lg:text-start">
                     <span
-                      aria-hidden="true"
-                      style={{
-                        maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
-                        WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.85) 15%, rgba(0,0,0,0.08) 90%)",
-                      }}
-                      className={`pointer-events-none select-none absolute top-0 right-1/2 translate-x-1/2 lg:translate-x-0 lg:right-0 text-3xl sm:text-[42px] font-black leading-none tracking-tight tabular-nums ${m.color}`}
+                      className={`text-2xl sm:text-3xl lg:text-[36px] font-black leading-[1.2] tracking-tight tabular-nums ${m.color}`}
                     >
                       {m.num}
                     </span>
-                    <p className="relative z-10 text-xs sm:text-sm font-bold text-zinc-100 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                    <p className="text-[11px] sm:text-xs font-bold text-zinc-300 leading-snug">
                       {m.label}
                     </p>
                   </div>
@@ -655,6 +650,14 @@ export default function LandingPage() {
             </div>
           </motion.div>
         </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
+        </div>
       </section>
 
       {/* Hardware & Ecosystem Visual Showcase */}
@@ -695,6 +698,14 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
+        </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
         </div>
       </section>
 
@@ -882,6 +893,14 @@ export default function LandingPage() {
             </Link>
           </div>
         </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
+        </div>
       </section>
       )}
 
@@ -970,6 +989,14 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
+        </div>
       </section>
 
       {/* Architecture & Features */}
@@ -1045,6 +1072,14 @@ export default function LandingPage() {
               <p className="text-sm leading-relaxed text-zinc-400">{feat.desc}</p>
             </div>
           ))}
+        </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
         </div>
       </section>
 
@@ -1130,6 +1165,14 @@ export default function LandingPage() {
               </li>
             </ul>
           </div>
+        </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
         </div>
       </section>
 
@@ -1323,6 +1366,14 @@ export default function LandingPage() {
             </button>
           </div>
         </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
+        </div>
       </section>
 
       {/* Executive 3D Glassmorphic Bottom Conversion Card */}
@@ -1412,6 +1463,14 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
+        </div>
+        {/* Subtle Supported Venues Strip */}
+        <div className="mt-10 pt-5 border-t border-white/[0.07] text-center">
+          <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 tracking-wide">
+            {isAr
+              ? "مصمم لـ: مطاعم • كافيهات ولاونجات • حلويات وعصائر • مطابخ سحابية ودليفري • مراكب وفنادق أسوان"
+              : "Built for: Restaurants • Cafes & Lounges • Desserts & Juice Bars • Cloud Kitchens • Aswan Boats & Hotels"}
+          </p>
         </div>
       </section>
 

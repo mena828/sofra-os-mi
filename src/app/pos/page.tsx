@@ -1162,7 +1162,7 @@ function CloudPOSInner() {
         <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
           <div className="mx-auto max-w-[1440px]">
             {/* Row 1: Brand, Shift & Status Bar */}
-            <div className="flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               {/* Right side (RTL start): Back + Logo + Name + POS TERMINAL + Cashier */}
               <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                 <Link
@@ -1200,7 +1200,7 @@ function CloudPOSInner() {
               </div>
 
               {/* Left side (RTL end) on Desktop (>= md): Shift Sales + Live Status + Compact Indicators */}
-              <div className="hidden md:flex items-center gap-2 shrink-0">
+              <div className="hidden md:flex flex-wrap items-center gap-1.5 lg:gap-2 min-w-0">
                 <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs">
                   <span className="text-zinc-300 font-semibold">مبيعات الوردية:</span>
                   <strong className="text-emerald-300 font-black tabular-nums">
@@ -1401,8 +1401,8 @@ function CloudPOSInner() {
             </div>
 
             {/* Row 2: Crisp Single-Row Action Toolbar (>= md) */}
-            <div className="hidden md:flex items-center justify-between gap-2 pt-2 mt-2 border-t border-white/[0.06]">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-2 mt-2 border-t border-white/[0.06]">
+              <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 min-w-0">
                 <button
                   type="button"
                   disabled={!shift.isOpen}
@@ -1492,7 +1492,7 @@ function CloudPOSInner() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
                 <Link
                   href="/kds"
                   className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
@@ -4269,7 +4269,7 @@ function CloudPOSInner() {
                         })}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
                       <span className="font-mono text-xs font-black text-rose-300 tabular-nums">
                         -{ex.amount.toFixed(0)} ج.م
                       </span>

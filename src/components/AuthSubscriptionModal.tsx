@@ -1165,7 +1165,7 @@ export function AuthSubscriptionModal({
                       : step === "forgot"
                       ? "استرداد كلمة المرور"
                       : mode === "register"
-                      ? "إنشاء حساب مطعم جديد"
+                      ? "إنشاء حساب مطعم أو كافيه جديد"
                       : "تسجيل الدخول للوحة التحكم"}
                   </h2>
                   <p className="text-[11px] text-zinc-400 truncate">
@@ -1173,7 +1173,7 @@ export function AuthSubscriptionModal({
                       ? `${currentPlanInfo.label} — ${
                           billing === "yearly" ? "اشتراك سنوي (خصم 20%)" : "اشتراك شهري"
                         }`
-                      : "منظومة سُفرة السحابية لإدارة المطاعم"}
+                      : "منظومة سُفرة السحابية لإدارة المطاعم والكافيهات"}
                   </p>
                 </div>
               </div>
@@ -1189,7 +1189,7 @@ export function AuthSubscriptionModal({
                         : "text-zinc-400 hover:text-white"
                     }`}
                   >
-                    مطعم جديد
+                    مطعم / كافيه جديد
                   </button>
                   <button
                     type="button"
@@ -2145,7 +2145,7 @@ export function AuthSubscriptionModal({
             <div className="mt-4 pt-3 border-t border-white/10 space-y-2 text-center text-[11px] text-zinc-500">
               <div className="flex items-center justify-center gap-2">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                <span>تشفير كامل وبيانات معزولة لكل مطعم</span>
+                <span>تشفير كامل وبيانات معزولة لكل مطعم وكافيه</span>
               </div>
               <p className="text-[10px] text-zinc-400">
                 باستمرارك في التسجيل أو الدخول فإنك توافق على{" "}

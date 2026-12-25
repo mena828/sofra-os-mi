@@ -33,9 +33,9 @@ const readex = Readex_Pro({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://sofra-os-mi.vercel.app"),
-  title: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة | SofraOS",
+  title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
   description:
-    "نظام تشغيل المطاعم في أسوان — منيو QR، كاشير، شاشة مطبخ، وتنبيهات لحظية",
+    "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
   manifest: "/manifest.json?v=2",
   appleWebApp: {
     capable: true,
@@ -50,29 +50,29 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
-    title: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة | SofraOS",
+    title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
     description:
-      "نظام تشغيل المطاعم في أسوان — منيو QR، كاشير، شاشة مطبخ، وتنبيهات لحظية",
+      "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
     url: "https://sofra-os-mi.vercel.app",
     siteName: "سُفرة من أسوان",
     locale: "ar_EG",
     type: "website",
     images: [
       {
-        url: "/og-image.jpg?v=2",
+        url: "/og-image.jpg?v=3",
         width: 1200,
         height: 630,
         type: "image/jpeg",
-        alt: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة",
+        alt: "سُفرة من أسوان — نظام مطعمك أو كافيهك كامل في شاشة واحدة",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "سُفرة من أسوان — نظام مطعمك كامل في شاشة واحدة | SofraOS",
+    title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
     description:
-      "نظام تشغيل المطاعم في أسوان — منيو QR، كاشير، شاشة مطبخ، وتنبيهات لحظية",
-    images: ["/og-image.jpg?v=2"],
+      "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
+    images: ["/og-image.jpg?v=3"],
   },
 };
 

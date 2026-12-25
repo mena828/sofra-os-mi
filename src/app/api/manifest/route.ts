@@ -61,7 +61,7 @@ export async function GET(req: Request) {
     id,
     name,
     short_name: shortName,
-    description: "نظام إدارة المطاعم والمنيو الذكي — سُفرة SofraOS",
+    description: "نظام إدارة المطاعم والكافيهات والمنيو الذكي — سُفرة SofraOS",
     start_url: startUrl,
     scope,
     display: "standalone",
