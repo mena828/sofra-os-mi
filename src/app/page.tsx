@@ -407,8 +407,8 @@ export default function LandingPage() {
                   <>
                     <span className="block overflow-visible">النظام السحابي</span>
                     <span className="block overflow-visible">
-                      المتكامل{" "}
-                      <span className="inline-block pt-[0.45em] sm:pt-[0.52em] pb-[0.18em] px-[0.28em] sm:px-[0.35em] -mt-[0.45em] sm:-mt-[0.52em] -mb-[0.18em] -mx-[0.22em] sm:-mx-[0.28em] mr-1.5 overflow-visible bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="text-white">المتكامل</span>{" "}
+                      <span className="inline-block overflow-visible align-baseline pt-[0.36em] pb-[0.18em] px-[0.22em] -mt-[0.24em] -mb-[0.12em] bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         لإدارة مطعمك
                       </span>
                     </span>
