@@ -961,7 +961,7 @@ export default function LandingPage() {
                       {isAr ? "مبيعات الدليفري الشهرية:" : "Monthly Delivery Sales:"}
                     </span>
                     <span className="text-amber-400 font-black">
-                      {monthlySales.toLocaleString()} {isAr ? "ج.م" : "EGP"}
+                      {monthlySales.toLocaleString("en-US")} {isAr ? "ج.م" : "EGP"}
                     </span>
                   </div>
                   <input
@@ -1002,7 +1002,7 @@ export default function LandingPage() {
                 </p>
                 <div>
                   <p className="text-4xl font-black text-white sm:text-5xl">
-                    {monthlySaved.toLocaleString()}{" "}
+                    {monthlySaved.toLocaleString("en-US")}{" "}
                     <span className="text-lg text-emerald-400">ج.م</span>
                   </p>
                   <p className="text-xs text-zinc-400 mt-1">{isAr ? "شهرياً في جيبك" : "Saved monthly"}</p>
@@ -1011,7 +1011,7 @@ export default function LandingPage() {
                   <p className="text-sm text-zinc-300">
                     {isAr ? "توفيرك السنوي:" : "Yearly Savings:"}{" "}
                     <span className="font-black text-amber-400">
-                      {yearlySaved.toLocaleString()} {isAr ? "ج.م" : "EGP"}
+                      {yearlySaved.toLocaleString("en-US")} {isAr ? "ج.م" : "EGP"}
                     </span>
                   </p>
                 </div>
@@ -1305,11 +1305,11 @@ export default function LandingPage() {
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   {billingCycle === "yearly" && (
                     <span className="text-xl font-bold text-zinc-500 line-through tabular-nums">
-                      {growthCfg.monthlyPrice.toLocaleString()}
+                      {growthCfg.monthlyPrice.toLocaleString("en-US")}
                     </span>
                   )}
                   <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
-                    {priceGrowth.toLocaleString()}
+                    {priceGrowth.toLocaleString("en-US")}
                   </span>
                   <span className="rounded-md bg-amber-500/20 border border-amber-400/30 px-2 py-0.5 text-xs font-black text-amber-300">
                     {isAr ? "ج.م" : "EGP"}
@@ -1317,7 +1317,7 @@ export default function LandingPage() {
                 </div>
                 {billingCycle === "yearly" ? (
                   <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    الإجمالي السنوي: {growthCfg.yearlyTotal.toLocaleString()} ج.م{growthSavings > 0 ? ` (وفر ${growthSavings.toLocaleString()} ج.م)` : ""}
+                    الإجمالي السنوي: {growthCfg.yearlyTotal.toLocaleString("en-US")} ج.م{growthSavings > 0 ? ` (وفر ${growthSavings.toLocaleString("en-US")} ج.م)` : ""}
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-semibold text-amber-300/90">
@@ -1359,11 +1359,11 @@ export default function LandingPage() {
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   {billingCycle === "yearly" && (
                     <span className="text-xl font-bold text-zinc-500 line-through tabular-nums">
-                      {businessCfg.monthlyPrice.toLocaleString()}
+                      {businessCfg.monthlyPrice.toLocaleString("en-US")}
                     </span>
                   )}
                   <span className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums text-white">
-                    {priceBusiness.toLocaleString()}
+                    {priceBusiness.toLocaleString("en-US")}
                   </span>
                   <span className="rounded-md bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-xs font-black text-emerald-300">
                     {isAr ? "ج.م" : "EGP"}
@@ -1371,7 +1371,7 @@ export default function LandingPage() {
                 </div>
                 {billingCycle === "yearly" ? (
                   <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    الإجمالي السنوي: {businessCfg.yearlyTotal.toLocaleString()} ج.م{businessSavings > 0 ? ` (وفر ${businessSavings.toLocaleString()} ج.م)` : ""}
+                    الإجمالي السنوي: {businessCfg.yearlyTotal.toLocaleString("en-US")} ج.م{businessSavings > 0 ? ` (وفر ${businessSavings.toLocaleString("en-US")} ج.م)` : ""}
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-semibold text-zinc-400">
