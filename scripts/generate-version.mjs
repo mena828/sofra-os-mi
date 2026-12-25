@@ -27,11 +27,12 @@ if (!sha) {
   sha = runGit("git rev-parse --short HEAD", "local");
 }
 
-const rawCount = Number(runGit("git rev-list --count HEAD", "177"));
-const commitCount = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : 177;
-const firstCommitDate = runGit("git log --reverse --format=%cs", "2026-12-23")
-  .split(/\r?\n/)[0]
-  ?.trim() || "2026-12-23";
+const isShallow = runGit("git rev-parse --is-shallow-repository", "false") === "true";
+const rawCount = Number(runGit("git rev-list --count HEAD", "179"));
+const commitCount = !isShallow && Number.isFinite(rawCount) && rawCount > 0 ? rawCount : 179;
+const firstCommitDate = !isShallow
+  ? runGit("git log --reverse --format=%cs", "2026-12-23").split(/\r?\n/)[0]?.trim() || "2026-12-23"
+  : "2026-12-23";
 const lastCommitDate = runGit("git log -n 1 --format=%cs", "2026-12-25");
 
 const payload = {
