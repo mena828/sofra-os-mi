@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AffiliateRep,
   AuditLogEntry,
   BillingRequest,
+  BroadcastAudience,
+  BroadcastType,
+  DEFAULT_LANDING_CMS,
   KillSwitches,
   LandingCmsConfig,
+  LandingSectionId,
+  PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
   SupportTicket,
@@ -30,6 +35,16 @@ import {
   History,
   Coins,
   Sliders,
+  Clock,
+  Sparkles,
+  Wrench,
+  AlertTriangle,
+  Check,
+  Eye,
+  EyeOff,
+  ArrowUp,
+  ArrowDown,
+  Lock,
 } from "lucide-react";
 
 function ConfirmDeleteModal({
@@ -102,7 +117,13 @@ interface FinanceTabProps {
   };
   billingRequests: BillingRequest[];
   coupons: PlatformCoupon[];
+  proofRetentionDays: number;
   onReviewBilling: (id: string, approve: boolean, rejectReason?: string) => Promise<void>;
+  onArchiveBilling: (id: string) => Promise<void>;
+  onRestoreBilling: (id: string) => Promise<void>;
+  onUndoBillingApproval: (id: string) => Promise<void>;
+  onSaveProofRetention: (days: number) => Promise<void>;
+  onCleanupExpiredProofs: () => Promise<void>;
   onSaveCoupons: (coupons: PlatformCoupon[]) => Promise<void>;
 }
 
@@ -110,16 +131,25 @@ export function AdminFinanceTab({
   finance,
   billingRequests,
   coupons,
+  proofRetentionDays,
   onReviewBilling,
+  onArchiveBilling,
+  onRestoreBilling,
+  onUndoBillingApproval,
+  onSaveProofRetention,
+  onCleanupExpiredProofs,
   onSaveCoupons,
 }: FinanceTabProps) {
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [historySort, setHistorySort] = useState<"newest" | "oldest">("newest");
+  const [billingView, setBillingView] = useState<"active" | "archived">("active");
   const [confirmDecision, setConfirmDecision] = useState<{
     req: BillingRequest;
     approve: boolean;
     rejectReason?: string;
   } | null>(null);
+  const [undoTarget, setUndoTarget] = useState<BillingRequest | null>(null);
+  const [cleaningProofs, setCleaningProofs] = useState(false);
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [newCode, setNewCode] = useState("");
   const [newDiscountType, setNewDiscountType] = useState<"percent" | "fixed">("percent");
@@ -129,19 +159,24 @@ export function AdminFinanceTab({
   const [newExpiresAt, setNewExpiresAt] = useState("");
   const [newEligiblePlans, setNewEligiblePlans] = useState<PlanTier[]>([]);
   const [newNote, setNewNote] = useState("");
+  const [editingCouponCode, setEditingCouponCode] = useState<string | null>(null);
   const [deleteCouponTarget, setDeleteCouponTarget] = useState<PlatformCoupon | null>(null);
 
   const pendingRequests = billingRequests
-    .filter((r) => r.status === "pending")
+    .filter((r) => r.status === "pending" && !r.archived)
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   const decidedRequests = billingRequests
-    .filter((r) => r.status !== "pending")
+    .filter((r) => r.status !== "pending" && !r.archived)
     .sort((a, b) => {
       const ta = a.reviewedAt || a.createdAt || 0;
       const tb = b.reviewedAt || b.createdAt || 0;
       return historySort === "newest" ? tb - ta : ta - tb;
     });
+
+  const archivedRequests = billingRequests
+    .filter((r) => Boolean(r.archived))
+    .sort((a, b) => (b.archivedAt || b.createdAt || 0) - (a.archivedAt || a.createdAt || 0));
 
   const handleConfirmDecision = async () => {
     if (!confirmDecision || submittingDecision) return;
@@ -163,6 +198,7 @@ export function AdminFinanceTab({
     const code = newCode.trim().toUpperCase();
     if (!code) return;
     const expiresTs = newExpiresAt ? new Date(`${newExpiresAt}T23:59:59`).getTime() : null;
+    const existing = coupons.find((c) => c.code === code);
     const next: PlatformCoupon[] = [
       {
         code,
@@ -170,19 +206,20 @@ export function AdminFinanceTab({
         discountPercent: newDiscountType === "percent" ? Math.min(90, Math.max(5, newDiscount)) : 0,
         discountAmountEgp: newDiscountType === "fixed" ? Math.max(10, newDiscountAmount) : undefined,
         maxUses: Math.max(1, newMaxUses),
-        usedCount: 0,
+        usedCount: existing?.usedCount || 0,
         expiresAt: expiresTs && !Number.isNaN(expiresTs) ? expiresTs : null,
         eligiblePlans: newEligiblePlans.length > 0 ? newEligiblePlans : undefined,
-        active: true,
+        active: existing ? existing.active : true,
         note: newNote.trim() || undefined,
       },
-      ...coupons.filter((c) => c.code !== code),
+      ...coupons.filter((c) => c.code !== code && c.code !== editingCouponCode),
     ];
     await onSaveCoupons(next);
     setNewCode("");
     setNewNote("");
     setNewExpiresAt("");
     setNewEligiblePlans([]);
+    setEditingCouponCode(null);
   };
 
   return (
@@ -215,6 +252,109 @@ export function AdminFinanceTab({
         </div>
       </div>
 
+      {/* Proof Retention Bar + Billing View Switcher */}
+      <div className="rounded-2xl border border-white/10 bg-[#10131C] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setBillingView("active")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-black border transition ${
+              billingView === "active"
+                ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
+            }`}
+          >
+            الطلبات النشطة والسجل ({pendingRequests.length + decidedRequests.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setBillingView("archived")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-black border transition ${
+              billingView === "archived"
+                ? "border-rose-400 bg-rose-500/20 text-rose-300"
+                : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
+            }`}
+          >
+            المؤرشفة / سلة المحذوفات ({archivedRequests.length})
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[11px] font-bold text-zinc-400">الاحتفاظ بصور الإيصالات:</span>
+          <select
+            value={proofRetentionDays}
+            onChange={(e) => onSaveProofRetention(Number(e.target.value))}
+            className="rounded-xl border border-white/15 bg-zinc-950 px-2.5 py-1.5 text-xs font-bold text-amber-300"
+          >
+            <option value={0}>حذف فوري (0 يوم)</option>
+            <option value={7}>7 أيام (افتراضي)</option>
+            <option value={14}>14 يوم</option>
+            <option value={30}>30 يوم</option>
+          </select>
+          <button
+            type="button"
+            disabled={cleaningProofs}
+            onClick={async () => {
+              setCleaningProofs(true);
+              try {
+                await onCleanupExpiredProofs();
+              } finally {
+                setCleaningProofs(false);
+              }
+            }}
+            className="rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
+          >
+            {cleaningProofs ? "جارٍ التنظيف..." : "تنظيف الصور المنتهية الآن"}
+          </button>
+        </div>
+      </div>
+
+      {billingView === "archived" ? (
+        <div className="rounded-3xl border border-rose-500/25 bg-[#10131C] p-5 space-y-4">
+          <h3 className="text-sm font-black text-white flex items-center gap-2">
+            <Trash2 className="h-4 w-4 text-rose-400" />
+            المؤرشفة / سلة المحذوفات
+            <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-xs font-bold text-rose-300 tabular-nums">
+              {archivedRequests.length}
+            </span>
+          </h3>
+          {archivedRequests.length === 0 ? (
+            <p className="text-xs text-zinc-500 py-5 text-center">سلة المحذوفات / الأرشيف فارغة.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {archivedRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-black text-white">{req.restaurantName}</span>
+                      <span dir="ltr" className="text-xs font-mono text-zinc-400">/{req.tenantSlug}</span>
+                      <span className="rounded-full px-2 py-0.5 text-[10px] font-black bg-zinc-700/60 text-zinc-300">
+                        مؤرشف ({req.status})
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-300">
+                      الباقة: <strong className="text-amber-300">{formatPlanDisplayName(req.targetPlan)}</strong> •
+                      المبلغ: <strong className="text-emerald-400">{req.amountEgp} ج.م</strong> •
+                      المرجع: <span className="font-mono text-amber-200">{req.txRef}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRestoreBilling(req.id)}
+                    className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-black text-emerald-300 hover:bg-emerald-500/25"
+                  >
+                    استرجاع ↺
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* Pending Billing Requests Queue */}
       <div className="rounded-3xl border border-amber-400/25 bg-[#10131C] p-5 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -226,7 +366,9 @@ export function AdminFinanceTab({
             </span>
           </h3>
           <span className="text-[11px] text-zinc-400">
-            تُحذف صورة التحويل تلقائياً من Cloudinary وقاعدة البيانات فور الاعتماد أو الرفض
+            {proofRetentionDays === 0
+              ? "تُحذف صورة التحويل فوراً عند الاعتماد أو الرفض"
+              : `تُحفظ صورة التحويل لمدة ${proofRetentionDays} يوم بعد البت للمراجعة ثم تُحذف تلقائياً`}
           </span>
         </div>
 
@@ -311,6 +453,15 @@ export function AdminFinanceTab({
                       <XCircle className="h-3.5 w-3.5" />
                       رفض
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => onArchiveBilling(req.id)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10"
+                      title="نقل إلى الأرشيف"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      أرشفة
+                    </button>
                   </div>
                 </div>
               );
@@ -342,7 +493,9 @@ export function AdminFinanceTab({
           <p className="text-xs text-zinc-500 py-5 text-center">لا توجد قرارات سابقة مسجلة حتى الآن.</p>
         ) : (
           <div className="space-y-2.5">
-            {decidedRequests.map((req) => (
+            {decidedRequests.map((req) => {
+              const retainedProof = req.screenshotUrl || req.screenshotTempDataUrl;
+              return (
               <div
                 key={req.id}
                 className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -360,7 +513,7 @@ export function AdminFinanceTab({
                           : "bg-rose-500/20 text-rose-300"
                       }`}
                     >
-                      {req.status === "approved" ? "معتمد ✓" : "مرفوض"}
+                      {req.status === "approved" ? "معتمد" : "مرفوض"}
                     </span>
                     {req.isLegacy && (
                       <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-zinc-700/60 text-zinc-300">
@@ -378,15 +531,94 @@ export function AdminFinanceTab({
                     <p className="text-[11px] text-rose-300">سبب الرفض: {req.rejectReason}</p>
                   )}
                   <p className="text-[11px] text-zinc-500">
-                    تم حذف صورة الإثبات بعد البت في الطلب
+                    {retainedProof && req.proofDeleteAfterIso
+                      ? `صورة الإثبات محفوظة حتى ${new Date(req.proofDeleteAfterIso).toLocaleDateString("ar-EG")}`
+                      : "تم حذف صورة الإثبات"}
                     {req.reviewedAt ? ` • ${new Date(req.reviewedAt).toLocaleString("ar-EG")}` : ""}
                   </p>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {retainedProof && (
+                    <a
+                      href={retainedProof}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-sky-300 hover:bg-white/10"
+                    >
+                      عرض الإيصال ↗
+                    </a>
+                  )}
+                  {req.status === "approved" && (
+                    <button
+                      type="button"
+                      onClick={() => setUndoTarget(req)}
+                      className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-black text-amber-300 hover:bg-amber-500/25"
+                    >
+                      تراجع عن الاعتماد → إرجاع إلى معلّق
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onArchiveBilling(req.id)}
+                    className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-400 hover:text-rose-300"
+                  >
+                    أرشفة
+                  </button>
+                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
+        </>
+      )}
+
+      {/* Undo Approval Confirmation Modal */}
+      {undoTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-amber-400/35 bg-[#10131C] p-6 space-y-4 shadow-2xl">
+            <h4 className="text-base font-black text-white">تأكيد التراجع عن الاعتماد</h4>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              سيتم إرجاع طلب <b>{undoTarget.restaurantName}</b> (مرجع{" "}
+              <span className="font-mono text-amber-300">{undoTarget.txRef}</span>) إلى{" "}
+              <b>طلبات معلّقة</b>، واستعادة باقة وتاريخ اشتراك المطعم السابق، وخصم استخدام الكوبون (إن وُجد).
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={submittingDecision}
+                onClick={() => setUndoTarget(null)}
+                className="rounded-xl border border-white/15 px-4 py-2 text-xs font-bold text-zinc-300"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={submittingDecision}
+                onClick={async () => {
+                  if (!undoTarget || submittingDecision) return;
+                  setSubmittingDecision(true);
+                  try {
+                    await onUndoBillingApproval(undoTarget.id);
+                    setUndoTarget(null);
+                  } finally {
+                    setSubmittingDecision(false);
+                  }
+                }}
+                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 disabled:opacity-50"
+              >
+                {submittingDecision ? "جارٍ التنفيذ..." : "تأكيد التراجع"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Non-overlapping Confirmation Modal */}
       {confirmDecision && (
@@ -587,66 +819,104 @@ export function AdminFinanceTab({
               className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110"
             >
               <Plus className="h-3.5 w-3.5" />
-              إضافة كوبون
+              {editingCouponCode ? "حفظ تعديل الكوبون" : "إضافة كوبون"}
             </button>
           </div>
         </form>
 
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {coupons.map((c) => {
-            const discountText =
-              c.discountType === "fixed" && (c.discountAmountEgp || 0) > 0
-                ? `خصم ${c.discountAmountEgp} ج.م`
-                : `خصم ${c.discountPercent}%`;
-            return (
-              <div
-                key={c.code}
-                className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between gap-2"
-              >
-                <div className="space-y-0.5">
-                  <p className="text-xs font-mono font-black text-amber-300">{c.code}</p>
-                  <p className="text-[11px] text-zinc-300">
-                    {discountText} • استخدام: {c.usedCount}/{c.maxUses}
-                  </p>
-                  {c.eligiblePlans && c.eligiblePlans.length > 0 && (
-                    <p className="text-[10px] text-sky-300">
-                      مخصص لـ: {c.eligiblePlans.map((p) => formatPlanDisplayName(p)).join(" + ")}
-                    </p>
-                  )}
-                  {c.expiresAt && (
-                    <p className="text-[10px] text-zinc-400">
-                      ينتهي: {new Date(c.expiresAt).toLocaleDateString("ar-EG")}
-                    </p>
-                  )}
-                  {c.note && <p className="text-[10px] text-zinc-500">{c.note}</p>}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSaveCoupons(
-                        coupons.map((x) => (x.code === c.code ? { ...x, active: !x.active } : x))
-                      )
-                    }
-                    className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
-                      c.active ? "bg-emerald-500/20 text-emerald-300" : "bg-zinc-800 text-zinc-400"
-                    }`}
-                  >
-                    {c.active ? "مفعّل" : "موقوف"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteCouponTarget(c)}
-                    className="rounded-lg p-1 text-rose-400 hover:bg-rose-500/15"
-                    aria-label={`حذف الكوبون ${c.code}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {coupons.length === 0 ? (
+          <p className="text-xs text-zinc-500 py-4 text-center">لا توجد كوبونات خصم محفوظة حالياً.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-white/10">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-white/[0.04] text-[11px] text-zinc-400">
+                <tr>
+                  <th className="px-3 py-2.5 font-bold">الكود</th>
+                  <th className="px-3 py-2.5 font-bold">الخصم</th>
+                  <th className="px-3 py-2.5 font-bold">الاستخدام</th>
+                  <th className="px-3 py-2.5 font-bold">الانتهاء</th>
+                  <th className="px-3 py-2.5 font-bold">الباقات</th>
+                  <th className="px-3 py-2.5 font-bold">الحالة</th>
+                  <th className="px-3 py-2.5 font-bold">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {coupons.map((c) => {
+                  const discountText =
+                    c.discountType === "fixed" && (c.discountAmountEgp || 0) > 0
+                      ? `${c.discountAmountEgp} ج.م`
+                      : `${c.discountPercent}%`;
+                  return (
+                    <tr key={c.code} className="hover:bg-white/[0.02]">
+                      <td className="px-3 py-2.5 font-mono font-black text-amber-300" dir="ltr">
+                        {c.code}
+                        {c.note && <div className="text-[10px] font-sans font-normal text-zinc-500">{c.note}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 font-bold text-white tabular-nums">{discountText}</td>
+                      <td className="px-3 py-2.5 text-zinc-300 tabular-nums">
+                        {c.usedCount}/{c.maxUses}
+                      </td>
+                      <td className="px-3 py-2.5 text-zinc-400">
+                        {c.expiresAt ? new Date(c.expiresAt).toLocaleDateString("ar-EG") : "مفتوح"}
+                      </td>
+                      <td className="px-3 py-2.5 text-sky-300">
+                        {c.eligiblePlans && c.eligiblePlans.length > 0
+                          ? c.eligiblePlans.map((p) => formatPlanDisplayName(p)).join(" + ")
+                          : "الكل"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSaveCoupons(
+                              coupons.map((x) => (x.code === c.code ? { ...x, active: !x.active } : x))
+                            )
+                          }
+                          className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
+                            c.active ? "bg-emerald-500/20 text-emerald-300" : "bg-zinc-800 text-zinc-400"
+                          }`}
+                        >
+                          {c.active ? "مفعّل" : "موقوف"}
+                        </button>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCouponCode(c.code);
+                              setNewCode(c.code);
+                              setNewDiscountType(c.discountType || "percent");
+                              setNewDiscount(c.discountPercent || 20);
+                              setNewDiscountAmount(c.discountAmountEgp || 100);
+                              setNewMaxUses(c.maxUses || 50);
+                              setNewExpiresAt(
+                                c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 10) : ""
+                              );
+                              setNewEligiblePlans(c.eligiblePlans || []);
+                              setNewNote(c.note || "");
+                            }}
+                            className="rounded-lg px-2 py-1 text-[10px] font-bold text-sky-300 hover:bg-sky-500/15"
+                          >
+                            تعديل
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteCouponTarget(c)}
+                            className="rounded-lg p-1 text-rose-400 hover:bg-rose-500/15"
+                            aria-label={`حذف الكوبون ${c.code}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <ConfirmDeleteModal
@@ -1054,11 +1324,11 @@ export function AdminPlansTab({
                   <span className="text-[11px] font-black shrink-0">
                     {item.inverted
                       ? rawVal
-                        ? "مفعّل ⛔"
-                        : "طبيعي ✓"
+                        ? "مفعّل"
+                        : "طبيعي"
                       : rawVal
-                        ? "شغال ✓"
-                        : "موقوف ⛔"}
+                        ? "شغال"
+                        : "موقوف"}
                   </span>
                 </div>
                 <p className="text-[10px] text-zinc-400">{item.hint}</p>
@@ -1096,118 +1366,355 @@ interface SupportTabProps {
   tickets: SupportTicket[];
   affiliates: AffiliateRep[];
   landingCms: LandingCmsConfig;
-  announcement: string;
-  announcementType: "feature" | "maintenance";
+  landingCmsDraft?: LandingCmsConfig;
+  hasLandingRollback?: boolean;
+  broadcasts: PlatformBroadcast[];
   onReplyTicket: (id: string, reply: string, close?: boolean) => Promise<void>;
-  onSendBroadcast: (text: string, type: "feature" | "maintenance") => Promise<void>;
-  onSaveCms: (cms: LandingCmsConfig) => Promise<void>;
+  onSendBroadcast: (payload: {
+    message: string;
+    type: BroadcastType;
+    audience: BroadcastAudience;
+    durationHours: number;
+    durationMinutes: number;
+    openEnded: boolean;
+  }) => Promise<void>;
+  onDeleteBroadcast: (id: string) => Promise<void>;
+  onSaveCms: (cms: LandingCmsConfig, mode: "draft" | "publish") => Promise<void>;
+  onRollbackCms: () => Promise<void>;
   onSaveAffiliates: (reps: AffiliateRep[]) => Promise<void>;
+}
+
+const SECTION_LABELS: Record<LandingSectionId, string> = {
+  demo: "جرّب الـ 5 شاشات لايف",
+  features: "مميزات المنظومة",
+  comparison: "مقارنة التوفير (0% عمولة)",
+  pricing: "الباقات والأسعار",
+  faq: "الأسئلة الشائعة",
+};
+
+function formatRemainingCountdown(expiresAtIso: string | null, nowMs: number): string {
+  if (!expiresAtIso) return "مفتوح حتى الإيقاف";
+  const diff = Date.parse(expiresAtIso) - nowMs;
+  if (!Number.isFinite(diff) || diff <= 0) return "منتهي";
+  const totalSec = Math.floor(diff / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) return `باقي ${h}س ${m}د`;
+  if (m > 0) return `باقي ${m}د ${s}ث`;
+  return `باقي ${s}ث`;
 }
 
 export function AdminSupportGrowthTab({
   tickets,
   affiliates,
   landingCms,
-  announcement,
-  announcementType,
+  landingCmsDraft,
+  hasLandingRollback = false,
+  broadcasts,
   onReplyTicket,
   onSendBroadcast,
+  onDeleteBroadcast,
   onSaveCms,
+  onRollbackCms,
   onSaveAffiliates,
 }: SupportTabProps) {
   const [replies, setReplies] = useState<Record<string, string>>({});
-  const [broadcastMsg, setBroadcastMsg] = useState(announcement);
-  const [broadcastKind, setBroadcastKind] = useState<"feature" | "maintenance">(announcementType);
-  const [cmsDraft, setCmsDraft] = useState<LandingCmsConfig>(landingCms);
+  const [broadcastMsg, setBroadcastMsg] = useState("");
+  const [broadcastKind, setBroadcastKind] = useState<BroadcastType>("feature");
+  const [broadcastAudience, setBroadcastAudience] = useState<BroadcastAudience>("all");
+  const [durationHours, setDurationHours] = useState<number>(2);
+  const [durationMinutes, setDurationMinutes] = useState<number>(0);
+  const [openEnded, setOpenEnded] = useState<boolean>(false);
+  const [broadcastSubmitting, setBroadcastSubmitting] = useState(false);
+  const [nowTick, setNowTick] = useState<number>(0);
+  const [cmsDraft, setCmsDraft] = useState<LandingCmsConfig>(() => ({
+    ...DEFAULT_LANDING_CMS,
+    ...(landingCmsDraft || landingCms),
+  }));
+
+  useEffect(() => {
+    setCmsDraft({
+      ...DEFAULT_LANDING_CMS,
+      ...(landingCmsDraft || landingCms),
+    });
+  }, [landingCms, landingCmsDraft]);
+
+  useEffect(() => {
+    setNowTick(Date.now());
+    if (!broadcasts.some((b) => b.expiresAtIso)) return;
+    const t = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [broadcasts]);
+
+  const activeBroadcasts = broadcasts.filter((b) => {
+    if (!b.expiresAtIso) return true;
+    const exp = Date.parse(b.expiresAtIso);
+    return Number.isFinite(exp) && exp > nowTick;
+  });
 
   const [repName, setRepName] = useState("");
   const [repCity, setRepCity] = useState("أسوان");
   const [repPhone, setRepPhone] = useState("");
   const [repCode, setRepCode] = useState("");
   const [repCommission, setRepCommission] = useState(15);
+  const [editingRepId, setEditingRepId] = useState<string | null>(null);
+  const [copiedRepCode, setCopiedRepCode] = useState<string | null>(null);
   const [deleteAffiliateTarget, setDeleteAffiliateTarget] = useState<AffiliateRep | null>(null);
 
   const addAffiliate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!repName.trim() || !repCode.trim()) return;
-    const next: AffiliateRep[] = [
-      {
-        id: `rep-${Date.now()}`,
-        name: repName.trim(),
-        city: repCity.trim() || "أسوان",
-        phone: repPhone.trim(),
-        code: repCode.trim().toUpperCase(),
-        commissionPercent: Math.min(50, Math.max(1, Number(repCommission) || 15)),
-        referredSlugs: [],
-        createdAt: Date.now(),
-      },
-      ...affiliates,
-    ];
+    const cleanCode = repCode.trim().toUpperCase();
+    const existing = editingRepId ? affiliates.find((a) => a.id === editingRepId) : undefined;
+    const repItem: AffiliateRep = {
+      id: existing?.id || `rep-${Date.now()}`,
+      name: repName.trim(),
+      city: repCity.trim() || "أسوان",
+      phone: repPhone.trim(),
+      code: cleanCode,
+      commissionPercent: Math.min(50, Math.max(1, Number(repCommission) || 15)),
+      referredSlugs: existing?.referredSlugs || [],
+      payoutStatus: existing?.payoutStatus || "pending",
+      createdAt: existing?.createdAt || Date.now(),
+    };
+    const next: AffiliateRep[] = existing
+      ? affiliates.map((a) => (a.id === existing.id ? repItem : a))
+      : [repItem, ...affiliates];
     await onSaveAffiliates(next);
     setRepName("");
     setRepPhone("");
     setRepCode("");
     setRepCommission(15);
+    setEditingRepId(null);
   };
 
   return (
     <div className="space-y-6">
-      {/* Role-Separated Broadcast */}
-      <div className="rounded-3xl border border-amber-500/25 bg-[#10131C] p-5 space-y-3">
-        <h3 className="text-sm font-black text-white flex items-center gap-2">
-          <Megaphone className="h-4 w-4 text-amber-400" />
-          البث العام الذكي (رسالة كاملة للمدير / تنبيه هادئ للكاشير)
-        </h3>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setBroadcastKind("feature")}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold border ${
-              broadcastKind === "feature"
-                ? "border-amber-400 bg-amber-500/20 text-amber-300"
-                : "border-white/10 bg-white/5 text-zinc-400"
-            }`}
-          >
-            إعلان ميزة جديدة (يظهر للمدير فقط + رسالة هادئة للكاشير بإبلاغ المدير)
-          </button>
-          <button
-            type="button"
-            onClick={() => setBroadcastKind("maintenance")}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold border ${
-              broadcastKind === "maintenance"
-                ? "border-rose-400 bg-rose-500/20 text-rose-300"
-                : "border-white/10 bg-white/5 text-zinc-400"
-            }`}
-          >
-            تنويه صيانة طارئ (يظهر للجميع باختصار)
-          </button>
+      {/* Smart Unified Timed Broadcast */}
+      <div className="rounded-3xl border border-amber-500/25 bg-[#10131C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-black text-white flex items-center gap-2">
+            <Megaphone className="h-4 w-4 text-amber-400" />
+            البث العام الذكي (مؤقت ومباشر للجميع)
+          </h3>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+            <Clock className="h-3 w-3" />
+            نشط الآن: {activeBroadcasts.length}
+          </span>
         </div>
-        <div className="flex flex-wrap gap-2">
+
+        {/* Type + Audience Selectors */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-zinc-400">نوع البث</span>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "feature" as BroadcastType, label: "إعلان ميزة جديدة", icon: Sparkles, activeCls: "border-amber-400 bg-amber-500/20 text-amber-300" },
+                { id: "maintenance" as BroadcastType, label: "صيانة", icon: Wrench, activeCls: "border-rose-400 bg-rose-500/20 text-rose-300" },
+                { id: "alert" as BroadcastType, label: "تنبيه", icon: AlertTriangle, activeCls: "border-sky-400 bg-sky-500/20 text-sky-300" },
+              ].map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setBroadcastKind(t.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition ${
+                      broadcastKind === t.id
+                        ? t.activeCls
+                        : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-zinc-400">الجمهور المستهدف</span>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "all" as BroadcastAudience, label: "الجميع" },
+                { id: "managers" as BroadcastAudience, label: "المديرين" },
+                { id: "cashiers" as BroadcastAudience, label: "الكاشيرات" },
+              ].map((aud) => (
+                <button
+                  key={aud.id}
+                  type="button"
+                  onClick={() => setBroadcastAudience(aud.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition ${
+                    broadcastAudience === aud.id
+                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                      : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>{aud.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Presets */}
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            "تحديث جديد متاح الآن في سُفرة — سرعة وأداء أعلى",
+            "عرض خاص: خصم 20% عند تجديد باقة PRO أو ULTRA",
+            "صيانة سحابية خفيفة مجدولة لمدة 10 دقائق",
+          ].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setBroadcastMsg(preset)}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-400/40 hover:text-amber-300 transition"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+
+        {/* Message + Duration */}
+        <div className="space-y-3">
           <input
             type="text"
             value={broadcastMsg}
             onChange={(e) => setBroadcastMsg(e.target.value)}
             placeholder="اكتب رسالة البث العام..."
-            className="flex-1 min-w-[240px] rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2 text-xs text-white"
+            className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
           />
-          <button
-            type="button"
-            onClick={() => onSendBroadcast(broadcastMsg, broadcastKind)}
-            className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950"
-          >
-            نشر البث
-          </button>
-          {broadcastMsg && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-zinc-400 font-bold">المدة:</span>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={720}
+                  disabled={openEnded}
+                  value={durationHours}
+                  onChange={(e) => setDurationHours(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 rounded-lg border border-white/15 bg-zinc-950 px-2 py-1.5 text-xs font-mono text-white disabled:opacity-40"
+                />
+                <span className="text-zinc-400">ساعة</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  disabled={openEnded}
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
+                  className="w-16 rounded-lg border border-white/15 bg-zinc-950 px-2 py-1.5 text-xs font-mono text-white disabled:opacity-40"
+                />
+                <span className="text-zinc-400">دقيقة</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={openEnded}
+                  onChange={(e) => setOpenEnded(e.target.checked)}
+                  className="accent-amber-500"
+                />
+                <span>مفتوح حتى الإيقاف</span>
+              </label>
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setBroadcastMsg("");
-                onSendBroadcast("", broadcastKind);
+              disabled={broadcastSubmitting || !broadcastMsg.trim()}
+              onClick={async () => {
+                if (!broadcastMsg.trim()) return;
+                setBroadcastSubmitting(true);
+                try {
+                  await onSendBroadcast({
+                    message: broadcastMsg.trim(),
+                    type: broadcastKind,
+                    audience: broadcastAudience,
+                    durationHours,
+                    durationMinutes,
+                    openEnded,
+                  });
+                  setBroadcastMsg("");
+                } finally {
+                  setBroadcastSubmitting(false);
+                }
               }}
-              className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-zinc-300"
+              className="rounded-xl bg-amber-500 px-5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-40"
             >
-              مسح
+              {broadcastSubmitting ? "جاري النشر..." : "نشر البث الآن"}
             </button>
+          </div>
+        </div>
+
+        {/* Active Broadcasts List */}
+        <div className="pt-3 border-t border-white/10 space-y-2">
+          <h4 className="text-xs font-black text-zinc-300 flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-amber-400" />
+            البثوث النشطة حالياً ({activeBroadcasts.length})
+          </h4>
+          {activeBroadcasts.length === 0 ? (
+            <p className="text-[11px] text-zinc-500 py-2">لا توجد بثوث نشطة حالياً.</p>
+          ) : (
+            <div className="space-y-2">
+              {activeBroadcasts.map((b) => {
+                const typeLabel =
+                  b.type === "maintenance"
+                    ? "صيانة"
+                    : b.type === "alert"
+                    ? "تنبيه"
+                    : "ميزة جديدة";
+                const audLabel =
+                  b.audience === "managers"
+                    ? "المديرين"
+                    : b.audience === "cashiers"
+                    ? "الكاشيرات"
+                    : "الجميع";
+                return (
+                  <div
+                    key={b.id}
+                    className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black">
+                        <span
+                          className={`rounded-full px-2 py-0.5 border ${
+                            b.type === "maintenance"
+                              ? "border-rose-400/40 bg-rose-500/15 text-rose-300"
+                              : b.type === "alert"
+                              ? "border-sky-400/40 bg-sky-500/15 text-sky-300"
+                              : "border-amber-400/40 bg-amber-500/15 text-amber-300"
+                          }`}
+                        >
+                          {typeLabel}
+                        </span>
+                        <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                          {audLabel}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-zinc-200 tabular-nums">
+                          <Clock className="h-3 w-3 text-amber-400" />
+                          {formatRemainingCountdown(b.expiresAtIso, nowTick)}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-white break-words">{b.message}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteBroadcast(b.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-[11px] font-black text-rose-300 hover:bg-rose-500/25 transition shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>حذف وإيقاف عند الجميع</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -1285,6 +1792,9 @@ export function AdminSupportGrowthTab({
             <Users className="h-4 w-4 text-emerald-400" />
             شركاء النجاح والمندوبين (أسوان والمحافظات)
           </h3>
+          <p className="text-[11px] text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2 leading-relaxed">
+            تُحسب عمولة الشريك (مثل 15%) تلقائياً من قيمة الفواتير المدفوعة والمعتمدة فقط لأي مطعم سجّل عبر رابط ?ref=CODE الخاص به — لا تشمل الديمو أو الطلبات المرفوضة.
+          </p>
           <form onSubmit={addAffiliate} className="grid grid-cols-2 gap-2">
             <label className="space-y-0.5">
               <input
@@ -1345,33 +1855,116 @@ export function AdminSupportGrowthTab({
               type="submit"
               className="col-span-2 rounded-xl bg-emerald-500 py-2 text-xs font-black text-zinc-950"
             >
-              + إضافة مندوب
+              {editingRepId ? "حفظ تعديل الشريك" : "+ إضافة مندوب"}
             </button>
           </form>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {affiliates.map((rep) => (
-              <div
-                key={rep.id}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <span className="font-bold text-white">{rep.name}</span>{" "}
-                  <span className="text-zinc-400">({rep.city})</span>
-                  <div className="text-[10px] font-mono text-amber-300">
-                    ?ref={rep.code} • عمولة: {rep.commissionPercent}% • مسجلين: {rep.referredSlugs.length}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDeleteAffiliateTarget(rep)}
-                  className="text-rose-400 hover:text-rose-300 p-1 rounded-lg hover:bg-rose-500/15"
-                  aria-label={`حذف الشريك ${rep.name}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
+          {affiliates.length === 0 ? (
+            <p className="text-xs text-zinc-500 py-4 text-center">لا يوجد شركاء أو مندوبين مسجلين حالياً.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-white/10">
+              <table className="w-full text-right text-[11px]">
+                <thead className="bg-white/[0.04] text-zinc-400">
+                  <tr>
+                    <th className="px-2.5 py-2 font-bold">الشريك</th>
+                    <th className="px-2.5 py-2 font-bold">الرابط</th>
+                    <th className="px-2.5 py-2 font-bold">العمولة</th>
+                    <th className="px-2.5 py-2 font-bold">مسجلين / مدفوع</th>
+                    <th className="px-2.5 py-2 font-bold">المستحق</th>
+                    <th className="px-2.5 py-2 font-bold">الصرف</th>
+                    <th className="px-2.5 py-2 font-bold">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {affiliates.map((rep) => {
+                    const refUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/?ref=${rep.code}`;
+                    return (
+                      <tr key={rep.id} className="hover:bg-white/[0.02]">
+                        <td className="px-2.5 py-2">
+                          <div className="font-bold text-white">{rep.name}</div>
+                          <div className="text-[10px] text-zinc-400">{rep.city}</div>
+                        </td>
+                        <td className="px-2.5 py-2 font-mono text-amber-300" dir="ltr">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(refUrl).catch(() => {});
+                              setCopiedRepCode(rep.code);
+                              setTimeout(() => setCopiedRepCode(null), 2000);
+                            }}
+                            className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] hover:bg-amber-500/20"
+                          >
+                            {copiedRepCode === rep.code ? (
+                    <span className="inline-flex items-center gap-1">
+                      تم النسخ <Check className="h-3 w-3" />
+                    </span>
+                  ) : (
+                    `/?ref=${rep.code}`
+                  )}
+                          </button>
+                        </td>
+                        <td className="px-2.5 py-2 font-bold text-white tabular-nums">
+                          {rep.commissionPercent}%
+                        </td>
+                        <td className="px-2.5 py-2 text-zinc-300 tabular-nums">
+                          {rep.referredSlugs.length} / {rep.approvedConversions || 0}
+                        </td>
+                        <td className="px-2.5 py-2 font-black text-emerald-400 tabular-nums">
+                          {(rep.earnedCommissionEgp || 0).toLocaleString()} ج.م
+                        </td>
+                        <td className="px-2.5 py-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveAffiliates(
+                                affiliates.map((a) =>
+                                  a.id === rep.id
+                                    ? { ...a, payoutStatus: a.payoutStatus === "paid" ? "pending" : "paid" }
+                                    : a
+                                )
+                              )
+                            }
+                            className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                              rep.payoutStatus === "paid"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : "bg-amber-500/20 text-amber-300"
+                            }`}
+                          >
+                            {rep.payoutStatus === "paid" ? "تم الصرف" : "معلّق"}
+                          </button>
+                        </td>
+                        <td className="px-2.5 py-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRepId(rep.id);
+                                setRepName(rep.name);
+                                setRepCity(rep.city);
+                                setRepPhone(rep.phone);
+                                setRepCode(rep.code);
+                                setRepCommission(rep.commissionPercent);
+                              }}
+                              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/15"
+                            >
+                              تعديل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteAffiliateTarget(rep)}
+                              className="text-rose-400 hover:text-rose-300 p-1 rounded-lg hover:bg-rose-500/15"
+                              aria-label={`حذف الشريك ${rep.name}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <ConfirmDeleteModal
             open={Boolean(deleteAffiliateTarget)}
@@ -1391,11 +1984,18 @@ export function AdminSupportGrowthTab({
           />
         </div>
 
-        <div className="rounded-3xl border border-white/10 bg-[#10131C] p-5 space-y-3">
-          <h3 className="text-sm font-black text-white flex items-center gap-2">
-            <Globe className="h-4 w-4 text-sky-400" />
-            إدارة محتوى الصفحة الرئيسية (Landing CMS)
-          </h3>
+        <div className="rounded-3xl border border-white/10 bg-[#10131C] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-white flex items-center gap-2">
+              <Globe className="h-4 w-4 text-sky-400" />
+              إدارة محتوى الصفحة الرئيسية (Landing CMS)
+            </h3>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+              <Lock className="h-3 w-3" />
+              الهوية والشروط والأمان محمية
+            </span>
+          </div>
+
           <label className="block space-y-1 text-xs">
             <span className="text-zinc-400">شارة البطل (Hero Badge)</span>
             <input
@@ -1405,22 +2005,166 @@ export function AdminSupportGrowthTab({
               className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
             />
           </label>
-          <label className="flex items-center gap-2 text-xs text-zinc-200">
-            <input
-              type="checkbox"
-              checked={cmsDraft.demoLinksEnabled}
-              onChange={(e) => setCmsDraft((p) => ({ ...p, demoLinksEnabled: e.target.checked }))}
-              className="accent-amber-500"
-            />
-            إظهار قسم «جرّب الـ 5 شاشات لايف» في الصفحة الرئيسية
-          </label>
-          <button
-            type="button"
-            onClick={() => onSaveCms(cmsDraft)}
-            className="w-full rounded-xl bg-sky-500 py-2 text-xs font-black text-zinc-950"
-          >
-            حفظ محتوى الرئيسية
-          </button>
+
+          {/* Seasonal Promo Banner */}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block space-y-1 text-xs">
+              <span className="text-zinc-400">بانر عرض موسمي أعلى الرئيسية (اختياري)</span>
+              <input
+                type="text"
+                value={cmsDraft.seasonalPromoText || ""}
+                onChange={(e) => setCmsDraft((p) => ({ ...p, seasonalPromoText: e.target.value }))}
+                placeholder="مثال: خصم رمضان 25% على باقات PRO و ULTRA"
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="text-zinc-400">تاريخ انتهاء العرض الموسمي (اختياري)</span>
+              <input
+                type="datetime-local"
+                dir="ltr"
+                value={cmsDraft.seasonalPromoExpiresAt || ""}
+                onChange={(e) =>
+                  setCmsDraft((p) => ({ ...p, seasonalPromoExpiresAt: e.target.value }))
+                }
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white font-mono"
+              />
+            </label>
+          </div>
+
+          {/* Section Visibility & Order */}
+          <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.02] p-3">
+            <p className="text-[11px] font-bold text-zinc-300">ترتيب وإظهار أقسام الصفحة الرئيسية</p>
+            <div className="space-y-1.5">
+              {(cmsDraft.sectionOrder || ["demo", "features", "comparison", "pricing", "faq"]).map(
+                (secId, idx, arr) => {
+                  const isHidden =
+                    secId === "demo"
+                      ? !cmsDraft.demoLinksEnabled || (cmsDraft.hiddenSections || []).includes("demo")
+                      : (cmsDraft.hiddenSections || []).includes(secId);
+                  return (
+                    <div
+                      key={secId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-1.5 text-xs"
+                    >
+                      <span className={isHidden ? "text-zinc-500 line-through" : "text-zinc-200 font-bold"}>
+                        {SECTION_LABELS[secId] || secId}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            const next = [...arr];
+                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                            setCmsDraft((p) => ({ ...p, sectionOrder: next }));
+                          }}
+                          className="rounded-lg border border-white/10 p-1 text-zinc-400 hover:text-white disabled:opacity-30"
+                          title="تحريك لأعلى"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === arr.length - 1}
+                          onClick={() => {
+                            const next = [...arr];
+                            [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                            setCmsDraft((p) => ({ ...p, sectionOrder: next }));
+                          }}
+                          className="rounded-lg border border-white/10 p-1 text-zinc-400 hover:text-white disabled:opacity-30"
+                          title="تحريك لأسفل"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const curHidden = new Set(cmsDraft.hiddenSections || []);
+                            if (isHidden) curHidden.delete(secId);
+                            else curHidden.add(secId);
+                            setCmsDraft((p) => ({
+                              ...p,
+                              hiddenSections: Array.from(curHidden),
+                              ...(secId === "demo" ? { demoLinksEnabled: isHidden } : {}),
+                            }));
+                          }}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold inline-flex items-center gap-1 ${
+                            isHidden
+                              ? "border-white/10 text-zinc-400"
+                              : "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                          }`}
+                        >
+                          {isHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                          <span>{isHidden ? "مخفي" : "ظاهر"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          </div>
+
+          {/* SEO & OG Image */}
+          <div className="space-y-2">
+            <label className="block space-y-1 text-xs">
+              <span className="text-zinc-400">عنوان SEO (Meta Title)</span>
+              <input
+                type="text"
+                value={cmsDraft.seoTitle || ""}
+                onChange={(e) => setCmsDraft((p) => ({ ...p, seoTitle: e.target.value }))}
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="text-zinc-400">وصف SEO (Meta Description)</span>
+              <input
+                type="text"
+                value={cmsDraft.seoDescription || ""}
+                onChange={(e) => setCmsDraft((p) => ({ ...p, seoDescription: e.target.value }))}
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="text-zinc-400">رابط صورة المشاركة (Cloudinary OG Image URL)</span>
+              <input
+                type="url"
+                dir="ltr"
+                value={cmsDraft.ogImageUrl || ""}
+                onChange={(e) => setCmsDraft((p) => ({ ...p, ogImageUrl: e.target.value }))}
+                placeholder="https://res.cloudinary.com/..."
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white font-mono"
+              />
+            </label>
+          </div>
+
+          {/* Draft / Publish / 1-step Rollback */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => onSaveCms(cmsDraft, "draft")}
+              className="rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+            >
+              حفظ كمسودة
+            </button>
+            <button
+              type="button"
+              onClick={() => onSaveCms(cmsDraft, "publish")}
+              className="rounded-xl bg-sky-500 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+            >
+              نشر على الرئيسية
+            </button>
+            <button
+              type="button"
+              disabled={!hasLandingRollback}
+              onClick={() => onRollbackCms()}
+              className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-400/35 bg-amber-500/10 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition disabled:opacity-35"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>تراجع خطوة</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

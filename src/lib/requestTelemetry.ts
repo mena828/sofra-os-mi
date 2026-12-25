@@ -22,6 +22,13 @@ export interface RequestTelemetry {
   geoSummary: string;
 }
 
+export interface ClientGpsTelemetry {
+  lat: number;
+  lng: number;
+  accuracyMeters: number;
+  capturedAtIso?: string;
+}
+
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -29,6 +36,18 @@ export function escapeHtml(value: unknown): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function bdiLtr(value: unknown): string {
+  return `<bdi dir="ltr" style="unicode-bidi:isolate;direction:ltr;">${escapeHtml(value)}</bdi>`;
+}
+
+export function wrapInlineLtrTokens(text: string): string {
+  const escaped = escapeHtml(text);
+  return escaped.replace(
+    /(https?:\/\/[^\s<]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9][A-Za-z0-9_.:\/-]*[A-Za-z0-9]|[A-Za-z]{2,})/g,
+    (match) => `<bdi dir="ltr" style="unicode-bidi:isolate;direction:ltr;">${match}</bdi>`
+  );
 }
 
 function isPrivateOrLocalIp(ip: string): boolean {
@@ -181,51 +200,102 @@ export function formatTelemetrySummaryText(t: RequestTelemetry): string {
   ].join(" | ");
 }
 
-export function renderTelemetryEmailBlockHtml(t: RequestTelemetry): string {
-  const rows: Array<{ label: string; valueHtml: string }> = [
-    { label: "عنوان IP", valueHtml: escapeHtml(t.ip) },
-    { label: "الموقع التقريبي (IP)", valueHtml: escapeHtml(t.geoSummary) },
-    ...(t.geoMapsUrl
-      ? [
-          {
-            label: "خريطة الموقع التقريبي",
-            valueHtml: `<a href="${escapeHtml(t.geoMapsUrl)}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">فتح على Google Maps</a> <span style="color:#fbbf24;font-size:11px;">(تقريبي حسب IP — ليس موقعاً دقيقاً بالشارع)</span>`,
-          },
-        ]
-      : []),
-    { label: "الوقت (القاهرة)", valueHtml: escapeHtml(t.cairoTime) },
-    { label: "الوقت (UTC ISO)", valueHtml: escapeHtml(t.utcIso) },
-    { label: "المسار والطريقة", valueHtml: escapeHtml(`${t.method} ${t.route}`) },
-    { label: "الجهاز والمتصفح", valueHtml: escapeHtml(t.deviceSummary) },
-    { label: "User-Agent", valueHtml: escapeHtml(t.userAgent.slice(0, 220)) },
+export function renderTelemetryEmailBlockHtml(
+  t: RequestTelemetry,
+  clientGps?: ClientGpsTelemetry | null
+): string {
+  const gpsMapsUrl = clientGps
+    ? `https://www.google.com/maps?q=${encodeURIComponent(`${clientGps.lat},${clientGps.lng}`)}`
+    : null;
+  const gpsAccuracyRounded = clientGps ? Math.round(clientGps.accuracyMeters) : 0;
+
+  const clientGpsBlock = clientGps
+    ? `
+    <div style="margin-top:14px;border-radius:12px;border:1px solid #065f46;background:#052e22;overflow:hidden;">
+      <div style="padding:9px 12px;background:#064e3b;border-bottom:1px solid #065f46;font-size:11px;font-weight:800;color:#6ee7b7;">
+        📍 موقع ${bdiLtr("GPS")} (من المتصفح)
+      </div>
+      <div style="padding:10px 12px;font-size:12px;line-height:1.7;color:#ecfdf5;">
+        <div style="font-weight:700;color:#a7f3d0;margin-bottom:4px;">
+          موقع متصفح (${bdiLtr("GPS")}) بموافقة المستخدم — دقة ±${bdiLtr(`${gpsAccuracyRounded}`)} م
+        </div>
+        <div style="font-size:11px;color:#d1fae5;font-family:monospace,sans-serif;word-break:break-all;margin-bottom:8px;">
+          الإحداثيات: ${bdiLtr(`${clientGps.lat.toFixed(6)}, ${clientGps.lng.toFixed(6)}`)}
+          ${clientGps.capturedAtIso ? ` • ${bdiLtr(clientGps.capturedAtIso)}` : ""}
+        </div>
+        ${
+          gpsMapsUrl
+            ? `<a href="${escapeHtml(gpsMapsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 12px;border-radius:8px;background:#10b981;color:#052e22;font-size:11px;font-weight:900;text-decoration:none;">
+                فتح موقع ${bdiLtr("GPS")} على ${bdiLtr("Google Maps")} ↗
+              </a>`
+            : ""
+        }
+      </div>
+    </div>`
+    : "";
+
+  const ipGeoBlock = `
+  <div style="margin-top:14px;border-radius:12px;border:1px solid #1f2430;background:#090d16;overflow:hidden;">
+    <div style="padding:9px 12px;background:#111827;border-bottom:1px solid #1f2430;font-size:11px;font-weight:800;color:#93c5fd;">
+      🌐 الموقع التقريبي حسب ${bdiLtr("IP")} (من السيرفر)
+    </div>
+    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+      <tr>
+        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:11px;font-weight:700;width:36%;vertical-align:top;">عنوان ${bdiLtr("IP")}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#e4e4e7;font-size:11px;font-family:monospace,sans-serif;word-break:break-all;">${bdiLtr(t.ip)}</td>
+      </tr>
+      <tr>
+        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:11px;font-weight:700;width:36%;vertical-align:top;">النطاق الجغرافي</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#e4e4e7;font-size:11px;word-break:break-word;">${wrapInlineLtrTokens(t.geoSummary)}</td>
+      </tr>
+      ${
+        t.geoMapsUrl
+          ? `<tr>
+              <td style="padding:7px 10px;color:#9ca3af;font-size:11px;font-weight:700;width:36%;vertical-align:top;">خريطة ${bdiLtr("IP")}</td>
+              <td style="padding:7px 10px;color:#e4e4e7;font-size:11px;word-break:break-word;">
+                <a href="${escapeHtml(t.geoMapsUrl)}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">فتح على ${bdiLtr("Google Maps")}</a>
+                <div style="color:#fbbf24;font-size:10px;margin-top:3px;">(تقريبي حسب ${bdiLtr("IP")} — ليس موقعاً دقيقاً بالشارع)</div>
+              </td>
+            </tr>`
+          : ""
+      }
+    </table>
+  </div>`;
+
+  const techRows: Array<{ labelHtml: string; valueHtml: string }> = [
+    { labelHtml: "الوقت (القاهرة)", valueHtml: wrapInlineLtrTokens(t.cairoTime) },
+    { labelHtml: `الوقت (${bdiLtr("UTC")})`, valueHtml: bdiLtr(t.utcIso) },
+    { labelHtml: "المسار والطريقة", valueHtml: bdiLtr(`${t.method} ${t.route}`) },
+    { labelHtml: "الجهاز والمتصفح", valueHtml: wrapInlineLtrTokens(t.deviceSummary) },
+    { labelHtml: bdiLtr("User-Agent"), valueHtml: bdiLtr(t.userAgent.slice(0, 220)) },
     {
-      label: "Client Hints",
-      valueHtml: escapeHtml(
-        `Platform: ${t.secChUaPlatform} | Mobile: ${t.secChUaMobile} | UA: ${t.secChUa}`
-      ),
+      labelHtml: bdiLtr("Client Hints"),
+      valueHtml: bdiLtr(`Platform: ${t.secChUaPlatform} | Mobile: ${t.secChUaMobile} | UA: ${t.secChUa}`),
     },
-    { label: "اللغة (Accept-Language)", valueHtml: escapeHtml(t.acceptLanguage) },
-    { label: "المرجع (Referer)", valueHtml: escapeHtml(t.referer) },
-    { label: "Vercel Request ID", valueHtml: escapeHtml(t.vercelId) },
+    { labelHtml: `اللغة (${bdiLtr("Accept-Language")})`, valueHtml: bdiLtr(t.acceptLanguage) },
+    { labelHtml: `المرجع (${bdiLtr("Referer")})`, valueHtml: bdiLtr(t.referer) },
+    { labelHtml: bdiLtr("Vercel Request ID"), valueHtml: bdiLtr(t.vercelId) },
   ];
 
-  const rowsHtml = rows
+  const techRowsHtml = techRows
     .map(
       (r) => `
       <tr>
-        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:11px;font-weight:700;width:34%;vertical-align:top;">${escapeHtml(r.label)}</td>
-        <td style="padding:7px 10px;border-bottom:1px solid #1f2430;color:#e4e4e7;font-size:11px;font-family:monospace,sans-serif;word-break:break-word;">${r.valueHtml}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #1a1f2b;color:#9ca3af;font-size:10px;font-weight:700;width:36%;vertical-align:top;">${r.labelHtml}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #1a1f2b;color:#cbd5e1;font-size:10px;font-family:monospace,sans-serif;word-break:break-all;">${r.valueHtml}</td>
       </tr>`
     )
     .join("");
 
   return `
-  <div style="margin-top:16px;border-radius:12px;border:1px solid #1f2430;background:#07090e;overflow:hidden;">
-    <div style="padding:9px 12px;background:#111622;border-bottom:1px solid #1f2430;font-size:11px;font-weight:800;color:#93c5fd;">
-      🛡️ بيانات الطلب التقنية (Server Request Telemetry)
+  ${clientGpsBlock}
+  ${ipGeoBlock}
+  <div style="margin-top:14px;border-radius:12px;border:1px solid #1f2430;background:#07090e;overflow:hidden;">
+    <div style="padding:8px 12px;background:#0f1420;border-bottom:1px solid #1f2430;font-size:10px;font-weight:800;color:#94a3b8;">
+      🛡️ التفاصيل التقنية للطلب (${bdiLtr("Server Request Telemetry")})
     </div>
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-      ${rowsHtml}
+      ${techRowsHtml}
     </table>
   </div>`;
 }

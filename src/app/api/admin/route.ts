@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { sendSofraEmail } from "@/lib/mailer";
 import {
@@ -7,6 +8,8 @@ import {
   OWNER_NAME_EN,
 } from "@/lib/contacts";
 import {
+  clearBillingProofInTable,
+  countRecentFailedAdminLogins,
   decideBillingRequestInTable,
   deleteTenantState,
   fetchAllTenants,
@@ -16,16 +19,26 @@ import {
   isServiceRoleConfigured,
   isSupabaseConfigured,
   listBillingRequestsFromTable,
+  listSecurityEvents,
   purgeStaleGpsPairs,
+  undoBillingApprovalInTable,
   upsertTenantState,
 } from "@/lib/supabaseRest";
+import {
+  createAdminSessionToken,
+  hashPassword,
+  verifyAdminSessionToken,
+} from "@/lib/security";
 import { deleteCloudinaryAsset, extractCloudinaryPublicId } from "@/lib/cloudinary";
 import {
+  bdiLtr,
+  ClientGpsTelemetry,
   escapeHtml,
   extractRequestTelemetry,
   formatTelemetrySummaryText,
   renderTelemetryEmailBlockHtml,
   RequestTelemetry,
+  wrapInlineLtrTokens,
 } from "@/lib/requestTelemetry";
 import { formatPlanDisplayName, normalizePlanTier, PlanTier, RestaurantConfig } from "@/lib/types";
 import {
@@ -33,11 +46,13 @@ import {
   AffiliateRep,
   AuditLogEntry,
   BillingRequest,
+  BillingRequestMeta,
   DEFAULT_KILL_SWITCHES,
   DEFAULT_LANDING_CMS,
   DEFAULT_PLATFORM_PLANS,
   KillSwitches,
   LandingCmsConfig,
+  PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
   SupportTicket,
@@ -72,22 +87,96 @@ interface AdminConfig {
   allowRegistrations?: boolean;
   platformAnnouncement?: string;
   announcementType?: "feature" | "maintenance";
+  broadcasts?: PlatformBroadcast[];
   graceDays?: number;
   platformPlans?: PlatformPlansMap;
   killSwitches?: KillSwitches;
   coupons?: PlatformCoupon[];
   billingRequests?: BillingRequest[];
+  billingMeta?: Record<string, BillingRequestMeta>;
+  billingProofRetentionDays?: number;
   supportTickets?: SupportTicket[];
   affiliates?: AffiliateRep[];
   auditLogs?: AuditLogEntry[];
   abuseLogs?: AbuseLogEntry[];
   archivedTenants?: TenantArchiveEntry[];
+  deletedSlugs?: string[];
   landingCms?: LandingCmsConfig;
+  landingCmsDraft?: LandingCmsConfig;
+  landingCmsPrev?: LandingCmsConfig;
   gpsLockEnabled: boolean;
   recoveryLat?: number;
   recoveryLng?: number;
   recoveryRadiusMeters: number;
   updatedAt: number;
+}
+
+async function cleanupExpiredBillingProofs(
+  cfg: AdminConfig,
+  allRequests: BillingRequest[]
+): Promise<{ cleanedCount: number; nextCfg: AdminConfig }> {
+  const now = Date.now();
+  const prevMeta = cfg.billingMeta || {};
+  let nextMeta: Record<string, BillingRequestMeta> | null = null;
+  let nextLegacy: BillingRequest[] | null = null;
+  let cleanedCount = 0;
+
+  for (const r of allRequests) {
+    if (r.status === "pending") continue;
+    const meta = prevMeta[r.id];
+    const deleteAfterMs = meta?.proofDeleteAfterIso
+      ? Date.parse(meta.proofDeleteAfterIso)
+      : NaN;
+    if (!Number.isFinite(deleteAfterMs) || deleteAfterMs > now) continue;
+
+    const hasProof = Boolean(r.screenshotUrl || r.screenshotPublicId || r.screenshotTempDataUrl);
+    if (hasProof) {
+      const pubId =
+        r.screenshotPublicId ||
+        extractCloudinaryPublicId(r.screenshotUrl || r.screenshotTempDataUrl);
+      if (pubId) {
+        try {
+          await deleteCloudinaryAsset(pubId);
+        } catch {
+          // best-effort cleanup
+        }
+      }
+      if (!r.isLegacy) {
+        await clearBillingProofInTable(r.id);
+      } else {
+        if (!nextLegacy) nextLegacy = [...(cfg.billingRequests || [])];
+        const idx = nextLegacy.findIndex((x) => x.id === r.id);
+        if (idx >= 0) {
+          const item = { ...nextLegacy[idx] };
+          delete item.screenshotTempDataUrl;
+          delete item.screenshotUrl;
+          delete item.screenshotPublicId;
+          nextLegacy[idx] = item;
+        }
+      }
+    }
+
+    if (!nextMeta) nextMeta = { ...prevMeta };
+    nextMeta[r.id] = {
+      ...(nextMeta[r.id] || {}),
+      proofDeleteAfterIso: null,
+      proofCleanedAt: now,
+    };
+    cleanedCount += 1;
+  }
+
+  if (cleanedCount === 0) {
+    return { cleanedCount: 0, nextCfg: cfg };
+  }
+
+  const nextCfg: AdminConfig = {
+    ...cfg,
+    ...(nextLegacy ? { billingRequests: nextLegacy } : {}),
+    ...(nextMeta ? { billingMeta: nextMeta } : {}),
+    updatedAt: now,
+  };
+  await upsertTenantState(ADMIN_ROW_SLUG, nextCfg);
+  return { cleanedCount, nextCfg };
 }
 
 const LOG_RETENTION_MS = 48 * 3600000;
@@ -105,15 +194,20 @@ interface IpRateEntry {
 const adminIpFailures = new Map<string, IpRateEntry>();
 const adminIpAlertCooldown = new Map<string, number>();
 
-function checkAdminIpLockout(ip: string): { locked: boolean; retryAfterSec: number } {
+async function checkAdminIpLockout(ip: string): Promise<{ locked: boolean; retryAfterSec: number }> {
   const now = Date.now();
   const entry = adminIpFailures.get(ip);
-  if (!entry) return { locked: false, retryAfterSec: 0 };
-  if (entry.lockedUntil > now) {
-    return { locked: true, retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)) };
+  if (entry) {
+    if (entry.lockedUntil > now) {
+      return { locked: true, retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)) };
+    }
+    if (now - entry.firstFailAt > ADMIN_FAIL_WINDOW_MS) {
+      adminIpFailures.delete(ip);
+    }
   }
-  if (now - entry.firstFailAt > ADMIN_FAIL_WINDOW_MS) {
-    adminIpFailures.delete(ip);
+  const dbFails = await countRecentFailedAdminLogins(ip, ADMIN_FAIL_WINDOW_MS);
+  if (dbFails >= ADMIN_MAX_FAILS) {
+    return { locked: true, retryAfterSec: Math.ceil(ADMIN_LOCKOUT_MS / 1000) };
   }
   return { locked: false, retryAfterSec: 0 };
 }
@@ -154,6 +248,36 @@ function pruneSecurityLogs(logs?: SecurityLogEntry[]): SecurityLogEntry[] {
   return (logs || []).filter((l) => l.createdAt >= cutoff).slice(0, 15);
 }
 
+function parseClientGps(raw: unknown): ClientGpsTelemetry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const lat = Number(obj.lat);
+  const lng = Number(obj.lng);
+  const accuracyMeters = Number(obj.accuracyMeters);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    !Number.isFinite(accuracyMeters) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180 ||
+    accuracyMeters < 0
+  ) {
+    return null;
+  }
+  const capturedAtIso =
+    typeof obj.capturedAtIso === "string" && obj.capturedAtIso.trim()
+      ? obj.capturedAtIso.trim().slice(0, 40)
+      : undefined;
+  return { lat, lng, accuracyMeters, capturedAtIso };
+}
+
+function formatGpsAuditText(gps: ClientGpsTelemetry | null): string {
+  if (!gps) return "";
+  return ` | clientGps=${gps.lat.toFixed(5)},${gps.lng.toFixed(5)}±${Math.round(gps.accuracyMeters)}m`;
+}
+
 function buildSecurityEmailHtml(opts: {
   badge: string;
   badgeColor: string;
@@ -161,49 +285,75 @@ function buildSecurityEmailHtml(opts: {
   summary: string;
   details: Array<{ label: string; value: string }>;
   telemetry?: RequestTelemetry;
+  clientGps?: ClientGpsTelemetry | null;
+  summaryCards?: { status: string; username: string; attempts: string };
   isTest?: boolean;
 }) {
   const rowsHtml = opts.details
     .map(
       (d) => `
       <tr>
-        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:12px;font-weight:700;width:36%;">${escapeHtml(d.label)}</td>
-        <td style="padding:10px 14px;border-bottom:1px solid #1f2430;color:#ffffff;font-size:13px;font-weight:700;font-family:monospace,sans-serif;">${escapeHtml(d.value)}</td>
+        <td style="padding:9px 12px;border-bottom:1px solid #1f2430;color:#9ca3af;font-size:12px;font-weight:700;width:36%;vertical-align:top;">${wrapInlineLtrTokens(d.label)}</td>
+        <td style="padding:9px 12px;border-bottom:1px solid #1f2430;color:#ffffff;font-size:12px;font-weight:700;font-family:monospace,sans-serif;word-break:break-word;">${wrapInlineLtrTokens(d.value)}</td>
       </tr>`
     )
     .join("");
 
+  const summaryCardsHtml = opts.summaryCards
+    ? `
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:14px;border-collapse:separate;border-spacing:6px 0;">
+        <tr>
+          <td width="34%" style="padding:10px 8px;border-radius:10px;border:1px solid #1f2430;background:#07090e;text-align:center;vertical-align:top;">
+            <div style="font-size:10px;color:#9ca3af;font-weight:700;margin-bottom:4px;">الحالة</div>
+            <div style="font-size:11px;color:#ffffff;font-weight:900;word-break:break-word;">${wrapInlineLtrTokens(opts.summaryCards.status)}</div>
+          </td>
+          <td width="36%" style="padding:10px 8px;border-radius:10px;border:1px solid #1f2430;background:#07090e;text-align:center;vertical-align:top;">
+            <div style="font-size:10px;color:#9ca3af;font-weight:700;margin-bottom:4px;">الحساب</div>
+            <div style="font-size:11px;color:#fbbf24;font-weight:900;font-family:monospace,sans-serif;word-break:break-all;">${bdiLtr(opts.summaryCards.username)}</div>
+          </td>
+          <td width="30%" style="padding:10px 8px;border-radius:10px;border:1px solid #1f2430;background:#07090e;text-align:center;vertical-align:top;">
+            <div style="font-size:10px;color:#9ca3af;font-weight:700;margin-bottom:4px;">المحاولات</div>
+            <div style="font-size:12px;color:#38bdf8;font-weight:900;font-family:monospace,sans-serif;">${bdiLtr(opts.summaryCards.attempts)}</div>
+          </td>
+        </tr>
+      </table>`
+    : "";
+
   const testBanner = opts.isTest
-    ? `<div style="margin-bottom:18px;padding:12px 16px;border-radius:10px;background:#1e293b;border:1px solid #38bdf8;color:#7dd3fc;font-size:12px;font-weight:700;text-align:center;">
-        🧪 تنبيه: هذه <u>رسالة تجريبية (Test)</u> لمعاينة شكل إشعارات الأمان الحقيقية التي ستصلك تلقائياً.
+    ? `<div style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#1e293b;border:1px solid #38bdf8;color:#7dd3fc;font-size:12px;font-weight:700;text-align:center;">
+        🧪 تنبيه: هذه <u>رسالة تجريبية (${bdiLtr("Test")})</u> لمعاينة شكل إشعارات الأمان الحقيقية التي ستصلك تلقائياً.
        </div>`
     : "";
 
-  const telemetryBlock = opts.telemetry ? renderTelemetryEmailBlockHtml(opts.telemetry) : "";
+  const telemetryBlock = opts.telemetry
+    ? renderTelemetryEmailBlockHtml(opts.telemetry, opts.clientGps)
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<body style="margin:0;padding:24px;background-color:#05070b;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#f4f4f5;">
+<body style="margin:0;padding:16px;background-color:#05070b;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#f4f4f5;">
   <div style="max-width:600px;margin:0 auto;border-radius:20px;overflow:hidden;border:1px solid #27272a;background-color:#0b0e15;box-shadow:0 24px 60px rgba(0,0,0,0.7);">
-    <div style="padding:22px 24px;background:linear-gradient(135deg,#18130a 0%,#0b0e15 65%);border-bottom:1px solid #27272a;">
+    <div style="padding:20px 22px;background:linear-gradient(135deg,#18130a 0%,#0b0e15 65%);border-bottom:1px solid #27272a;">
       <table width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
           <td style="text-align:right;">
             <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${escapeHtml(opts.badgeColor)};color:#09090b;font-size:11px;font-weight:900;">
-              ${escapeHtml(opts.badge)}
+              ${wrapInlineLtrTokens(opts.badge)}
             </span>
-            <h1 style="margin:10px 0 4px;font-size:20px;font-weight:900;color:#ffffff;">${escapeHtml(opts.title)}</h1>
-            <p style="margin:0;font-size:12px;color:#fbbf24;font-weight:700;">SofraOS • مركز أمان لوحة تحكم المطور</p>
+            <h1 style="margin:10px 0 4px;font-size:18px;font-weight:900;color:#ffffff;line-height:1.4;">${wrapInlineLtrTokens(opts.title)}</h1>
+            <p style="margin:0;font-size:12px;color:#fbbf24;font-weight:700;">${bdiLtr("SofraOS")} • مركز أمان لوحة تحكم المطور</p>
           </td>
         </tr>
       </table>
     </div>
 
-    <div style="padding:24px;">
+    <div style="padding:20px;">
       ${testBanner}
-      <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#e4e4e7;">
-        ${escapeHtml(opts.summary)}
+      <p style="margin:0 0 16px;font-size:13px;line-height:1.75;color:#e4e4e7;">
+        ${wrapInlineLtrTokens(opts.summary)}
       </p>
+
+      ${summaryCardsHtml}
 
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:12px;overflow:hidden;border:1px solid #1f2430;background-color:#07090e;margin-bottom:12px;">
         ${rowsHtml}
@@ -212,14 +362,14 @@ function buildSecurityEmailHtml(opts: {
       ${telemetryBlock}
 
       <div style="text-align:center;margin-top:18px;">
-        <a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;padding:12px 26px;border-radius:12px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#09090b;font-size:13px;font-weight:900;text-decoration:none;">
+        <a href="https://sofra-os-mi.vercel.app/admin" style="display:inline-block;padding:12px 24px;border-radius:12px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#09090b;font-size:13px;font-weight:900;text-decoration:none;">
           فتح لوحة تحكم المطور ←
         </a>
       </div>
     </div>
 
-    <div style="padding:14px 24px;border-top:1px solid #1f2430;background-color:#07090e;text-align:center;font-size:11px;color:#71717a;">
-      © 2026 SofraOS Security • رسالة تلقائية مشفرة لحساب المالك ${escapeHtml(OWNER_NAME_EN)}
+    <div style="padding:14px 20px;border-top:1px solid #1f2430;background-color:#07090e;text-align:center;font-size:11px;color:#71717a;">
+      © 2026 ${bdiLtr("SofraOS Security")} • رسالة تلقائية مشفرة لحساب المالك ${bdiLtr(OWNER_NAME_EN)}
     </div>
   </div>
 </body>
@@ -282,10 +432,24 @@ async function getAdminConfig(): Promise<AdminConfig> {
 }
 
 async function isAuthorized(req: Request): Promise<boolean> {
+  const cfg = await getAdminConfig();
+  if (verifyAdminSessionToken(req.headers.get("cookie"), cfg.username)) {
+    return true;
+  }
   const user = req.headers.get("x-admin-user") || "";
   const pass = req.headers.get("x-admin-pass") || "";
-  const cfg = await getAdminConfig();
-  return user === cfg.username && pass === cfg.password;
+  return Boolean(user && pass && user === cfg.username && pass === cfg.password);
+}
+
+function attachAdminCookie(res: NextResponse, username: string) {
+  const token = createAdminSessionToken(username);
+  res.cookies.set("sofra_admin_session", token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 7 * 24 * 3600,
+  });
 }
 
 export async function GET(req: Request) {
@@ -328,6 +492,10 @@ export async function GET(req: Request) {
         subscriptionEndsAt: r.state.restaurant.subscriptionEndsAt ?? null,
         ownerEmail: r.state.restaurant.ownerEmail || "",
         ownerPhone: r.state.restaurant.ownerPhone || "",
+        loginMethod:
+          r.state.restaurant.loginMethod ||
+          (r.state.restaurant.ownerPassword ? "email" : "google"),
+        mustChangePassword: Boolean(r.state.restaurant.mustChangePassword),
         featureOverrides: r.state.restaurant.featureOverrides || {},
         isSuspended: Boolean(r.state.restaurant.isSuspended),
         isOpen: r.state.restaurant.isOpen,
@@ -363,60 +531,139 @@ export async function GET(req: Request) {
       targetPlan: normalizePlanTier(b.targetPlan),
       isLegacy: true,
     }));
-  const billingRequests = [...tableBillingRequests, ...legacyBillingRequests]
+  let rawBillingRequests = [...tableBillingRequests, ...legacyBillingRequests]
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
     .slice(0, 100);
 
+  let activeCfg = cfg;
+  try {
+    const cleanupRes = await cleanupExpiredBillingProofs(cfg, rawBillingRequests);
+    if (cleanupRes.cleanedCount > 0) {
+      activeCfg = cleanupRes.nextCfg;
+      rawBillingRequests = rawBillingRequests.map((b) =>
+        activeCfg.billingMeta?.[b.id]?.proofCleanedAt
+          ? { ...b, screenshotUrl: undefined, screenshotPublicId: undefined, screenshotTempDataUrl: undefined }
+          : b
+      );
+    }
+  } catch {
+    // best-effort opportunistic cleanup
+  }
+
+  const billingMeta = activeCfg.billingMeta || {};
+  const billingRequests = rawBillingRequests.map((b) => {
+    const m = billingMeta[b.id];
+    return {
+      ...b,
+      archived: Boolean(m?.archived),
+      archivedAt: m?.archivedAt,
+      proofDeleteAfterIso: m?.proofDeleteAfterIso ?? null,
+      proofCleanedAt: m?.proofCleanedAt ?? null,
+      hasPreApprovalSnapshot: Boolean(m?.preApprovalSnapshot),
+      undoneAt: m?.undoneAt,
+    };
+  });
+
   const totalRevenueApproved = billingRequests
-    .filter((b) => b.status === "approved")
+    .filter((b) => b.status === "approved" && !b.archived)
     .reduce((s, b) => s + (b.amountEgp || 0), 0);
 
+  const approvedPaidBySlug = new Map<string, { count: number; totalEgp: number }>();
+  for (const b of billingRequests) {
+    if (b.status === "approved" && !b.archived && b.tenantSlug && b.tenantSlug !== "nile-grill" && (b.amountEgp || 0) > 0) {
+      const slugKey = b.tenantSlug.toLowerCase();
+      const prev = approvedPaidBySlug.get(slugKey) || { count: 0, totalEgp: 0 };
+      approvedPaidBySlug.set(slugKey, {
+        count: prev.count + 1,
+        totalEgp: prev.totalEgp + (b.amountEgp || 0),
+      });
+    }
+  }
+
+  const affiliatesWithStats: AffiliateRep[] = (activeCfg.affiliates || []).map((rep) => {
+    const slugs = Array.isArray(rep.referredSlugs) ? rep.referredSlugs : [];
+    let approvedConversions = 0;
+    let totalPaidEgp = 0;
+    for (const s of slugs) {
+      const stat = approvedPaidBySlug.get(s.toLowerCase());
+      if (stat) {
+        approvedConversions += stat.count;
+        totalPaidEgp += stat.totalEgp;
+      }
+    }
+    const earnedCommissionEgp = Math.round(totalPaidEgp * ((rep.commissionPercent || 0) / 100));
+    return {
+      ...rep,
+      payoutStatus: rep.payoutStatus || "pending",
+      approvedConversions,
+      earnedCommissionEgp,
+    };
+  });
+
   const planWeight = { business: 3, growth: 2, free: 1 };
-  const supportTickets = [...(cfg.supportTickets || [])].sort(
+  const supportTickets = [...(activeCfg.supportTickets || [])].sort(
     (a, b) => (planWeight[b.plan] || 1) - (planWeight[a.plan] || 1) || b.createdAt - a.createdAt
   );
 
   const nowTs = Date.now();
-  const archivedTenants = (cfg.archivedTenants || []).filter((a) => a.expiresAt > nowTs);
+  const archivedTenants = (activeCfg.archivedTenants || []).filter((a) => a.expiresAt > nowTs);
+  const activeBroadcasts = (activeCfg.broadcasts || []).filter((b) => {
+    if (!b || !b.message?.trim()) return false;
+    if (!b.expiresAtIso) return true;
+    const exp = Date.parse(b.expiresAtIso);
+    return Number.isFinite(exp) && exp > nowTs;
+  });
+  const securityEvents = await listSecurityEvents({ limit: 150 });
 
   return NextResponse.json({
     restaurants,
     finance: {
       mrr,
       totalRevenueApproved,
-      pendingBillingCount: billingRequests.filter((b) => b.status === "pending").length,
+      pendingBillingCount: billingRequests.filter((b) => b.status === "pending" && !b.archived).length,
       expiringSoonCount: restaurants.filter((r) => r.lifecycle.expiringSoon && !r.lifecycle.inGracePeriod).length,
       inGraceCount: restaurants.filter((r) => r.lifecycle.inGracePeriod).length,
     },
     billingRequests,
-    coupons: cfg.coupons || [],
+    coupons: activeCfg.coupons || [],
     supportTickets,
-    affiliates: cfg.affiliates || [],
-    auditLogs: (cfg.auditLogs || []).slice(0, 80),
-    abuseLogs: (cfg.abuseLogs || []).slice(0, 60),
+    affiliates: affiliatesWithStats,
+    auditLogs: (activeCfg.auditLogs || []).slice(0, 80),
+    abuseLogs: (activeCfg.abuseLogs || []).slice(0, 60),
+    securityEvents,
     archivedTenants,
+    broadcasts: activeBroadcasts,
     platformPlans,
     killSwitches,
     graceDays,
-    landingCms: { ...DEFAULT_LANDING_CMS, ...(cfg.landingCms || {}) },
+    landingCms: { ...DEFAULT_LANDING_CMS, ...(activeCfg.landingCms || {}) },
+    landingCmsDraft: {
+      ...DEFAULT_LANDING_CMS,
+      ...(activeCfg.landingCmsDraft || activeCfg.landingCms || {}),
+    },
+    hasLandingRollback: Boolean(activeCfg.landingCmsPrev),
     adminSettings: {
-      username: cfg.username,
-      ownerAvatarUrl: cfg.ownerAvatarUrl || "",
-      gpsLockEnabled: cfg.gpsLockEnabled,
-      recoveryLat: cfg.recoveryLat,
-      recoveryLng: cfg.recoveryLng,
-      recoveryRadiusMeters: cfg.recoveryRadiusMeters,
-      alertEmail: cfg.alertEmail || "",
-      notifyOnLogin: Boolean(cfg.notifyOnLogin),
-      hasCustomPin: Boolean(cfg.settingsPin && cfg.settingsPin !== "1024"),
-      securityLogs: pruneSecurityLogs(cfg.securityLogs),
-      paymentNumber: cfg.paymentNumber || INSTAPAY_NUMBER,
-      walletNumber: cfg.walletNumber || DEV_WHATSAPP,
-      instapayHandle: cfg.instapayHandle || "",
-      paymentName: cfg.paymentName || OWNER_NAME_AR,
-      allowRegistrations: cfg.allowRegistrations !== false,
-      platformAnnouncement: cfg.platformAnnouncement || "",
-      announcementType: cfg.announcementType || "feature",
+      username: activeCfg.username,
+      ownerAvatarUrl: activeCfg.ownerAvatarUrl || "",
+      gpsLockEnabled: activeCfg.gpsLockEnabled,
+      recoveryLat: activeCfg.recoveryLat,
+      recoveryLng: activeCfg.recoveryLng,
+      recoveryRadiusMeters: activeCfg.recoveryRadiusMeters,
+      alertEmail: activeCfg.alertEmail || "",
+      notifyOnLogin: Boolean(activeCfg.notifyOnLogin),
+      hasCustomPin: Boolean(activeCfg.settingsPin && activeCfg.settingsPin !== "1024"),
+      securityLogs: pruneSecurityLogs(activeCfg.securityLogs),
+      paymentNumber: activeCfg.paymentNumber || INSTAPAY_NUMBER,
+      walletNumber: activeCfg.walletNumber || DEV_WHATSAPP,
+      instapayHandle: activeCfg.instapayHandle || "",
+      paymentName: activeCfg.paymentName || OWNER_NAME_AR,
+      allowRegistrations: activeCfg.allowRegistrations !== false,
+      platformAnnouncement: activeCfg.platformAnnouncement || "",
+      announcementType: activeCfg.announcementType || "feature",
+      billingProofRetentionDays:
+        typeof activeCfg.billingProofRetentionDays === "number"
+          ? activeCfg.billingProofRetentionDays
+          : 7,
     },
     health: {
       supabase: isSupabaseConfigured(),
@@ -446,12 +693,24 @@ export async function POST(req: Request) {
       process.env.GMAIL_USER ||
       "";
 
+    if (body.action === "logout") {
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set("sofra_admin_session", "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 0,
+      });
+      return res;
+    }
+
     if (
       body.action === "google-login" ||
       body.action === "login" ||
       body.action === "verify-pin"
     ) {
-      const lockState = checkAdminIpLockout(telemetry.ip);
+      const lockState = await checkAdminIpLockout(telemetry.ip);
       if (lockState.locked) {
         await insertSecurityEvent({
           id: `sec-lock-${Date.now()}-${Math.floor(Math.random() * 999)}`,
@@ -470,6 +729,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "google-login") {
+      const clientGps = parseClientGps(body.clientGps);
       const accessToken = String(body.accessToken || "").trim();
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -516,7 +776,7 @@ export async function POST(req: Request) {
           id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
           tenantSlug: null,
           eventType: "admin_google_login_failed",
-          details: `status=FAILED_UNAUTHORIZED_GOOGLE | email=${verifiedEmail || "unknown"} | failCount=${failState.count} | ${formatTelemetrySummaryText(telemetry)}`,
+          details: `status=FAILED_UNAUTHORIZED_GOOGLE | email=${verifiedEmail || "unknown"} | failCount=${failState.count}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
           createdAt: now,
         });
         if (shouldEmail && alertRecipient) {
@@ -528,6 +788,11 @@ export async function POST(req: Request) {
               badgeColor: "#f43f5e",
               title: "محاولة دخول مرفوضة عبر حساب Google غير مالك",
               summary: `تم رصد محاولة دخول للوحة المطور باستخدام حساب Google غير مصرح به (${verifiedEmail || "غير معروف"}) وتم رفضها تلقائياً.`,
+              summaryCards: {
+                status: "مرفوضة (403)",
+                username: verifiedEmail || "unknown",
+                attempts: String(failState.count),
+              },
               details: [
                 { label: "الحالة", value: "فاشلة / مرفوضة (403)" },
                 { label: "السبب", value: "حساب Google غير مدرج في قائمة المالك" },
@@ -535,6 +800,7 @@ export async function POST(req: Request) {
                 { label: "عدد المحاولات من نفس IP", value: String(failState.count) },
               ],
               telemetry,
+              clientGps,
             })
           );
         }
@@ -560,7 +826,7 @@ export async function POST(req: Request) {
         id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
         tenantSlug: null,
         eventType: "admin_google_login_success",
-        details: `status=SUCCESS_GOOGLE | email=${verifiedEmail} | ${formatTelemetrySummaryText(telemetry)}`,
+        details: `status=SUCCESS_GOOGLE | email=${verifiedEmail}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
         createdAt: now,
       });
       if (cfg.notifyOnLogin && alertRecipient) {
@@ -572,19 +838,28 @@ export async function POST(req: Request) {
             badgeColor: "#10b981",
             title: "تم تسجيل الدخول للوحة المطور بحساب Google المالك",
             summary: `أهلاً ${OWNER_NAME_EN}، تم الدخول بنجاح إلى لوحة تحكم المطور عبر حسابك الموثق (${verifiedEmail}).`,
+            summaryCards: {
+              status: "ناجحة (200)",
+              username: verifiedEmail,
+              attempts: "1",
+            },
             details: [
               { label: "الحالة", value: "ناجحة (Authorized via Google)" },
               { label: "السبب / الطريقة", value: "Google OAuth Owner Verification" },
               { label: "الحساب", value: verifiedEmail },
             ],
             telemetry,
+            clientGps,
           })
         );
       }
-      return NextResponse.json({ ok: true, username: cfg.username, token: cfg.password });
+      const res = NextResponse.json({ ok: true, username: cfg.username });
+      attachAdminCookie(res, cfg.username);
+      return res;
     }
 
     if (body.action === "login") {
+      const clientGps = parseClientGps(body.clientGps);
       if (body.username === cfg.username && body.password === cfg.password) {
         const now = Date.now();
         clearAdminIpFailures(telemetry.ip);
@@ -602,7 +877,7 @@ export async function POST(req: Request) {
           id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
           tenantSlug: null,
           eventType: "admin_login_success",
-          details: `status=SUCCESS | username=${cfg.username} | ${formatTelemetrySummaryText(telemetry)}`,
+          details: `status=SUCCESS | username=${cfg.username}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
           createdAt: now,
         });
         if (cfg.notifyOnLogin && alertRecipient) {
@@ -614,16 +889,24 @@ export async function POST(req: Request) {
               badgeColor: "#34d399",
               title: "تم تسجيل الدخول إلى لوحة تحكم المطور",
               summary: `أهلاً ${OWNER_NAME_EN}، نُعلمك أنه تم تسجيل الدخول بنجاح إلى لوحة تحكم المطور الخاصة بمنصة سُفرة.`,
+              summaryCards: {
+                status: "ناجحة (200)",
+                username: cfg.username,
+                attempts: "1",
+              },
               details: [
                 { label: "الحالة", value: "ناجحة (Authorized)" },
                 { label: "السبب / الطريقة", value: "تطابق اسم المستخدم وكلمة المرور" },
                 { label: "الحساب", value: cfg.username },
               ],
               telemetry,
+              clientGps,
             })
           );
         }
-        return NextResponse.json({ ok: true });
+        const res = NextResponse.json({ ok: true, username: cfg.username });
+        attachAdminCookie(res, cfg.username);
+        return res;
       }
 
       const now = Date.now();
@@ -649,7 +932,7 @@ export async function POST(req: Request) {
         id: `sec-${now}-${Math.floor(Math.random() * 999)}`,
         tenantSlug: null,
         eventType: "admin_login_failed",
-        details: `status=FAILED | enteredUser=${enteredUser || "unknown"} | failCount=${failState.count} | locked=${failState.locked} | ${formatTelemetrySummaryText(telemetry)}`,
+        details: `status=FAILED | enteredUser=${enteredUser || "unknown"} | failCount=${failState.count} | locked=${failState.locked}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
         createdAt: now,
       });
       if (shouldEmail && alertRecipient) {
@@ -662,6 +945,11 @@ export async function POST(req: Request) {
             title: "محاولة دخول فاشلة إلى لوحة المطور",
             summary:
               "رصد نظام الحماية محاولة دخول غير مصرح بها بكلمة مرور خاطئة. يتم تطبيق حظر مؤقت بعد 5 محاولات وتهدئة التنبيهات المتكررة لنفس الـ IP لمدة 15 دقيقة.",
+            summaryCards: {
+              status: failState.locked ? "محظورة (429)" : "فاشلة (401)",
+              username: enteredUser || "unknown",
+              attempts: String(failState.count),
+            },
             details: [
               { label: "الحالة", value: failState.locked ? "فاشلة + حظر مؤقت (429)" : "فاشلة (401)" },
               { label: "السبب", value: "اسم المستخدم أو كلمة المرور غير صحيحة" },
@@ -669,6 +957,7 @@ export async function POST(req: Request) {
               { label: "عدد المحاولات من نفس IP", value: String(failState.count) },
             ],
             telemetry,
+            clientGps,
           })
         );
       }
@@ -682,7 +971,9 @@ export async function POST(req: Request) {
       const expectedPin = cfg.settingsPin || "1024";
       if (String(body.pin || "").trim() === expectedPin) {
         clearAdminIpFailures(telemetry.ip);
-        return NextResponse.json({ ok: true });
+        const res = NextResponse.json({ ok: true, username: cfg.username });
+        attachAdminCookie(res, cfg.username);
+        return res;
       }
       const now = Date.now();
       const failState = recordAdminIpFailure(telemetry.ip);
@@ -796,7 +1087,87 @@ export async function POST(req: Request) {
         updatedAt: Date.now(),
       };
       await upsertTenantState(ADMIN_ROW_SLUG, nextCfg);
-      return NextResponse.json({ ok: true });
+      const res = NextResponse.json({ ok: true });
+      attachAdminCookie(res, nextCfg.username);
+      return res;
+    }
+
+    if (body.action === "send-owner-reset-code") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const slug = String(body.slug || "").trim();
+      const row = await fetchTenantState<TenantPersisted>(slug);
+      if (!row?.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "المطعم غير موجود" }, { status: 404 });
+      }
+      const ownerEmail = (row.state.restaurant.ownerEmail || "").trim().toLowerCase();
+      if (!ownerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
+        return NextResponse.json({ ok: false, error: "لا يوجد بريد إلكتروني صالح لمالك هذا المطعم" }, { status: 400 });
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#0b0e15;color:#fff;padding:24px;border-radius:16px">
+        <h2 style="color:#fbbf24;margin:0 0 8px">إعادة تعيين كلمة المرور — سُفرة | SofraOS</h2>
+        <p>مرحباً، أرسل لك فريق الدعم الفني كود التحقق التالي لإعادة تعيين كلمة المرور لحساب مطعم <b>${escapeHtml(row.state.restaurant.nameAr)}</b>:</p>
+        <div style="display:inline-block;padding:12px 24px;border:1px solid #fbbf24;border-radius:12px;font-size:26px;font-weight:bold;letter-spacing:8px;color:#fbbf24;background:#05070b">${code}</div>
+        <p style="margin-top:14px;font-size:12px;color:#a1a1aa">يمكنك أيضاً الضغط على «نسيت كلمة السر؟» في شاشة الدخول لإتمام التعيين مباشرة.</p>
+      </div>`;
+      const sent = await sendSofraEmail({
+        to: ownerEmail,
+        subject: `🔐 كود إعادة تعيين كلمة المرور لحسابك في سُفرة: ${code}`,
+        html,
+      });
+      await insertSecurityEvent({
+        id: `sec-adm-rst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        tenantSlug: slug,
+        eventType: "password_reset",
+        details: `action=admin_send_reset_code | email=${ownerEmail} | sent=${sent}`,
+      });
+      if (!sent && process.env.NODE_ENV === "production") {
+        return NextResponse.json({ ok: false, error: "تعذر إرسال البريد — تحقق من إعدادات البريد على الخادم" }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, ownerEmail, sent, ...(sent ? {} : { devCode: code }) });
+    }
+
+    if (body.action === "generate-owner-temp-password") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const slug = String(body.slug || "").trim();
+      if (!slug || slug === "nile-grill" || slug === ADMIN_ROW_SLUG) {
+        return NextResponse.json({ ok: false, error: "حساب غير صالح" }, { status: 400 });
+      }
+      const row = await fetchTenantState<TenantPersisted>(slug);
+      if (!row?.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "المطعم غير موجود" }, { status: 404 });
+      }
+      const randHex = crypto.randomBytes(4).toString("hex");
+      const tempPassword = `Sofra@${randHex.slice(0, 4).toUpperCase()}${randHex.slice(4)}9`;
+      const updatedState: TenantPersisted = {
+        ...row.state,
+        restaurant: {
+          ...row.state.restaurant,
+          ownerPassword: hashPassword(tempPassword),
+          mustChangePassword: true,
+        },
+      };
+      const saved = await upsertTenantState(slug, updatedState);
+      if (!saved) {
+        return NextResponse.json({ ok: false, error: "تعذر حفظ كلمة المرور المؤقتة" }, { status: 500 });
+      }
+      await insertSecurityEvent({
+        id: `sec-adm-tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        tenantSlug: slug,
+        eventType: "password_reset",
+        details: `action=admin_temp_password | mustChangePassword=true`,
+      });
+      return NextResponse.json({
+        ok: true,
+        tempPassword,
+        restaurantName: row.state.restaurant.nameAr,
+        ownerEmail: row.state.restaurant.ownerEmail || "",
+        ownerPhone: row.state.restaurant.ownerPhone || "",
+      });
     }
 
     if (body.action === "test-email") {
@@ -875,22 +1246,107 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
       const nextAnnouncement = typeof body.announcement === "string" ? body.announcement.trim() : "";
-      const nextType = body.announcementType === "maintenance" ? "maintenance" : "feature";
+      const nextType =
+        body.announcementType === "maintenance" || body.announcementType === "alert"
+          ? body.announcementType
+          : "feature";
+      const nextAudience =
+        body.audience === "managers" || body.audience === "cashiers" ? body.audience : "all";
+      const now = Date.now();
+      const activeExisting = (cfg.broadcasts || []).filter((b) => {
+        if (!b || !b.message?.trim()) return false;
+        if (!b.expiresAtIso) return true;
+        const exp = Date.parse(b.expiresAtIso);
+        return Number.isFinite(exp) && exp > now;
+      });
+
+      if (!nextAnnouncement) {
+        const audit: AuditLogEntry = {
+          id: `aud-${now}`,
+          timestamp: now,
+          actor: cfg.username,
+          action: "broadcast",
+          details: "مسح جميع البثوث النشطة",
+        };
+        await upsertTenantState(ADMIN_ROW_SLUG, {
+          ...cfg,
+          broadcasts: [],
+          platformAnnouncement: "",
+          announcementType: "feature",
+          auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+          updatedAt: now,
+        });
+        return NextResponse.json({ ok: true, broadcasts: [], platformAnnouncement: "", announcementType: "feature" });
+      }
+
+      const openEnded = Boolean(body.openEnded);
+      const hours = Math.max(0, Math.min(720, Number(body.durationHours) || 0));
+      const minutes = Math.max(0, Math.min(59, Number(body.durationMinutes) || 0));
+      const totalMs = (hours * 3600 + minutes * 60) * 1000;
+      const expiresAtIso = !openEnded && totalMs > 0 ? new Date(now + totalMs).toISOString() : null;
+
+      const newBroadcast: PlatformBroadcast = {
+        id: `bc-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        message: nextAnnouncement,
+        type: nextType,
+        audience: nextAudience,
+        createdAt: now,
+        expiresAtIso,
+        createdBy: cfg.username,
+      };
+      const nextBroadcasts = [newBroadcast, ...activeExisting].slice(0, 20);
       const audit: AuditLogEntry = {
-        id: `aud-${Date.now()}`,
-        timestamp: Date.now(),
+        id: `aud-${now}`,
+        timestamp: now,
         actor: cfg.username,
         action: "broadcast",
-        details: nextAnnouncement ? `بث عام (${nextType}): ${nextAnnouncement}` : "مسح البث العام",
+        details: `بث عام (${nextType} / ${nextAudience}): ${nextAnnouncement}`,
       };
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
+        broadcasts: nextBroadcasts,
         platformAnnouncement: nextAnnouncement,
-        announcementType: nextType,
+        announcementType: nextType === "maintenance" ? "maintenance" : "feature",
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
-      return NextResponse.json({ ok: true, platformAnnouncement: nextAnnouncement, announcementType: nextType });
+      return NextResponse.json({
+        ok: true,
+        broadcasts: nextBroadcasts,
+        platformAnnouncement: nextAnnouncement,
+        announcementType: nextType === "maintenance" ? "maintenance" : "feature",
+      });
+    }
+
+    if (body.action === "delete-broadcast") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const targetId = String(body.id || "").trim();
+      const now = Date.now();
+      const remaining = (cfg.broadcasts || []).filter((b) => {
+        if (!b || b.id === targetId || !b.message?.trim()) return false;
+        if (!b.expiresAtIso) return true;
+        const exp = Date.parse(b.expiresAtIso);
+        return Number.isFinite(exp) && exp > now;
+      });
+      const latest = remaining[0];
+      const audit: AuditLogEntry = {
+        id: `aud-${now}`,
+        timestamp: now,
+        actor: cfg.username,
+        action: "delete_broadcast",
+        details: `إيقاف وحذف البث (${targetId || "الكل"}) عند الجميع`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        broadcasts: remaining,
+        platformAnnouncement: latest ? latest.message : "",
+        announcementType: latest?.type === "maintenance" ? "maintenance" : "feature",
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: now,
+      });
+      return NextResponse.json({ ok: true, broadcasts: remaining });
     }
 
     if (body.action === "approve-billing" || body.action === "reject-billing") {
@@ -919,17 +1375,39 @@ export async function POST(req: Request) {
       }
 
       const normalizedPlan = normalizePlanTier(target.targetPlan);
+      const retentionDays =
+        typeof cfg.billingProofRetentionDays === "number"
+          ? cfg.billingProofRetentionDays
+          : 7;
+      const preserveProof = retentionDays > 0;
+      const proofDeleteAfterIso = preserveProof
+        ? new Date(Date.now() + retentionDays * 86400000).toISOString()
+        : null;
+
       const publicIdToDelete =
         target.screenshotPublicId ||
         extractCloudinaryPublicId(target.screenshotUrl || target.screenshotTempDataUrl);
 
-      // 1. Commit decision cleanly first & purge stored screenshot URL / Base64
+      // Snapshot tenant state BEFORE approving so Undo Approval can roll back cleanly
+      let preApprovalSnapshot: BillingRequestMeta["preApprovalSnapshot"] | undefined;
+      const tenant = await fetchTenantState<TenantPersisted>(target.tenantSlug);
+      if (isApprove && tenant?.state?.restaurant) {
+        preApprovalSnapshot = {
+          plan: normalizePlanTier(tenant.state.restaurant.plan),
+          subscriptionEndsAt: tenant.state.restaurant.subscriptionEndsAt,
+          subscriptionMonths: tenant.state.restaurant.subscriptionMonths,
+          couponCode: target.couponCode,
+        };
+      }
+
+      // 1. Commit decision cleanly
       if (tableRow) {
         const decided = await decideBillingRequestInTable({
           id: reqId,
           status: isApprove ? "approved" : "rejected",
           rejectReason: !isApprove && rejectReason ? rejectReason : null,
           reviewedBy: cfg.username,
+          preserveProof,
         });
         if (!decided) {
           return NextResponse.json({ error: "تعذر حفظ قرار المراجعة" }, { status: 500 });
@@ -944,15 +1422,17 @@ export async function POST(req: Request) {
           reviewedBy: cfg.username,
           reviewedAt: Date.now(),
         };
-        delete legacyUpdated.screenshotTempDataUrl;
-        delete legacyUpdated.screenshotUrl;
-        delete legacyUpdated.screenshotPublicId;
+        if (!preserveProof) {
+          delete legacyUpdated.screenshotTempDataUrl;
+          delete legacyUpdated.screenshotUrl;
+          delete legacyUpdated.screenshotPublicId;
+        }
         if (!isApprove && rejectReason) legacyUpdated.rejectReason = rejectReason;
         billingList[legacyIdx] = legacyUpdated;
       }
 
-      // 2. Best-effort Cloudinary cleanup after decision is committed (never fail/rollback decision)
-      if (publicIdToDelete) {
+      // 2. Delete proof immediately ONLY if retentionDays === 0
+      if (!preserveProof && publicIdToDelete) {
         try {
           await deleteCloudinaryAsset(publicIdToDelete);
         } catch {
@@ -970,7 +1450,6 @@ export async function POST(req: Request) {
       }
 
       if (isApprove) {
-        const tenant = await fetchTenantState<TenantPersisted>(target.tenantSlug);
         if (tenant?.state?.restaurant) {
           const prevRest = tenant.state.restaurant;
           const base =
@@ -993,21 +1472,29 @@ export async function POST(req: Request) {
             },
           });
         }
-      } else {
-        const tenant = await fetchTenantState<TenantPersisted>(target.tenantSlug);
-        if (tenant?.state?.restaurant) {
-          await upsertTenantState(target.tenantSlug, {
-            ...tenant.state,
-            restaurant: {
-              ...tenant.state.restaurant,
-              directNotice: {
-                message: `⚠️ تعذر اعتماد طلب الترقية (${target.txRef})${rejectReason ? `: ${rejectReason}` : ""}. يرجى التواصل مع الدعم.`,
-                createdAt: Date.now(),
-              },
+      } else if (tenant?.state?.restaurant) {
+        await upsertTenantState(target.tenantSlug, {
+          ...tenant.state,
+          restaurant: {
+            ...tenant.state.restaurant,
+            directNotice: {
+              message: `⚠️ تعذر اعتماد طلب الترقية (${target.txRef})${rejectReason ? `: ${rejectReason}` : ""}. يرجى التواصل مع الدعم.`,
+              createdAt: Date.now(),
             },
-          });
-        }
+          },
+        });
       }
+
+      const nextBillingMeta: Record<string, BillingRequestMeta> = {
+        ...(cfg.billingMeta || {}),
+        [reqId]: {
+          ...(cfg.billingMeta?.[reqId] || {}),
+          archived: false,
+          proofDeleteAfterIso,
+          ...(preserveProof ? {} : { proofCleanedAt: Date.now() }),
+          ...(preApprovalSnapshot ? { preApprovalSnapshot } : {}),
+        },
+      };
 
       const audit: AuditLogEntry = {
         id: `aud-${Date.now()}`,
@@ -1015,16 +1502,185 @@ export async function POST(req: Request) {
         actor: cfg.username,
         action: isApprove ? "approve_billing" : "reject_billing",
         targetSlug: target.tenantSlug,
-        details: `${isApprove ? "اعتماد" : "رفض"} تحويل ${target.amountEgp} ج.م (${target.txRef}) — باقة ${formatPlanDisplayName(normalizedPlan)} — تم حذف صورة الإثبات`,
+        details: `${isApprove ? "اعتماد" : "رفض"} تحويل ${target.amountEgp} ج.م (${target.txRef}) — باقة ${formatPlanDisplayName(normalizedPlan)}${preserveProof ? ` (الاحتفاظ بالصورة ${retentionDays} يوم)` : " (حذف فوري للصورة)"}`,
       };
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
         billingRequests: billingList,
+        billingMeta: nextBillingMeta,
         coupons: updatedCoupons,
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
       return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "archive-billing" || body.action === "restore-billing") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const reqId = String(body.id || "").trim();
+      if (!reqId) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+      const isArchive = body.action === "archive-billing";
+      const tableRow = await fetchBillingRequestById(reqId);
+      const legacyRow = (cfg.billingRequests || []).find((b) => b.id === reqId);
+      const target = tableRow || legacyRow;
+      if (!target) return NextResponse.json({ error: "Billing request not found" }, { status: 404 });
+
+      const prevMeta = cfg.billingMeta?.[reqId] || {};
+      const nextBillingMeta: Record<string, BillingRequestMeta> = {
+        ...(cfg.billingMeta || {}),
+        [reqId]: {
+          ...prevMeta,
+          archived: isArchive,
+          archivedAt: isArchive ? Date.now() : undefined,
+          archivedBy: isArchive ? cfg.username : undefined,
+          previousStatus: isArchive ? target.status : prevMeta.previousStatus,
+        },
+      };
+      await insertSecurityEvent({
+        id: `sec-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        tenantSlug: target.tenantSlug,
+        eventType: isArchive ? "admin_billing_archived" : "admin_billing_restored",
+        details: `id=${reqId} | txRef=${target.txRef} | actor=${cfg.username}`,
+      });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: isArchive ? "archive_billing" : "restore_billing",
+        targetSlug: target.tenantSlug,
+        details: `${isArchive ? "أرشفة" : "استرجاع"} طلب التحويل (${target.txRef})`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        billingMeta: nextBillingMeta,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "undo-billing-approval") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const reqId = String(body.id || "").trim();
+      const tableRow = await fetchBillingRequestById(reqId);
+      const billingList = [...(cfg.billingRequests || [])];
+      const legacyIdx = billingList.findIndex((b) => b.id === reqId);
+      const target = tableRow || (legacyIdx >= 0 ? billingList[legacyIdx] : null);
+      if (!target) return NextResponse.json({ error: "Billing request not found" }, { status: 404 });
+      if (target.status !== "approved") {
+        return NextResponse.json({ error: "يمكن التراجع عن الطلبات المعتمدة فقط" }, { status: 400 });
+      }
+
+      if (tableRow) {
+        const reverted = await undoBillingApprovalInTable(reqId);
+        if (!reverted) {
+          return NextResponse.json({ error: "تعذر التراجع عن اعتماد الطلب" }, { status: 500 });
+        }
+      } else if (legacyIdx >= 0) {
+        billingList[legacyIdx] = {
+          ...billingList[legacyIdx],
+          status: "pending",
+          reviewedAt: undefined,
+          reviewedBy: undefined,
+        };
+      }
+
+      const prevMeta = cfg.billingMeta?.[reqId] || {};
+      const snap = prevMeta.preApprovalSnapshot;
+      const tenant = await fetchTenantState<TenantPersisted>(target.tenantSlug);
+      if (tenant?.state?.restaurant) {
+        const prevRest = tenant.state.restaurant;
+        await upsertTenantState(target.tenantSlug, {
+          ...tenant.state,
+          restaurant: {
+            ...prevRest,
+            plan: snap?.plan ? normalizePlanTier(snap.plan) : "free",
+            subscriptionEndsAt: snap?.subscriptionEndsAt,
+            subscriptionMonths: snap?.subscriptionMonths ?? 0,
+            directNotice: {
+              message: `ℹ️ تم إرجاع طلب الترقية (${target.txRef}) إلى حالة «قيد المراجعة» للمراجعة المالية.`,
+              createdAt: Date.now(),
+            },
+          },
+        });
+      }
+
+      let updatedCoupons = cfg.coupons || [];
+      const couponToRollback = snap?.couponCode || target.couponCode;
+      if (couponToRollback) {
+        updatedCoupons = updatedCoupons.map((c) =>
+          c.code.toUpperCase() === couponToRollback.toUpperCase()
+            ? { ...c, usedCount: Math.max(0, (c.usedCount || 0) - 1) }
+            : c
+        );
+      }
+
+      const nextBillingMeta: Record<string, BillingRequestMeta> = {
+        ...(cfg.billingMeta || {}),
+        [reqId]: {
+          ...prevMeta,
+          archived: false,
+          undoneAt: Date.now(),
+          undoneBy: cfg.username,
+        },
+      };
+
+      await insertSecurityEvent({
+        id: `sec-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        tenantSlug: target.tenantSlug,
+        eventType: "admin_billing_approval_undone",
+        details: `id=${reqId} | txRef=${target.txRef} | restoredPlan=${snap?.plan || "free"} | actor=${cfg.username}`,
+      });
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "undo_billing_approval",
+        targetSlug: target.tenantSlug,
+        details: `تراجع عن اعتماد التحويل (${target.txRef}) وإعادته إلى معلّق`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        billingRequests: billingList,
+        billingMeta: nextBillingMeta,
+        coupons: updatedCoupons,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "save-proof-retention") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const allowed = new Set([0, 7, 14, 30]);
+      const days = Number(body.days);
+      const cleanDays = allowed.has(days) ? days : 7;
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        billingProofRetentionDays: cleanDays,
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true, days: cleanDays });
+    }
+
+    if (body.action === "cleanup-expired-proofs") {
+      if (!(await isAuthorized(req))) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const tableReqs = await listBillingRequestsFromTable(100);
+      const tableIds = new Set(tableReqs.map((b) => b.id));
+      const legacyReqs = (cfg.billingRequests || [])
+        .filter((b) => !tableIds.has(b.id))
+        .map((b) => ({ ...b, isLegacy: true }));
+      const allReqs = [...tableReqs, ...legacyReqs];
+      const res = await cleanupExpiredBillingProofs(cfg, allReqs);
+      return NextResponse.json({ ok: true, cleanedCount: res.cleanedCount });
     }
 
     if (body.action === "save-plans") {
@@ -1084,20 +1740,60 @@ export async function POST(req: Request) {
 
     if (body.action === "save-cms") {
       if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const mode = body.mode === "draft" ? "draft" : "publish";
+      const mergedCms: LandingCmsConfig = {
+        ...DEFAULT_LANDING_CMS,
+        ...(body.landingCms || {}),
+        updatedAt: Date.now(),
+      };
+      if (mode === "draft") {
+        await upsertTenantState(ADMIN_ROW_SLUG, {
+          ...cfg,
+          landingCmsDraft: mergedCms,
+          updatedAt: Date.now(),
+        });
+        return NextResponse.json({ ok: true, mode: "draft", landingCmsDraft: mergedCms });
+      }
       const audit: AuditLogEntry = {
         id: `aud-${Date.now()}`,
         timestamp: Date.now(),
         actor: cfg.username,
         action: "save_cms",
-        details: `تحديث محتوى الصفحة الرئيسية (Landing CMS)`,
+        details: `نشر محتوى الصفحة الرئيسية (Landing CMS)`,
       };
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
-        landingCms: { ...DEFAULT_LANDING_CMS, ...(body.landingCms || {}) },
+        landingCmsPrev: cfg.landingCms || DEFAULT_LANDING_CMS,
+        landingCms: mergedCms,
+        landingCmsDraft: mergedCms,
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, mode: "publish", landingCms: mergedCms });
+    }
+
+    if (body.action === "rollback-cms") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (!cfg.landingCmsPrev) {
+        return NextResponse.json({ ok: false, error: "لا توجد نسخة سابقة للتراجع إليها" }, { status: 400 });
+      }
+      const restored = { ...DEFAULT_LANDING_CMS, ...cfg.landingCmsPrev, updatedAt: Date.now() };
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "rollback_cms",
+        details: `تراجع خطوة واحدة في محتوى الصفحة الرئيسية`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        landingCms: restored,
+        landingCmsDraft: restored,
+        landingCmsPrev: cfg.landingCms || undefined,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      return NextResponse.json({ ok: true, landingCms: restored });
     }
 
     if (body.action === "save-affiliates") {
@@ -1262,6 +1958,7 @@ export async function POST(req: Request) {
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
         archivedTenants: (cfg.archivedTenants || []).filter((a) => a.slug !== slug),
+        deletedSlugs: (cfg.deletedSlugs || []).filter((s) => s !== slug),
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
@@ -1277,6 +1974,8 @@ export async function POST(req: Request) {
       if (confirmName !== found.nameAr && confirmName !== slug) {
         return NextResponse.json({ error: "اسم التأكيد غير مطابق" }, { status: 400 });
       }
+      await deleteTenantState(slug);
+      const nextDeletedSlugs = [slug, ...(cfg.deletedSlugs || []).filter((s) => s !== slug)].slice(0, 200);
       const audit: AuditLogEntry = {
         id: `aud-${Date.now()}`,
         timestamp: Date.now(),
@@ -1288,6 +1987,7 @@ export async function POST(req: Request) {
       await upsertTenantState(ADMIN_ROW_SLUG, {
         ...cfg,
         archivedTenants: (cfg.archivedTenants || []).filter((a) => a.slug !== slug),
+        deletedSlugs: nextDeletedSlugs,
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
@@ -1347,12 +2047,24 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, aiProviders });
     }
 
-    if (body.action === "cleanup-db") {
+    if (body.action === "cleanup-db" || body.action === "compact-all") {
       if (!(await isAuthorized(req))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
       const stats = await runDatabaseMaintenance();
-      return NextResponse.json({ ok: true, stats });
+      const tableReqs = await listBillingRequestsFromTable().catch(() => []);
+      const allReqs = [
+        ...tableReqs,
+        ...(cfg.billingRequests || []).map((b) => ({ ...b, isLegacy: true })),
+      ];
+      const proofResult = await cleanupExpiredBillingProofs(cfg, allReqs);
+      return NextResponse.json({
+        ok: true,
+        stats: {
+          ...stats,
+          proofsCleaned: proofResult.cleanedCount,
+        },
+      });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
@@ -1382,6 +2094,7 @@ export async function PATCH(req: Request) {
       subscriptionMonths?: number;
       setDays?: number;
       adjustDays?: number;
+      setEndsAtIso?: string;
     };
     if (!body.slug) {
       return NextResponse.json({ error: "Missing slug" }, { status: 400 });
@@ -1400,6 +2113,12 @@ export async function PATCH(req: Request) {
       // Starter plan is free/unlimited — remove any remaining days counter
       nextEndsAt = undefined;
       nextMonths = undefined;
+    } else if (typeof body.setEndsAtIso === "string" && body.setEndsAtIso.trim()) {
+      const parsedMs = Date.parse(body.setEndsAtIso);
+      if (Number.isFinite(parsedMs)) {
+        nextEndsAt = parsedMs;
+        nextMonths = Math.max(0, Math.round(Math.max(0, parsedMs - Date.now()) / (30 * 86400000)));
+      }
     } else if (typeof body.setDays === "number" && !Number.isNaN(body.setDays)) {
       const clampedDays = Math.max(0, Math.round(body.setDays));
       nextEndsAt = Date.now() + clampedDays * 86400000;

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   createBillingRequestInTable,
+  deletePendingBillingRequestFromTable,
   fetchBillingRequestById,
   fetchPendingBillingRequestBySlug,
   fetchTenantState,
@@ -8,7 +9,7 @@ import {
   updatePendingBillingProofInTable,
   upsertTenantState,
 } from "@/lib/supabaseRest";
-import { extractCloudinaryPublicId } from "@/lib/cloudinary";
+import { deleteCloudinaryAsset, extractCloudinaryPublicId } from "@/lib/cloudinary";
 import { sendSofraEmail } from "@/lib/mailer";
 import {
   BillingRequest,
@@ -148,6 +149,51 @@ export async function POST(req: Request) {
       );
     }
     const legacyReqs = Array.isArray(adminState.billingRequests) ? adminState.billingRequests : [];
+
+    // Guard 1: Block parallel pending billing requests for the same tenant
+    const existingPendingTable = await fetchPendingBillingRequestBySlug(tenantSlug);
+    const existingPendingLegacy = legacyReqs.find(
+      (r) => r.tenantSlug?.toLowerCase() === tenantSlug.toLowerCase() && r.status === "pending"
+    );
+    if (existingPendingTable || existingPendingLegacy) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "لديك طلب ترقية معلّق قيد المراجعة بالفعل. يمكنك تعديل بيانات التحويل أو إلغاء الطلب المعلّق أولاً.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // Guard 2: Active paid subscription guard (block same/lower tier unless within 14 days of expiry; allow higher-tier upgrade)
+    const tenantStateRes = await fetchTenantState<{
+      restaurant?: { plan?: string; subscriptionEndsAt?: number };
+    }>(tenantSlug);
+    const currentRest = tenantStateRes?.state?.restaurant;
+    if (currentRest?.plan) {
+      const currentPlan = normalizePlanTier(currentRest.plan);
+      const endsAt = Number(currentRest.subscriptionEndsAt || 0);
+      const isPaidActive =
+        (currentPlan === "growth" || currentPlan === "business") && endsAt > Date.now();
+      if (isPaidActive) {
+        const tierRank: Record<PlanTier, number> = { free: 0, growth: 1, business: 2 };
+        const daysLeftMs = endsAt - Date.now();
+        if (
+          tierRank[normalizedPlan] <= tierRank[currentPlan] &&
+          daysLeftMs > 14 * 86400000
+        ) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error:
+                "اشتراكك الحالي سارٍ لأكثر من 14 يوماً. يمكنك الترقية إلى باقة أعلى أو التجديد خلال آخر 14 يوماً قبل الانتهاء.",
+            },
+            { status: 409 }
+          );
+        }
+      }
+    }
 
     // Validate coupon eligibility, expiry & usage limits (never burn a use here; only on admin approve)
     const cleanCouponCode = body.couponCode?.trim().toUpperCase() || undefined;
@@ -486,5 +532,92 @@ export async function PATCH(req: Request) {
     });
   } catch {
     return NextResponse.json({ ok: false, error: "تعذر تحديث الطلب" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const body = (await req.json().catch(() => ({}))) as {
+      tenantSlug?: string;
+      requestId?: string;
+    };
+    const slug = (body.tenantSlug || "").trim().toLowerCase();
+    const requestId = (body.requestId || "").trim();
+    if (!slug || slug === "nile-grill" || !requestId) {
+      return NextResponse.json(
+        { ok: false, error: "بيانات الطلب غير مكتملة" },
+        { status: 400 }
+      );
+    }
+
+    const tableRow = await fetchBillingRequestById(requestId);
+    if (tableRow) {
+      if (tableRow.tenantSlug.toLowerCase() !== slug || tableRow.status !== "pending") {
+        return NextResponse.json(
+          { ok: false, error: "لا يمكن إلغاء هذا الطلب — تأكد أنه ما زال قيد المراجعة" },
+          { status: 404 }
+        );
+      }
+      const deleted = await deletePendingBillingRequestFromTable(
+        requestId,
+        tableRow.tenantSlug
+      );
+      if (!deleted) {
+        return NextResponse.json(
+          { ok: false, error: "تعذر إلغاء الطلب المعلّق" },
+          { status: 500 }
+        );
+      }
+      const pubId =
+        tableRow.screenshotPublicId ||
+        extractCloudinaryPublicId(tableRow.screenshotUrl || tableRow.screenshotTempDataUrl);
+      if (pubId) {
+        try {
+          await deleteCloudinaryAsset(pubId);
+        } catch {
+          // best-effort cleanup
+        }
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    const remote = await fetchTenantState<AdminRow>(ADMIN_ROW_SLUG);
+    const adminState: AdminRow = remote?.state || {};
+    const legacyReqs = Array.isArray(adminState.billingRequests)
+      ? adminState.billingRequests
+      : [];
+    const target = legacyReqs.find(
+      (r) =>
+        r.id === requestId &&
+        r.tenantSlug?.toLowerCase() === slug &&
+        r.status === "pending"
+    );
+    if (!target) {
+      return NextResponse.json(
+        { ok: false, error: "لم يتم العثور على طلب معلق لهذا المطعم" },
+        { status: 404 }
+      );
+    }
+    const nextReqs = legacyReqs.filter((r) => r.id !== requestId);
+    const saved = await upsertTenantState(ADMIN_ROW_SLUG, {
+      ...adminState,
+      billingRequests: nextReqs,
+    });
+    if (!saved) {
+      return NextResponse.json({ ok: false, error: "تعذر إلغاء الطلب المعلّق" }, { status: 500 });
+    }
+    const pubId =
+      target.screenshotPublicId ||
+      extractCloudinaryPublicId(target.screenshotUrl || target.screenshotTempDataUrl);
+    if (pubId) {
+      try {
+        await deleteCloudinaryAsset(pubId);
+      } catch {
+        // best-effort cleanup
+      }
+    }
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ ok: false, error: "تعذر إلغاء الطلب" }, { status: 500 });
   }
 }

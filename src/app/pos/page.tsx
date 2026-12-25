@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSofra, playNotificationChime } from "@/lib/store";
+import { verifyManagerPin } from "@/lib/pinSecurity";
 import { Order, ExpenseCategory, ShiftHandoverRecord } from "@/lib/types";
 import {
   buildWhatsAppUrl,
@@ -68,6 +69,7 @@ import {
   Smartphone,
   Image as ImageIcon,
   Eye,
+  EyeOff,
   AlertTriangle,
   Wallet,
   Ban,
@@ -143,6 +145,7 @@ function CloudPOSInner() {
   const [rejectNoteInput, setRejectNoteInput] = useState("");
   const [rejectManagerPin, setRejectManagerPin] = useState("");
   const [rejectPinError, setRejectPinError] = useState<string | null>(null);
+  const [showRejectPin, setShowRejectPin] = useState(false);
 
   // Expenses Drawer / Modal
   const [expensesModalOpen, setExpensesModalOpen] = useState(false);
@@ -2647,13 +2650,13 @@ function CloudPOSInner() {
             onClick={() => setRejectModalOrder(null)}
           >
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (needsOtherNote && !rejectNoteInput.trim()) {
                   setRejectPinError("يرجى كتابة سبب الإلغاء المختصر.");
                   return;
                 }
-                if (needsManagerPin && rejectManagerPin.trim() !== configuredPin) {
+                if (needsManagerPin && !(await verifyManagerPin(rejectManagerPin, configuredPin))) {
                   setRejectPinError("رمز المدير غير صحيح.");
                   return;
                 }
@@ -2722,6 +2725,8 @@ function CloudPOSInner() {
               </div>
               <input
                 type="text"
+                name="void_reason_note"
+                autoComplete="off"
                 required={needsOtherNote}
                 value={rejectNoteInput}
                 onChange={(e) => setRejectNoteInput(e.target.value)}
@@ -2733,19 +2738,34 @@ function CloudPOSInner() {
                   <label className="block text-[11px] font-bold text-amber-300">
                     🔒 يتطلب رمز المدير ({isCompReason ? "ضيافة / إكرامية" : "طلب قيد التحضير / مطبوع"})
                   </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    required
-                    dir="ltr"
-                    value={rejectManagerPin}
-                    onChange={(e) => {
-                      setRejectManagerPin(e.target.value);
-                      setRejectPinError(null);
-                    }}
-                    placeholder="أدخل رمز المدير..."
-                    className="w-full rounded-lg border border-amber-400/40 bg-zinc-950 px-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
-                  />
+                  <p className="text-[10px] text-amber-200/80 leading-relaxed">
+                    مطلوب لأن الأوردر قيد التحضير أو مطبوع / ضيافة لحماية الحسابات
+                  </p>
+                  <div className="relative">
+                    <input
+                      type={showRejectPin ? "text" : "password"}
+                      name="manager_void_pin"
+                      autoComplete="new-password"
+                      inputMode="numeric"
+                      required
+                      dir="ltr"
+                      value={rejectManagerPin}
+                      onChange={(e) => {
+                        setRejectManagerPin(e.target.value);
+                        setRejectPinError(null);
+                      }}
+                      placeholder="أدخل رمز المدير..."
+                      className="w-full rounded-lg border border-amber-400/40 bg-zinc-950 pl-9 pr-3 py-2 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectPin((v) => !v)}
+                      aria-label={showRejectPin ? "إخفاء الرمز" : "إظهار الرمز"}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-amber-300 transition"
+                    >
+                      {showRejectPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
                 </div>
               )}
               {rejectPinError && (
@@ -3060,10 +3080,15 @@ function CloudPOSInner() {
           onClick={() => setManagerGateOpen(false)}
         >
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              const expected = restaurant.managerPasscode || "202600";
-              if (managerPassInput.trim() === expected) {
+              const expected = (restaurant.managerPasscode || "").trim();
+              const ok = expected
+                ? await verifyManagerPin(managerPassInput, expected)
+                : isDemoMode
+                  ? managerPassInput.trim() === "202600"
+                  : true;
+              if (ok) {
                 setManagerGateOpen(false);
                 router.push("/dashboard");
               } else {

@@ -207,6 +207,15 @@ export function AuthSubscriptionModal({
   const [paySubmitting, setPaySubmitting] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [copiedPayNum, setCopiedPayNum] = useState(false);
+  const [signupCouponCode, setSignupCouponCode] = useState("");
+  const [signupCouponApplied, setSignupCouponApplied] = useState<{
+    code: string;
+    discountType: "percent" | "fixed";
+    discountPercent: number;
+    discountAmountEgp: number;
+  } | null>(null);
+  const [signupCouponError, setSignupCouponError] = useState<string | null>(null);
+  const [signupCouponLoading, setSignupCouponLoading] = useState(false);
   const [platformCfg, setPlatformCfg] = useState({
     instapayNumber: INSTAPAY_NUMBER,
     walletNumber: DEV_WHATSAPP,
@@ -473,6 +482,42 @@ export function AuthSubscriptionModal({
       ? currentPlanInfo.monthly
       : currentPlanInfo.yearlyTotal;
 
+  const discountedAmountDue = useMemo(() => {
+    if (!signupCouponApplied || amountDue <= 0) return amountDue;
+    if (
+      signupCouponApplied.discountType === "fixed" &&
+      signupCouponApplied.discountAmountEgp > 0
+    ) {
+      return Math.max(0, amountDue - signupCouponApplied.discountAmountEgp);
+    }
+    return Math.max(
+      0,
+      Math.round(amountDue * (1 - signupCouponApplied.discountPercent / 100))
+    );
+  }, [amountDue, signupCouponApplied]);
+
+  const attributeReferralIfPresent = async (slug: string) => {
+    try {
+      const refCode =
+        sessionStorage.getItem("sofra_ref_code")?.trim().toUpperCase() || "";
+      if (!refCode || !/^[A-Z0-9_-]{2,32}$/.test(refCode)) return;
+      const res = await fetch("/api/platform-config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "track-referral",
+          code: refCode,
+          tenantSlug: slug,
+        }),
+      });
+      if (res.ok) {
+        sessionStorage.removeItem("sofra_ref_code");
+      }
+    } catch {
+      // non-blocking referral attribution
+    }
+  };
+
   const cleanSlug = useMemo(() => {
     const base = arabicNameToSlug(nameAr);
     if (!TAKEN_SLUGS.has(base)) return base;
@@ -514,6 +559,11 @@ export function AuthSubscriptionModal({
         try {
           localStorage.setItem("sofra_session_role", "owner");
           sessionStorage.setItem("sofra_welcome_intro", "1");
+          if (data.mustChangePassword) {
+            sessionStorage.setItem("sofra_must_change_password", "1");
+          } else {
+            sessionStorage.removeItem("sofra_must_change_password");
+          }
         } catch {
           // ignore
         }
@@ -648,6 +698,7 @@ export function AuthSubscriptionModal({
           setFormError("تعذر حفظ المطعم على السيرفر — تأكد من الإنترنت وحاول مرة أخرى.");
           return;
         }
+        void attributeReferralIfPresent(finalSlug);
         try {
           sessionStorage.setItem("sofra_welcome_intro", "1");
         } catch {
@@ -760,6 +811,7 @@ export function AuthSubscriptionModal({
           setOtpError("تعذر حفظ المطعم على السيرفر — تأكد من الإنترنت وحاول مرة أخرى.");
           return;
         }
+        void attributeReferralIfPresent(targetSlug);
         try {
           sessionStorage.setItem("sofra_welcome_intro", "1");
         } catch {
@@ -813,6 +865,24 @@ export function AuthSubscriptionModal({
   const handleForgotReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setForgotError(null);
+    const cleanCode = forgotCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setForgotError("يرجى إدخال كود الاسترداد المكون من 6 أرقام.");
+      return;
+    }
+    if (
+      forgotNewPass.length < 8 ||
+      !/[A-Z]/.test(forgotNewPass) ||
+      !/[a-z]/.test(forgotNewPass) ||
+      !/[0-9]/.test(forgotNewPass)
+    ) {
+      setForgotError("كلمة المرور الجديدة يجب أن تحتوي على 8 أحرف على الأقل (حرف كبير + صغير + رقم).");
+      return;
+    }
+    if (!forgotToken || !forgotExpiresAt) {
+      setForgotError("انتهت جلسة الاسترداد — اضغط إعادة إرسال الكود.");
+      return;
+    }
     setForgotSending(true);
     try {
       const res = await fetch("/api/auth-restaurant", {
@@ -821,7 +891,7 @@ export function AuthSubscriptionModal({
         body: JSON.stringify({
           action: "forgot-reset",
           email: email.trim().toLowerCase(),
-          code: forgotCode.trim(),
+          code: cleanCode,
           token: forgotToken,
           expiresAt: forgotExpiresAt,
           newPassword: forgotNewPass,
@@ -834,6 +904,10 @@ export function AuthSubscriptionModal({
       }
       setPassword(forgotNewPass);
       setForgotToken("");
+      setForgotExpiresAt(0);
+      setForgotCode("");
+      setForgotNewPass("");
+      setForgotDemoHint(null);
       setForgotSuccess("تم تحديث كلمة المرور بنجاح ✓ يمكنك تسجيل الدخول الآن");
       setMode("login");
       setStep("form");
@@ -853,6 +927,15 @@ export function AuthSubscriptionModal({
       setForgotError("يرجى تسجيل الدخول بحساب Google أولاً أو استخدام كود البريد الإلكتروني");
       return;
     }
+    if (
+      forgotNewPass.length < 8 ||
+      !/[A-Z]/.test(forgotNewPass) ||
+      !/[a-z]/.test(forgotNewPass) ||
+      !/[0-9]/.test(forgotNewPass)
+    ) {
+      setForgotError("كلمة المرور الجديدة يجب أن تحتوي على 8 أحرف على الأقل (حرف كبير + صغير + رقم).");
+      return;
+    }
     setForgotError(null);
     setForgotSending(true);
     try {
@@ -866,12 +949,23 @@ export function AuthSubscriptionModal({
         }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        try {
+          localStorage.removeItem("sofra_google_access_token");
+        } catch {
+          // ignore
+        }
+        setGoogleSession((prev) => (prev ? { email: prev.email, name: prev.name } : null));
+        setForgotError("انتهت جلسة Google — اضغط «إرسال كود الاسترداد» لاستلام كود على بريدك.");
+        return;
+      }
       if (!res.ok || !data.ok) {
         setForgotError(data.error || "تعذر تحديث كلمة المرور");
         return;
       }
       if (data.email) setEmail(data.email);
       setPassword(forgotNewPass);
+      setForgotNewPass("");
       setForgotSuccess("تم تحديث كلمة المرور عبر Google بنجاح ✓ يمكنك تسجيل الدخول الآن");
       setMode("login");
       setStep("form");
@@ -909,6 +1003,7 @@ export function AuthSubscriptionModal({
         setPayError("تعذر حفظ حساب المطعم على السيرفر — تأكد من الإنترنت وحاول مرة أخرى.");
         return;
       }
+      void attributeReferralIfPresent(targetSlug);
 
       const billRes = await fetch("/api/billing", {
         method: "POST",
@@ -921,7 +1016,8 @@ export function AuthSubscriptionModal({
           targetPlan: plan,
           billingCycle: billing,
           months: billing === "yearly" ? 12 : 1,
-          amountEgp: amountDue,
+          amountEgp: discountedAmountDue,
+          couponCode: signupCouponApplied?.code || undefined,
           paymentMethod: payMethod,
           txRef: txRef.trim(),
           screenshotDataUrl: payScreenshot || undefined,
@@ -936,7 +1032,7 @@ export function AuthSubscriptionModal({
       const methodLabel = payMethod === "instapay" ? "إنستاباي (InstaPay)" : "فودافون كاش";
       const waText = `أهلاً إدارة سُفرة، قمت بتحويل اشتراك باقة (${currentPlanInfo.label} - ${
         billing === "yearly" ? "سنوي" : "شهري"
-      }) بمبلغ ${amountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${targetSlug}\nرقم الموبايل: ${cleanPhone || phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nتم رفع الطلب بالموقع ومرفق السكرين لتفعيل الباقة.`;
+      }) بمبلغ ${discountedAmountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${targetSlug}\nرقم الموبايل: ${cleanPhone || phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nتم رفع الطلب بالموقع ومرفق السكرين لتفعيل الباقة.`;
       window.open(`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(waText)}`, "_blank");
       try {
         localStorage.setItem("sofra_session_role", "owner");
@@ -1289,11 +1385,14 @@ export function AuthSubscriptionModal({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                       <div>
                         <label className="block text-xs font-bold text-zinc-300 mb-1.5">
-                          {mode === "login" ? "البريد الإلكتروني أو رقم الموبايل" : "البريد الإلكتروني"}
+                          البريد الإلكتروني
                         </label>
                         <div className="relative">
                           <input
-                            type={mode === "login" ? "text" : "email"}
+                            type="email"
+                            name="email"
+                            inputMode="email"
+                            autoComplete="email"
                             dir="ltr"
                             value={email}
                             readOnly={mode === "register" && Boolean(googleSession?.email)}
@@ -1302,7 +1401,7 @@ export function AuthSubscriptionModal({
                               setDupField(null);
                               setEmail(e.target.value);
                             }}
-                            placeholder={mode === "login" ? "owner@gmail.com أو 010..." : "owner@gmail.com"}
+                            placeholder="owner@gmail.com"
                             required
                             className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
                               mode === "register" && googleSession?.email
@@ -1411,7 +1510,12 @@ export function AuthSubscriptionModal({
                           setForgotError(null);
                           setForgotSuccess(null);
                           setForgotToken("");
+                          setForgotCode("");
+                          setForgotNewPass("");
                           setForgotDemoHint(null);
+                          if (email && !email.includes("@")) {
+                            setEmail("");
+                          }
                           setStep("forgot");
                         }}
                         className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition"
@@ -1525,6 +1629,9 @@ export function AuthSubscriptionModal({
                   </label>
                   <input
                     type="email"
+                    name="email"
+                    inputMode="email"
+                    autoComplete="email"
                     dir="ltr"
                     required
                     readOnly={Boolean(forgotToken)}
@@ -1564,6 +1671,7 @@ export function AuthSubscriptionModal({
                       </label>
                       <input
                         type="password"
+                        autoComplete="new-password"
                         dir="ltr"
                         required
                         value={forgotNewPass}
@@ -1571,8 +1679,35 @@ export function AuthSubscriptionModal({
                         placeholder="••••••••"
                         className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none"
                       />
+                      <div className="mt-2 flex items-center justify-between gap-1 text-[9.5px] font-bold whitespace-nowrap">
+                        <span className={forgotNewPass.length >= 8 ? "text-emerald-400" : "text-zinc-500"}>
+                          {forgotNewPass.length >= 8 ? "✓" : "•"} 8+ أحرف
+                        </span>
+                        <span className={/[A-Z]/.test(forgotNewPass) ? "text-emerald-400" : "text-zinc-500"}>
+                          {/[A-Z]/.test(forgotNewPass) ? "✓" : "•"} كبير A-Z
+                        </span>
+                        <span className={/[a-z]/.test(forgotNewPass) ? "text-emerald-400" : "text-zinc-500"}>
+                          {/[a-z]/.test(forgotNewPass) ? "✓" : "•"} صغير a-z
+                        </span>
+                        <span className={/[0-9]/.test(forgotNewPass) ? "text-emerald-400" : "text-zinc-500"}>
+                          {/[0-9]/.test(forgotNewPass) ? "✓" : "•"} رقم
+                        </span>
+                      </div>
                     </div>
                   </>
+                )}
+
+                {forgotToken && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={forgotSending}
+                      onClick={(e) => handleForgotSend(e as unknown as React.FormEvent)}
+                      className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition disabled:opacity-50"
+                    >
+                      إعادة إرسال الكود ↻
+                    </button>
+                  </div>
                 )}
 
                 {forgotError && (
@@ -1681,22 +1816,102 @@ export function AuthSubscriptionModal({
               /* STEP 2: CLEAN EXECUTIVE PAYMENT CHECKOUT */
               <form onSubmit={handleConfirmPayment} className="space-y-4">
                 {/* Plan Summary Card */}
-                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#12151E] p-4 flex items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-mono font-black text-amber-300">
-                        {currentPlanInfo.badge}
-                      </span>
-                      <span className="text-sm font-black text-white">{currentPlanInfo.label}</span>
+                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#12151E] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-md bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-mono font-black text-amber-300">
+                          {currentPlanInfo.badge}
+                        </span>
+                        <span className="text-sm font-black text-white">{currentPlanInfo.label}</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400">
+                        {billing === "yearly" ? "اشتراك سنوي كامل (خصم 20%)" : "اشتراك شهري"}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-zinc-400">
-                      {billing === "yearly" ? "اشتراك سنوي كامل (خصم 20%)" : "اشتراك شهري"}
-                    </p>
+                    <div className="text-left">
+                      {signupCouponApplied && discountedAmountDue < amountDue && (
+                        <p className="text-[11px] text-zinc-500 line-through tabular-nums">
+                          {amountDue.toLocaleString()} ج.م
+                        </p>
+                      )}
+                      <p className="text-xl font-black text-amber-400 tabular-nums">
+                        {discountedAmountDue.toLocaleString()} ج.م
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-left">
-                    <p className="text-xl font-black text-amber-400 tabular-nums">
-                      {amountDue.toLocaleString()} ج.م
-                    </p>
+
+                  {/* Coupon Box */}
+                  <div className="pt-2 border-t border-white/10 space-y-1.5">
+                    <label className="block text-[11px] font-bold text-zinc-300">
+                      لديك كوبون خصم؟
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={signupCouponCode}
+                        onChange={(e) => {
+                          setSignupCouponCode(e.target.value.toUpperCase());
+                          setSignupCouponError(null);
+                        }}
+                        placeholder="ASWAN20"
+                        className="flex-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs font-mono text-white uppercase focus:border-amber-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={signupCouponLoading || !signupCouponCode.trim()}
+                        onClick={async () => {
+                          if (!signupCouponCode.trim()) return;
+                          setSignupCouponLoading(true);
+                          setSignupCouponError(null);
+                          try {
+                            const r = await fetch("/api/platform-config", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "validate-coupon",
+                                code: signupCouponCode.trim(),
+                                targetPlan: plan,
+                              }),
+                            });
+                            const d = await r.json();
+                            if (!r.ok || !d.ok) {
+                              setSignupCouponApplied(null);
+                              setSignupCouponError(d.error || "كود الخصم غير صالح");
+                              return;
+                            }
+                            setSignupCouponApplied({
+                              code: d.code,
+                              discountType: d.discountType || "percent",
+                              discountPercent: d.discountPercent || 0,
+                              discountAmountEgp: d.discountAmountEgp || 0,
+                            });
+                          } catch {
+                            setSignupCouponError("تعذر التحقق من الكود");
+                          } finally {
+                            setSignupCouponLoading(false);
+                          }
+                        }}
+                        className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+                      >
+                        {signupCouponLoading ? "..." : "تطبيق"}
+                      </button>
+                    </div>
+                    {signupCouponError && (
+                      <p className="text-[11px] font-bold text-rose-400">{signupCouponError}</p>
+                    )}
+                    {signupCouponApplied && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-300 tabular-nums">
+                        <span>
+                          ✓ كوبون <b>{signupCouponApplied.code}</b> — خصم{" "}
+                          {(amountDue - discountedAmountDue).toLocaleString()} ج.م
+                        </span>
+                        <span className="font-black">
+                          الإجمالي النهائي: {discountedAmountDue.toLocaleString()} ج.م
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

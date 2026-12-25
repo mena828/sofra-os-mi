@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanTier } from "@/lib/types";
 import {
@@ -28,6 +29,7 @@ import {
   DEFAULT_PLATFORM_PLANS,
   KillSwitches,
   LandingCmsConfig,
+  PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
   SupportTicket,
@@ -71,6 +73,18 @@ import {
   Sliders,
   MessageSquare,
   RotateCcw,
+  MapPin,
+  LocateFixed,
+  Phone,
+  User,
+  MessageCircle,
+  Clock,
+  Zap,
+  Printer,
+  Truck,
+  Monitor,
+  ChefHat,
+  Info,
 } from "lucide-react";
 
 type AdminTab =
@@ -94,6 +108,8 @@ interface AdminRestaurantRow {
   ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
+  loginMethod?: "google" | "email";
+  mustChangePassword?: boolean;
   featureOverrides?: {
     ai?: boolean;
     receipt?: boolean;
@@ -174,6 +190,7 @@ interface AdminSettings {
   paymentName?: string;
   allowRegistrations?: boolean;
   platformAnnouncement?: string;
+  billingProofRetentionDays?: number;
 }
 
 const PLAN_LABELS: Record<PlanTier, { label: string; color: string }> = {
@@ -215,7 +232,18 @@ function playFounderOrbSound() {
 }
 
 export default function SuperAdminPage() {
+  const router = useRouter();
   const [authed, setAuthed] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [gpsGateStatus, setGpsGateStatus] = useState<"idle" | "requesting" | "granted" | "blocked">("idle");
+  const [gpsPayload, setGpsPayload] = useState<{
+    lat: number;
+    lng: number;
+    accuracyMeters: number;
+    capturedAtIso: string;
+  } | null>(null);
+  const [gpsGateError, setGpsGateError] = useState<string | null>(null);
+  const gpsRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -255,17 +283,28 @@ export default function SuperAdminPage() {
   const [affiliates, setAffiliates] = useState<AffiliateRep[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [abuseLogs, setAbuseLogs] = useState<Array<{ id: string; timestamp: number; tenantSlug: string; type: string; details: string }>>([]);
+  const [securityEvents, setSecurityEvents] = useState<
+    Array<{ id: string; tenant_slug: string | null; event_type: string; details: string | null; created_at: string }>
+  >([]);
+  const [secEventFilter, setSecEventFilter] = useState<string>("all");
+  const [tempPasswordModal, setTempPasswordModal] = useState<{
+    restaurantName: string;
+    tempPassword: string;
+    ownerEmail?: string;
+    ownerPhone?: string;
+  } | null>(null);
+  const [supportActionLoading, setSupportActionLoading] = useState<string | null>(null);
   const [archivedTenants, setArchivedTenants] = useState<TenantArchiveEntry[]>([]);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [killSwitches, setKillSwitches] = useState<KillSwitches>(DEFAULT_KILL_SWITCHES);
   const [graceDays, setGraceDays] = useState(3);
   const [landingCms, setLandingCms] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
-  const [announcementType, setAnnouncementType] = useState<"feature" | "maintenance">("feature");
+  const [landingCmsDraft, setLandingCmsDraft] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
+  const [hasLandingRollback, setHasLandingRollback] = useState(false);
+  const [broadcasts, setBroadcasts] = useState<PlatformBroadcast[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [cleaningDb, setCleaningDb] = useState(false);
   const [compressingSlug, setCompressingSlug] = useState<string | null>(null);
-  const [broadcastInput, setBroadcastInput] = useState("");
-  const [broadcastSaving, setBroadcastSaving] = useState(false);
 
   // Settings PIN Gate
   const [settingsUnlocked, setSettingsUnlocked] = useState(false);
@@ -404,14 +443,21 @@ export default function SuperAdminPage() {
   }, [pinLockUntil]);
 
   const fetchDashboard = useCallback(
-    async (u = username, p = password, silent = false) => {
+    async (_u = username, _p = password, silent = false) => {
       if (!silent) setLoading(true);
       try {
         const res = await fetch("/api/admin", {
-          headers: { "x-admin-user": u, "x-admin-pass": p },
+          credentials: "same-origin",
           cache: "no-store",
         });
         if (res.status === 401) {
+          try {
+            sessionStorage.removeItem("sofra_admin_active");
+            sessionStorage.removeItem("sofra_super_admin_creds");
+            localStorage.removeItem("sofra_super_admin_creds");
+          } catch {
+            // ignore
+          }
           setAuthed(false);
           return "stop" as const;
         }
@@ -437,12 +483,15 @@ export default function SuperAdminPage() {
         if (data.affiliates) setAffiliates(data.affiliates);
         if (data.auditLogs) setAuditLogs(data.auditLogs);
         if (data.abuseLogs) setAbuseLogs(data.abuseLogs);
+        if (data.securityEvents) setSecurityEvents(data.securityEvents);
         if (data.archivedTenants) setArchivedTenants(data.archivedTenants);
         if (data.platformPlans) setPlatformPlans(data.platformPlans);
         if (data.killSwitches) setKillSwitches(data.killSwitches);
         if (typeof data.graceDays === "number") setGraceDays(data.graceDays);
         if (data.landingCms) setLandingCms(data.landingCms);
-        if (data.adminSettings?.announcementType) setAnnouncementType(data.adminSettings.announcementType);
+        if (data.landingCmsDraft) setLandingCmsDraft(data.landingCmsDraft);
+        setHasLandingRollback(Boolean(data.hasLandingRollback));
+        if (Array.isArray(data.broadcasts)) setBroadcasts(data.broadcasts);
         if (data.adminSettings && !silent) {
           setEditUser(data.adminSettings.username || "");
           setEditAvatar(data.adminSettings.ownerAvatarUrl || "");
@@ -457,7 +506,6 @@ export default function SuperAdminPage() {
           setEditInstapay(data.adminSettings.instapayHandle || "");
           setEditPayName(data.adminSettings.paymentName || OWNER_NAME_AR);
           setAllowRegs(data.adminSettings.allowRegistrations !== false);
-          setBroadcastInput(data.adminSettings.platformAnnouncement || "");
         }
         setAuthed(true);
       } finally {
@@ -468,34 +516,45 @@ export default function SuperAdminPage() {
   );
 
   const submitAdminGoogleToken = useCallback(
-    async (accessToken: string) => {
+    async (
+      accessToken: string,
+      gpsOverride?: { lat: number; lng: number; accuracyMeters: number; capturedAtIso: string } | null
+    ) => {
       setAuthError(null);
       setLoading(true);
       try {
         const res = await fetch("/api/admin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "google-login", accessToken }),
+          body: JSON.stringify({
+            action: "google-login",
+            accessToken,
+            clientGps: gpsOverride ?? gpsPayload ?? undefined,
+          }),
         });
         const data = await res.json();
-        if (!res.ok || !data.ok || !data.token || !data.username) {
+        if (!res.ok || !data.ok || !data.username) {
           setAuthError(data.error || "هذا الحساب غير مصرح له بدخول لوحة المطور");
           return;
         }
         setUsername(data.username);
-        setPassword(data.token);
-        sessionStorage.setItem(
-          "sofra_super_admin_creds",
-          JSON.stringify({ u: data.username, p: data.token })
-        );
-        await fetchDashboard(data.username, data.token);
+        setPassword("");
+        try {
+          sessionStorage.removeItem("sofra_super_admin_creds");
+          localStorage.removeItem("sofra_super_admin_creds");
+          sessionStorage.removeItem("sofra_admin_pending_gps");
+          sessionStorage.setItem("sofra_admin_active", "1");
+        } catch {
+          // ignore
+        }
+        await fetchDashboard(data.username, "");
       } catch {
         setAuthError("تعذر التحقق من حساب Google");
       } finally {
         setLoading(false);
       }
     },
-    [fetchDashboard]
+    [fetchDashboard, gpsPayload]
   );
 
   const handleGoogleAdminLogin = () => {
@@ -511,6 +570,9 @@ export default function SuperAdminPage() {
     }
     try {
       sessionStorage.setItem("sofra_admin_google_pending", "1");
+      if (gpsPayload) {
+        sessionStorage.setItem("sofra_admin_pending_gps", JSON.stringify(gpsPayload));
+      }
     } catch {
       // ignore
     }
@@ -519,6 +581,12 @@ export default function SuperAdminPage() {
       redirectTo
     )}`;
   };
+
+  useEffect(() => {
+    return () => {
+      if (gpsRedirectTimerRef.current) clearTimeout(gpsRedirectTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const hash = window.location.hash;
@@ -532,31 +600,40 @@ export default function SuperAdminPage() {
         }
         const pending = sessionStorage.getItem("sofra_admin_google_pending");
         sessionStorage.removeItem("sofra_admin_google_pending");
+        let restoredGps: { lat: number; lng: number; accuracyMeters: number; capturedAtIso: string } | null = null;
+        try {
+          const rawGps = sessionStorage.getItem("sofra_admin_pending_gps");
+          if (rawGps) restoredGps = JSON.parse(rawGps);
+        } catch {
+          // ignore
+        }
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
         if (pending) {
-          submitAdminGoogleToken(token);
+          if (restoredGps) {
+            setGpsPayload(restoredGps);
+            setGpsGateStatus("granted");
+          }
+          submitAdminGoogleToken(token, restoredGps).finally(() => setCheckingSession(false));
           return;
         }
       }
     }
 
-    const saved = sessionStorage.getItem("sofra_super_admin_creds");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.u && parsed.p) {
-          setUsername(parsed.u);
-          setPassword(parsed.p);
-          fetchDashboard(parsed.u, parsed.p);
-        }
-      } catch {
-        // ignore
-      }
+    try {
+      sessionStorage.removeItem("sofra_super_admin_creds");
+      localStorage.removeItem("sofra_super_admin_creds");
+    } catch {
+      // ignore
+    }
+    if (sessionStorage.getItem("sofra_admin_active") === "1") {
+      fetchDashboard("", "").finally(() => setCheckingSession(false));
+    } else {
+      setCheckingSession(false);
     }
   }, [fetchDashboard, submitAdminGoogleToken]);
 
   useEffect(() => {
-    if (!authed || !username || !password) return;
+    if (!authed) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
@@ -637,6 +714,40 @@ export default function SuperAdminPage() {
     };
   }, [authed, username, password, fetchDashboard]);
 
+  const handleRequestGpsGate = () => {
+    setGpsGateError(null);
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsGateStatus("blocked");
+      setGpsGateError("خدمة تحديد الموقع غير مدعومة في هذا المتصفح.");
+      gpsRedirectTimerRef.current = setTimeout(() => router.replace("/"), 2500);
+      return;
+    }
+    setGpsGateStatus("requesting");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsPayload({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracyMeters: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0,
+          capturedAtIso: new Date().toISOString(),
+        });
+        setGpsGateStatus("granted");
+      },
+      (err) => {
+        setGpsGateStatus("blocked");
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsGateError("تم رفض إذن الموقع الجغرافي. الوصول إلى لوحة المطور محظور بدون توثيق الموقع.");
+        } else if (err.code === err.TIMEOUT) {
+          setGpsGateError("انتهت مهلة تحديد الموقع الجغرافي. تعذر المتابعة.");
+        } else {
+          setGpsGateError("تعذر الحصول على الموقع الجغرافي حالياً.");
+        }
+        gpsRedirectTimerRef.current = setTimeout(() => router.replace("/"), 2600);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -645,18 +756,27 @@ export default function SuperAdminPage() {
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "login", username: username.trim(), password }),
+        body: JSON.stringify({
+          action: "login",
+          username: username.trim(),
+          password,
+          clientGps: gpsPayload ?? undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         setAuthError(data.error || "بيانات الدخول غير صحيحة");
         return;
       }
-      sessionStorage.setItem(
-        "sofra_super_admin_creds",
-        JSON.stringify({ u: username.trim(), p: password })
-      );
-      await fetchDashboard(username.trim(), password);
+      try {
+        sessionStorage.removeItem("sofra_super_admin_creds");
+        localStorage.removeItem("sofra_super_admin_creds");
+        sessionStorage.setItem("sofra_admin_active", "1");
+      } catch {
+        // ignore
+      }
+      setPassword("");
+      await fetchDashboard(username.trim(), "");
     } finally {
       setLoading(false);
     }
@@ -671,8 +791,6 @@ export default function SuperAdminPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
         },
         body: JSON.stringify({ action: "test-ai-providers" }),
       });
@@ -694,8 +812,6 @@ export default function SuperAdminPage() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-user": username,
-        "x-admin-pass": password,
       },
       body: JSON.stringify({ action: "verify-pin", pin: pinInput.trim() }),
     });
@@ -734,8 +850,6 @@ export default function SuperAdminPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
         },
         body: JSON.stringify({ message: q, history: aiMessages }),
       });
@@ -825,6 +939,7 @@ export default function SuperAdminPage() {
       addMonths?: number;
       setDays?: number;
       adjustDays?: number;
+      setEndsAtIso?: string;
     }
   ) => {
     setRestaurants((prev) =>
@@ -834,6 +949,9 @@ export default function SuperAdminPage() {
         let nextEndsAt: number | null | undefined = r.subscriptionEndsAt;
         if (nextPlan === "free") {
           nextEndsAt = null;
+        } else if (typeof patch.setEndsAtIso === "string" && patch.setEndsAtIso.trim()) {
+          const parsed = Date.parse(patch.setEndsAtIso);
+          if (Number.isFinite(parsed)) nextEndsAt = parsed;
         } else if (typeof patch.setDays === "number") {
           nextEndsAt = Date.now() + Math.max(0, patch.setDays) * 86400000;
         } else if (typeof patch.adjustDays === "number") {
@@ -880,8 +998,6 @@ export default function SuperAdminPage() {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-user": username,
-        "x-admin-pass": password,
       },
       body: JSON.stringify({ slug, ...patch }),
     });
@@ -900,8 +1016,6 @@ export default function SuperAdminPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
         },
         body: JSON.stringify({ action: "soft-delete", slug: targetSlug }),
       });
@@ -923,8 +1037,6 @@ export default function SuperAdminPage() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-user": username,
-        "x-admin-pass": password,
       },
       body: JSON.stringify(payload),
     });
@@ -937,49 +1049,31 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleCleanupDb = async () => {
+  const handleCompactAll = async () => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`هل تريد ضغط وتنظيف جميع المطاعم (${restaurants.length}) وإيصالات التحويل المنتهية الآن؟`)
+    ) {
+      return;
+    }
     setCleaningDb(true);
     try {
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
         },
-        body: JSON.stringify({ action: "cleanup-db" }),
+        body: JSON.stringify({ action: "compact-all" }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
         showToast(
-          `تم فحص وتنظيف الداتابيز (تالف: ${data.stats?.deletedCorrupt || 0} • مضغوط: ${data.stats?.trimmedTenants || 0}) ✓`
+          `تم ضغط الكل (مضغوط: ${data.stats?.trimmedTenants || 0} • تالف: ${data.stats?.deletedCorrupt || 0} • إيصالات منظفة: ${data.stats?.proofsCleaned || 0})`
         );
         fetchDashboard(username, password, true);
       }
     } finally {
       setCleaningDb(false);
-    }
-  };
-
-  const handleBroadcast = async (text: string) => {
-    setBroadcastSaving(true);
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
-        },
-        body: JSON.stringify({ action: "broadcast", announcement: text }),
-      });
-      if (res.ok) {
-        setBroadcastInput(text);
-        showToast(text ? "تم نشر الإعلان لكل المطاعم لحظياً ✓" : "تم إيقاف الإعلان ✓");
-        fetchDashboard(username, password, true);
-      }
-    } finally {
-      setBroadcastSaving(false);
     }
   };
 
@@ -990,8 +1084,6 @@ export default function SuperAdminPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
         },
         body: JSON.stringify({ action: "compress-tenant", slug }),
       });
@@ -1089,8 +1181,6 @@ export default function SuperAdminPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-user": username,
-          "x-admin-pass": password,
         },
         body: JSON.stringify({
           action: "update-creds",
@@ -1113,14 +1203,18 @@ export default function SuperAdminPage() {
       });
       if (res.ok) {
         const nextU = editUser.trim() || username;
-        const nextP = editPass || password;
         setUsername(nextU);
-        setPassword(nextP);
+        setPassword("");
         setEditPass("");
         setEditNewPin("");
-        sessionStorage.setItem("sofra_super_admin_creds", JSON.stringify({ u: nextU, p: nextP }));
+        try {
+          sessionStorage.removeItem("sofra_super_admin_creds");
+          sessionStorage.setItem("sofra_admin_active", "1");
+        } catch {
+          // ignore
+        }
         showToast("تم حفظ إعدادات المطور والأمان بنجاح ✓");
-        await fetchDashboard(nextU, nextP, true);
+        await fetchDashboard(nextU, "", true);
       }
     } finally {
       setSavingSettings(false);
@@ -1143,8 +1237,122 @@ export default function SuperAdminPage() {
     );
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("sofra_super_admin_creds");
+  const handleSendOwnerResetCode = async (slug: string, nameAr: string) => {
+    setSupportActionLoading(`rst-${slug}`);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "send-owner-reset-code", slug }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || "تعذر إرسال كود إعادة التعيين");
+        return;
+      }
+      showToast(
+        data.devCode
+          ? `تم توليد كود التعيين (${data.devCode}) — وضع التطوير`
+          : `تم إرسال كود إعادة التعيين إلى ${data.ownerEmail} (${nameAr}) ✓`
+      );
+      await fetchDashboard(undefined, undefined, true);
+    } finally {
+      setSupportActionLoading(null);
+    }
+  };
+
+  const handleGenerateOwnerTempPassword = async (slug: string) => {
+    setSupportActionLoading(`tmp-${slug}`);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "generate-owner-temp-password", slug }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.tempPassword) {
+        showToast(data.error || "تعذر توليد كلمة المرور المؤقتة");
+        return;
+      }
+      setTempPasswordModal({
+        restaurantName: data.restaurantName || slug,
+        tempPassword: data.tempPassword,
+        ownerEmail: data.ownerEmail || "",
+        ownerPhone: data.ownerPhone || "",
+      });
+      await fetchDashboard(undefined, undefined, true);
+    } finally {
+      setSupportActionLoading(null);
+    }
+  };
+
+  const getFilteredSecurityEvents = () => {
+    if (secEventFilter === "all") return securityEvents;
+    if (secEventFilter === "admin_login") {
+      return securityEvents.filter((ev) => ev.event_type.startsWith("admin_"));
+    }
+    return securityEvents.filter((ev) => ev.event_type === secEventFilter);
+  };
+
+  const sanitizeCsvCell = (val: unknown): string => {
+    const raw = String(val ?? "").replace(/\r?\n/g, " ");
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  const handleExportSecurityCsv = () => {
+    const rows = getFilteredSecurityEvents();
+    const header = ["id", "created_at_cairo", "event_type", "tenant_slug", "details"].join(",");
+    const lines = rows.map((ev) => {
+      const cairoTime = new Date(ev.created_at).toLocaleString("en-GB", {
+        timeZone: "Africa/Cairo",
+        hour12: false,
+      });
+      return [
+        sanitizeCsvCell(ev.id),
+        sanitizeCsvCell(cairoTime),
+        sanitizeCsvCell(ev.event_type),
+        sanitizeCsvCell(ev.tenant_slug || ""),
+        sanitizeCsvCell(ev.details || ""),
+      ].join(",");
+    });
+    const blob = new Blob(["\uFEFF" + [header, ...lines].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sofra-security-events-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportSecurityJson = () => {
+    const rows = getFilteredSecurityEvents();
+    const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sofra-security-events-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleLogout = async () => {
+    try {
+      sessionStorage.removeItem("sofra_super_admin_creds");
+      sessionStorage.removeItem("sofra_admin_active");
+      localStorage.removeItem("sofra_super_admin_creds");
+      await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" }),
+      });
+    } catch {
+      // ignore
+    }
     setAuthed(false);
     setSettingsUnlocked(false);
     setPassword("");
@@ -1181,19 +1389,41 @@ export default function SuperAdminPage() {
 
   if (!authed) {
     return (
-      <div className="min-h-screen bg-[#05070B] text-zinc-100 flex flex-col items-center justify-center p-4 relative overflow-hidden">
-        {/* Security Grid Background */}
+      <div className="min-h-screen bg-[#040807] text-zinc-100 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+        <style>{`
+          @keyframes sofraOrbDriftA {
+            0%, 100% { transform: translate3d(-4%, -2%, 0) scale(1); opacity: 0.72; }
+            50% { transform: translate3d(5%, 4%, 0) scale(1.08); opacity: 0.95; }
+          }
+          @keyframes sofraOrbDriftB {
+            0%, 100% { transform: translate3d(4%, 3%, 0) scale(1.04); opacity: 0.65; }
+            50% { transform: translate3d(-5%, -4%, 0) scale(0.96); opacity: 0.9; }
+          }
+          @keyframes sofraGridShimmer {
+            0%, 100% { opacity: 0.045; }
+            50% { opacity: 0.085; }
+          }
+          .sofra-orb-a { animation: sofraOrbDriftA 18s ease-in-out infinite; will-change: transform, opacity; }
+          .sofra-orb-b { animation: sofraOrbDriftB 22s ease-in-out infinite; will-change: transform, opacity; }
+          .sofra-grid-shimmer { animation: sofraGridShimmer 10s ease-in-out infinite; will-change: opacity; }
+          @media (prefers-reduced-motion: reduce) {
+            .sofra-orb-a, .sofra-orb-b, .sofra-grid-shimmer { animation: none !important; }
+          }
+        `}</style>
+
+        {/* Animated Executive Grid & Emerald/Gold Ambient Orbs */}
         <div
-          className="pointer-events-none fixed inset-0 opacity-[0.04]"
+          className="pointer-events-none fixed inset-0 sofra-grid-shimmer"
           style={{
             backgroundImage:
-              "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
-            backgroundSize: "36px 36px",
+              "linear-gradient(to right, rgba(255,255,255,0.65) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.65) 1px, transparent 1px)",
+            backgroundSize: "38px 38px",
           }}
         />
-        <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-amber-500/12 blur-[120px]" />
-          <div className="absolute bottom-0 right-10 h-72 w-72 rounded-full bg-rose-500/10 blur-[130px]" />
+        <div className="pointer-events-none fixed inset-0 overflow-hidden">
+          <div className="sofra-orb-a absolute -top-28 left-1/3 h-96 w-96 rounded-full bg-emerald-500/15 blur-[120px]" />
+          <div className="sofra-orb-b absolute -bottom-24 right-1/4 h-88 w-88 rounded-full bg-amber-400/14 blur-[125px]" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-72 w-72 rounded-full bg-emerald-900/15 blur-[110px]" />
         </div>
 
         {/* Restricted Access Top Badge */}
@@ -1203,8 +1433,8 @@ export default function SuperAdminPage() {
         </div>
 
         {/* Glowing Border Wrapper */}
-        <div className="relative w-full max-w-md rounded-3xl p-[1px] bg-gradient-to-br from-amber-400/45 via-white/20 to-amber-500/35 shadow-[0_32px_90px_rgba(0,0,0,0.85),0_0_32px_rgba(245,158,11,0.14)]">
-          <div className="w-full rounded-[23px] bg-[#0A0D14]/95 backdrop-blur-2xl p-6 sm:p-8 space-y-6">
+        <div className="relative w-full max-w-md rounded-3xl p-[1px] bg-gradient-to-br from-emerald-400/40 via-amber-300/35 to-amber-500/40 shadow-[0_32px_90px_rgba(0,0,0,0.85),0_0_36px_rgba(16,185,129,0.12)]">
+          <div className="w-full rounded-[23px] bg-[#080D0C]/92 backdrop-blur-xl p-6 sm:p-8 space-y-6">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
                 <SofraBrandLogo className="h-12 w-12" />
@@ -1231,8 +1461,58 @@ export default function SuperAdminPage() {
               </Link>
             </div>
 
-          {!recoverMode ? (
+          {checkingSession ? (
+            <div className="py-8 flex flex-col items-center justify-center gap-3 text-center">
+              <RefreshCw className="h-6 w-6 text-emerald-400 animate-spin" />
+              <p className="text-xs font-bold text-zinc-300">جاري التحقق من الجلسة النشطة...</p>
+            </div>
+          ) : gpsGateStatus !== "granted" ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/35 p-5 space-y-3 text-center">
+                <div className="mx-auto h-12 w-12 rounded-2xl border border-amber-400/35 bg-gradient-to-br from-emerald-500/20 to-amber-500/20 flex items-center justify-center text-amber-300 shadow-[0_0_24px_rgba(16,185,129,0.2)]">
+                  <LocateFixed className="h-6 w-6" />
+                </div>
+                <h2 className="text-base font-black text-white">
+                  التحقق الإلزامي من الموقع الجغرافي
+                </h2>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  تُرسل الإحداثيات فقط مع تنبيهات أمان تسجيل الدخول لتوثيق الجلسة وحماية حساب المالك.
+                </p>
+              </div>
+
+              {gpsGateStatus === "blocked" ? (
+                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 space-y-2 text-center">
+                  <p className="text-xs font-black text-rose-300">
+                    {gpsGateError || "تم حظر الوصول لعدم تفعيل الموقع الجغرافي."}
+                  </p>
+                  <p className="text-[11px] text-zinc-300 leading-relaxed">
+                    لإعادة التفعيل: اضغط على أيقونة القفل 🔒 بجانب رابط الموقع في شريط العنوان واسمح بإذن الموقع (Location)، ثم أعد فتح الصفحة. جاري التحويل...
+                  </p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={gpsGateStatus === "requesting"}
+                  onClick={handleRequestGpsGate}
+                  className="w-full rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-amber-400 py-3.5 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-500/20 hover:brightness-110 transition flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  <MapPin className="h-4 w-4" />
+                  <span>
+                    {gpsGateStatus === "requesting"
+                      ? "جاري تحديد الموقع..."
+                      : "تفعيل الموقع والمتابعة"}
+                  </span>
+                </button>
+              )}
+            </div>
+          ) : !recoverMode ? (
             <form onSubmit={handleLogin} className="space-y-4">
+              {gpsPayload && (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                  <MapPin className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>تم توثيق الموقع — دقة ±{Math.round(gpsPayload.accuracyMeters)} م</span>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-bold text-zinc-300 block mb-1.5">اسم المستخدم</label>
                 <input
@@ -1292,14 +1572,6 @@ export default function SuperAdminPage() {
                   <ShieldCheck className="h-3 w-3" />
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setRecoverMode(true)}
-                className="w-full text-center text-xs font-bold text-amber-300/90 hover:text-amber-200 py-1 transition"
-              >
-                نسيت اليوزر أو الباسورد؟ استرداد بمفتاح المالك / الـ GPS
-              </button>
             </form>
           ) : (
             <form onSubmit={handleRecover} className="space-y-3.5">
@@ -1378,10 +1650,10 @@ export default function SuperAdminPage() {
   const navItems: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: "overview", label: "نظرة عامة والأنظمة", shortLabel: "الرئيسية", icon: LayoutDashboard },
     { id: "restaurants", label: `المطاعم المسجلة (${restaurants.length})`, shortLabel: "المطاعم", icon: Store },
+    { id: "subscriptions", label: "تعديل مدد الاشتراكات", shortLabel: "المدد", icon: Crown },
     { id: "finance", label: `المالية والتحويلات (${financeData.pendingBillingCount})`, shortLabel: "المالية", icon: Coins },
     { id: "plans", label: "الباقات والـ Kill Switch", shortLabel: "الباقات", icon: Sliders },
-    { id: "subscriptions", label: "تعديل مدد الاشتراكات", shortLabel: "المدد", icon: Crown },
-    { id: "support", label: `الدعم والبث والمندوبين`, shortLabel: "الدعم", icon: MessageSquare },
+    { id: "support", label: "الدعم والبث والمندوبين", shortLabel: "الدعم", icon: MessageSquare },
     { id: "archive", label: `الأرشيف والتدقيق (${archivedTenants.length})`, shortLabel: "الأرشيف", icon: RotateCcw },
     { id: "settings", label: "إعدادات المطور والأمان", shortLabel: "الأمان", icon: ShieldCheck },
   ];
@@ -1630,12 +1902,12 @@ export default function SuperAdminPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={handleCleanupDb}
+                        onClick={handleCompactAll}
                         disabled={cleaningDb}
                         className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 text-[10px] font-black text-amber-300 hover:bg-amber-500/20 transition"
                       >
-                        <RefreshCw className={`h-3 w-3 ${cleaningDb ? "animate-spin" : ""}`} />
-                        <span>{cleaningDb ? "جاري التنظيف..." : "تنظيف وضغط الداتابيز"}</span>
+                        <Database className={`h-3 w-3 ${cleaningDb ? "animate-spin" : ""}`} />
+                        <span>{cleaningDb ? "جاري ضغط الكل..." : "ضغط الكل الآن"}</span>
                       </button>
                       <span className="w-fit inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 text-[10px] font-black text-emerald-300">
                         <LivePulseDot size="sm" />
@@ -1776,69 +2048,26 @@ export default function SuperAdminPage() {
                   </div>
                 </section>
 
-                {/* Global Broadcast Banner Control */}
-                <section className="rounded-2xl border border-amber-400/25 border-t-amber-300/35 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-6 space-y-4 shadow-[0_18px_45px_rgba(0,0,0,0.4)]">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                      <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
-                        <Megaphone className="h-4 w-4 text-amber-400" />
-                        <span>بث إعلان مباشر لكل المطاعم (Global Broadcast)</span>
-                      </h2>
-                      <p className="text-xs text-zinc-400 mt-0.5">
-                        أي رسالة تكتبها هنا بتظهر فوراً كشريط علوي في لوحة تحكم جميع المطاعم على المنصة.
-                      </p>
-                    </div>
-                    {settings?.platformAnnouncement && (
-                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-[10px] font-black text-emerald-300">
-                        ● الإعلان منشور حالياً
-                      </span>
-                    )}
+                {/* Unified Broadcast Status Summary */}
+                <section className="rounded-2xl border border-amber-400/25 border-t-amber-300/35 bg-[#0A0D14]/90 backdrop-blur-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_18px_45px_rgba(0,0,0,0.4)]">
+                  <div className="space-y-1">
+                    <h2 className="text-sm sm:text-base font-black flex items-center gap-2 text-white">
+                      <Megaphone className="h-4 w-4 text-amber-400" />
+                      <span>البث العام الذكي (مؤقت وموجه)</span>
+                    </h2>
+                    <p className="text-xs text-zinc-400">
+                      {broadcasts.length > 0
+                        ? `يوجد حالياً ${broadcasts.length} بث نشط يظهر للمطاعم المستهدفة.`
+                        : "لا توجد بثوث نشطة حالياً — يمكنك نشر بث محدد بالمدة والجمهور من تبويب الدعم والبث."}
+                    </p>
                   </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      "🚀 تحديث جديد متاح الآن في سُفرة — سرعة وأداء أعلى!",
-                      "🎁 عرض خاص: خصم 20% عند تجديد باقة PRO أو ULTRA لمدة 48 ساعة",
-                      "⚠️ صيانة سحابية خفيفة مجدولة اليوم الساعة 4 فجراً لمدة 10 دقائق",
-                    ].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setBroadcastInput(preset)}
-                        className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-400/40 hover:text-amber-300 transition"
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-2 pl-0 sm:pl-16">
-                    <input
-                      type="text"
-                      value={broadcastInput}
-                      onChange={(e) => setBroadcastInput(e.target.value)}
-                      placeholder="اكتب نص الإعلان أو التنبيه هنا..."
-                      className="flex-1 rounded-xl border border-white/15 bg-black/55 px-4 py-2.5 text-xs sm:text-sm text-white outline-none focus:border-amber-400"
-                    />
-                    <button
-                      type="button"
-                      disabled={broadcastSaving}
-                      onClick={() => handleBroadcast(broadcastInput.trim())}
-                      className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-5 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                    >
-                      {broadcastSaving ? "جاري النشر..." : "نشر للجميع"}
-                    </button>
-                    {settings?.platformAnnouncement && (
-                      <button
-                        type="button"
-                        disabled={broadcastSaving}
-                        onClick={() => handleBroadcast("")}
-                        className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-black text-rose-300 hover:bg-rose-500/20 transition"
-                      >
-                        إيقاف البث
-                      </button>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("support")}
+                    className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    إدارة البث العام الذكي
+                  </button>
                 </section>
               </div>
             )}
@@ -1943,8 +2172,9 @@ export default function SuperAdminPage() {
                                   /{r.slug}
                                 </span>
                                 {r.atStarterLimit && (
-                                  <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-amber-300">
-                                    ⚡ سقف المجانية (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                                    <Zap className="h-3 w-3" />
+                                    سقف المجانية (
                                     {r.itemsCount >= (platformPlans.free?.maxItems || 15)
                                       ? `الأصناف ${r.itemsCount}/${platformPlans.free?.maxItems || 15}`
                                       : `الترابيزات ${r.tableCount || 0}/${platformPlans.free?.maxTables || 3}`}
@@ -1952,8 +2182,9 @@ export default function SuperAdminPage() {
                                   </span>
                                 )}
                                 {r.lifecycle?.inGracePeriod && (
-                                  <span className="rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 text-[10px] font-black text-rose-300">
-                                    ⏳ فترة سماح ({r.lifecycle.graceDaysLeft} يوم)
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 text-[10px] font-black text-rose-300">
+                                    <Clock className="h-3 w-3" />
+                                    فترة سماح ({r.lifecycle.graceDaysLeft} يوم)
                                   </span>
                                 )}
                               </div>
@@ -1967,8 +2198,9 @@ export default function SuperAdminPage() {
                                   </span>
                                 )}
                                 {r.isSuspended ? (
-                                  <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
-                                    ⛔ معلّق
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
+                                    <Ban className="h-3 w-3" />
+                                    معلّق
                                   </span>
                                 ) : (
                                   <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
@@ -2084,7 +2316,8 @@ export default function SuperAdminPage() {
                               onClick={() =>
                                 fetch("/api/admin", {
                                   method: "POST",
-                                  headers: { "Content-Type": "application/json", "x-admin-user": username, "x-admin-pass": password },
+                                  credentials: "same-origin",
+                                  headers: { "Content-Type": "application/json" },
                                   body: JSON.stringify({ action: "log-impersonation", slug: r.slug, targetScreen: "dashboard" }),
                                 }).catch(() => {})
                               }
@@ -2099,7 +2332,8 @@ export default function SuperAdminPage() {
                               onClick={() =>
                                 fetch("/api/admin", {
                                   method: "POST",
-                                  headers: { "Content-Type": "application/json", "x-admin-user": username, "x-admin-pass": password },
+                                  credentials: "same-origin",
+                                  headers: { "Content-Type": "application/json" },
                                   body: JSON.stringify({ action: "log-impersonation", slug: r.slug, targetScreen: "pos" }),
                                 }).catch(() => {})
                               }
@@ -2270,12 +2504,67 @@ export default function SuperAdminPage() {
                                 </span>
                               </div>
                               {(r.ownerName || r.ownerEmail || r.ownerPhone) && (
-                                <p className="text-[11px] text-zinc-400 font-mono" dir="ltr">
-                                  {r.ownerName ? `👤 ${r.ownerName} • ` : ""}
-                                  {r.ownerPhone ? `📱 ${r.ownerPhone}` : ""}{" "}
-                                  {r.ownerEmail ? `• ✉️ ${r.ownerEmail}` : ""}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+                                  {r.ownerName && (
+                                    <span className="inline-flex items-center gap-1 text-zinc-200 font-bold">
+                                      <User className="h-3 w-3 text-amber-400" />
+                                      <span>{r.ownerName}</span>
+                                    </span>
+                                  )}
+                                  {r.ownerPhone && (
+                                    <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
+                                      <Phone className="h-3 w-3 text-emerald-400" />
+                                      <span>{r.ownerPhone}</span>
+                                    </span>
+                                  )}
+                                  {r.ownerEmail && (
+                                    <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
+                                      <Mail className="h-3 w-3 text-sky-400" />
+                                      <span>{r.ownerEmail}</span>
+                                    </span>
+                                  )}
+                                  <span className="rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                                    {r.loginMethod === "google" ? "Google" : "Email"}
+                                  </span>
+                                  {r.mustChangePassword && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                                      <Clock className="h-2.5 w-2.5" />
+                                      مؤقتة
+                                    </span>
+                                  )}
+                                  {r.ownerPhone && (
+                                    <a
+                                      href={`https://wa.me/2${r.ownerPhone.replace(/\D/g, "").replace(/^0?/, "0")}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-300 hover:bg-emerald-500/25 transition"
+                                    >
+                                      <MessageCircle className="h-3 w-3" />
+                                      <span>واتساب</span>
+                                    </a>
+                                  )}
+                                </div>
                               )}
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  disabled={!r.ownerEmail || supportActionLoading === `rst-${r.slug}`}
+                                  onClick={() => handleSendOwnerResetCode(r.slug, r.nameAr)}
+                                  className="rounded-lg border border-sky-400/35 bg-sky-500/10 px-2.5 py-1 text-[10px] font-bold text-sky-300 hover:bg-sky-500/20 transition disabled:opacity-40"
+                                >
+                                  {supportActionLoading === `rst-${r.slug}` ? "جاري الإرسال..." : "إرسال كود إعادة تعيين"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={supportActionLoading === `tmp-${r.slug}`}
+                                  onClick={() => handleGenerateOwnerTempPassword(r.slug)}
+                                  className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/20 transition disabled:opacity-40"
+                                >
+                                  {supportActionLoading === `tmp-${r.slug}`
+                                    ? "جاري التوليد..."
+                                    : "توليد كلمة مرور مؤقتة لمرة واحدة"}
+                                </button>
+                              </div>
                               <div className="flex items-center gap-2 text-xs">
                                 <CalendarClock className="h-4 w-4 text-amber-400" />
                                 {r.plan === "free" ? (
@@ -2321,13 +2610,14 @@ export default function SuperAdminPage() {
                             <div className="flex flex-wrap gap-1.5">
                               {(
                                 [
-                                  { key: "receipt", label: "البون الحراري", defaultPlan: "growth" },
-                                  { key: "promos", label: "الكوبونات والـ AI", defaultPlan: "growth" },
-                                  { key: "delivery", label: "مناطق التوصيل", defaultPlan: "growth" },
-                                  { key: "kds", label: "شاشة المطبخ KDS", defaultPlan: "business" },
-                                  { key: "queue", label: "شاشة الانتظار TV", defaultPlan: "business" },
+                                  { key: "receipt", label: "البون الحراري", defaultPlan: "growth", icon: Printer },
+                                  { key: "promos", label: "الكوبونات والـ AI", defaultPlan: "growth", icon: Sparkles },
+                                  { key: "delivery", label: "مناطق التوصيل", defaultPlan: "growth", icon: Truck },
+                                  { key: "kds", label: "شاشة المطبخ KDS", defaultPlan: "business", icon: ChefHat },
+                                  { key: "queue", label: "شاشة الانتظار TV", defaultPlan: "business", icon: Monitor },
                                 ] as const
                               ).map((feat) => {
+                                const FeatIcon = feat.icon;
                                 const ov = r.featureOverrides?.[feat.key];
                                 const byPlan =
                                   feat.defaultPlan === "growth"
@@ -2343,13 +2633,21 @@ export default function SuperAdminPage() {
                                         featureOverrides: { [feat.key]: !isOn },
                                       })
                                     }
-                                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
                                       isOn
                                         ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                                         : "border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white"
                                     }`}
                                   >
-                                    {isOn ? "✓" : "🔒"} {feat.label}
+                                    <FeatIcon className="h-3 w-3 shrink-0" />
+                                    <span>{feat.label}</span>
+                                    <span
+                                      className={`inline-flex h-3.5 w-6 items-center rounded-full p-0.5 transition ${
+                                        isOn ? "bg-emerald-400 justify-end" : "bg-zinc-700 justify-start"
+                                      }`}
+                                    >
+                                      <span className="h-2.5 w-2.5 rounded-full bg-zinc-950" />
+                                    </span>
                                   </button>
                                 );
                               })}
@@ -2360,7 +2658,7 @@ export default function SuperAdminPage() {
                           {r.plan !== "free" && (
                             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-3 border-t border-white/10">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold text-zinc-300">تحديد عدد الأيام بالظبط:</span>
+                                <span className="text-xs font-bold text-zinc-300">تحديد المدة أو تاريخ الانتهاء:</span>
                                 <input
                                   type="number"
                                   min={0}
@@ -2368,9 +2666,9 @@ export default function SuperAdminPage() {
                                   onChange={(e) =>
                                     setCustomDaysInput((prev) => ({ ...prev, [r.slug]: e.target.value }))
                                   }
-                                  placeholder="مثلاً 7 أو 30"
+                                  placeholder="أيام"
                                   dir="ltr"
-                                  className="w-28 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs font-mono text-white outline-none focus:border-amber-400"
+                                  className="w-20 rounded-xl border border-white/15 bg-zinc-950 px-2.5 py-1.5 text-xs font-mono text-white outline-none focus:border-amber-400"
                                 />
                                 <button
                                   type="button"
@@ -2382,23 +2680,42 @@ export default function SuperAdminPage() {
                                     }
                                     handleUpdateRestaurant(r.slug, { setDays: parsed });
                                   }}
-                                  className="rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                                  className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                                 >
-                                  تثبيت المدة
+                                  تثبيت
                                 </button>
+                                <input
+                                  type="date"
+                                  dir="ltr"
+                                  defaultValue={
+                                    r.subscriptionEndsAt
+                                      ? new Date(r.subscriptionEndsAt).toISOString().slice(0, 10)
+                                      : ""
+                                  }
+                                  onChange={(e) => {
+                                    if (e.target.value) {
+                                      handleUpdateRestaurant(r.slug, {
+                                        setEndsAtIso: `${e.target.value}T23:59:59.000Z`,
+                                      });
+                                    }
+                                  }}
+                                  className="rounded-xl border border-white/15 bg-zinc-950 px-2.5 py-1.5 text-xs font-mono text-zinc-200 outline-none focus:border-amber-400"
+                                  title="تاريخ انتهاء الاشتراك"
+                                />
                               </div>
 
-                              <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:flex-wrap w-full xl:w-auto">
+                              <div className="flex flex-wrap items-center gap-1.5 w-full xl:w-auto">
                                 {[
-                                  { label: "-30 يوم", delta: -30, neg: true },
-                                  { label: "-7 أيام", delta: -7, neg: true },
-                                  { label: "-1 يوم", delta: -1, neg: true },
-                                  { label: "+1 يوم", delta: 1, neg: false },
-                                  { label: "+7 أيام", delta: 7, neg: false },
-                                  { label: "+30 يوم", delta: 30, neg: false },
+                                  { label: "30 يوم", delta: -30, neg: true },
+                                  { label: "7 أيام", delta: -7, neg: true },
+                                  { label: "1 يوم", delta: -1, neg: true },
+                                  { label: "7 أيام", delta: 7, neg: false },
+                                  { label: "30 يوم", delta: 30, neg: false },
+                                  { label: "3 شهور", delta: 90, neg: false },
+                                  { label: "سنة", delta: 365, neg: false },
                                 ].map((btn) => (
                                   <button
-                                    key={btn.label}
+                                    key={`${btn.neg ? "-" : "+"}${btn.label}`}
                                     type="button"
                                     onClick={() => handleUpdateRestaurant(r.slug, { adjustDays: btn.delta })}
                                     className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-black transition ${
@@ -2408,7 +2725,7 @@ export default function SuperAdminPage() {
                                     }`}
                                   >
                                     {btn.neg ? <Minus className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-                                    <span>{btn.label.replace(/^[+-]/, "")}</span>
+                                    <span>{btn.label}</span>
                                   </button>
                                 ))}
                               </div>
@@ -2428,12 +2745,39 @@ export default function SuperAdminPage() {
                 finance={financeData}
                 billingRequests={billingRequests}
                 coupons={coupons}
+                proofRetentionDays={settings?.billingProofRetentionDays ?? 7}
                 onReviewBilling={async (id, approve, rejectReason) => {
                   await adminPostAction(
                     { action: approve ? "approve-billing" : "reject-billing", id, rejectReason },
                     approve
-                      ? "تم اعتماد التحويل وتفعيل الباقة وحذف الصورة المؤقتة ✓"
-                      : "تم رفض الطلب وإخطار المطعم وحذف الصورة المؤقتة"
+                      ? "تم اعتماد التحويل وتفعيل الباقة ✓"
+                      : "تم رفض الطلب وإخطار المطعم"
+                  );
+                }}
+                onArchiveBilling={async (id) => {
+                  await adminPostAction({ action: "archive-billing", id }, "تم نقل الطلب إلى الأرشيف ✓");
+                }}
+                onRestoreBilling={async (id) => {
+                  await adminPostAction({ action: "restore-billing", id }, "تم استرجاع الطلب من الأرشيف ✓");
+                }}
+                onUndoBillingApproval={async (id) => {
+                  await adminPostAction(
+                    { action: "undo-billing-approval", id },
+                    "تم التراجع عن الاعتماد وإرجاع الطلب إلى معلّق ✓"
+                  );
+                }}
+                onSaveProofRetention={async (days) => {
+                  await adminPostAction(
+                    { action: "save-proof-retention", days },
+                    days === 0
+                      ? "تم ضبط الحذف الفوري لصور الإيصالات ✓"
+                      : `تم ضبط مدة الاحتفاظ بصور الإيصالات إلى ${days} أيام ✓`
+                  );
+                }}
+                onCleanupExpiredProofs={async () => {
+                  await adminPostAction(
+                    { action: "cleanup-expired-proofs" },
+                    "تم تنظيف صور الإيصالات المنتهية ✓"
                   );
                 }}
                 onSaveCoupons={async (nextCoupons) => {
@@ -2473,21 +2817,40 @@ export default function SuperAdminPage() {
                 tickets={supportTickets}
                 affiliates={affiliates}
                 landingCms={landingCms}
-                announcement={broadcastInput}
-                announcementType={announcementType}
+                landingCmsDraft={landingCmsDraft}
+                hasLandingRollback={hasLandingRollback}
+                broadcasts={broadcasts}
                 onReplyTicket={async (id, reply, close) => {
                   await adminPostAction({ action: "reply-ticket", id, reply, close }, "تم إرسال الرد للتذكرة ✓");
                 }}
-                onSendBroadcast={async (text, type) => {
-                  setBroadcastInput(text);
-                  setAnnouncementType(type);
+                onSendBroadcast={async (payload) => {
                   await adminPostAction(
-                    { action: "broadcast", announcement: text, announcementType: type },
-                    text ? "تم نشر البث العام بنجاح ✓" : "تم مسح البث العام ✓"
+                    {
+                      action: "broadcast",
+                      announcement: payload.message,
+                      announcementType: payload.type,
+                      audience: payload.audience,
+                      durationHours: payload.durationHours,
+                      durationMinutes: payload.durationMinutes,
+                      openEnded: payload.openEnded,
+                    },
+                    "تم نشر البث العام بنجاح"
                   );
                 }}
-                onSaveCms={async (cms) => {
-                  await adminPostAction({ action: "save-cms", landingCms: cms }, "تم حفظ محتوى الرئيسية ✓");
+                onDeleteBroadcast={async (id) => {
+                  await adminPostAction(
+                    { action: "delete-broadcast", id },
+                    "تم حذف وإيقاف البث عند الجميع"
+                  );
+                }}
+                onSaveCms={async (cms, mode) => {
+                  await adminPostAction(
+                    { action: "save-cms", landingCms: cms, mode },
+                    mode === "draft" ? "تم حفظ المسودة" : "تم نشر محتوى الرئيسية"
+                  );
+                }}
+                onRollbackCms={async () => {
+                  await adminPostAction({ action: "rollback-cms" }, "تم التراجع خطوة واحدة في محتوى الرئيسية");
                 }}
                 onSaveAffiliates={async (reps) => {
                   await adminPostAction({ action: "save-affiliates", affiliates: reps }, "تم تحديث قائمة المندوبين ✓");
@@ -2565,9 +2928,10 @@ export default function SuperAdminPage() {
                       <button
                         type="button"
                         onClick={() => setSettingsUnlocked(false)}
-                        className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white"
                       >
-                        قفل القسم 🔒
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>قفل القسم</span>
                       </button>
                     </div>
 
@@ -2671,7 +3035,7 @@ export default function SuperAdminPage() {
                                 : "bg-rose-500/20 border border-rose-500/40 text-rose-300"
                             }`}
                           >
-                            {allowRegs ? "تسجيل المطاعم الجديدة مفتوح ✓" : "تسجيل المطاعم مغلق ⛔"}
+                            {allowRegs ? "تسجيل المطاعم الجديدة مفتوح" : "تسجيل المطاعم مغلق"}
                           </button>
                         </div>
 
@@ -2780,8 +3144,6 @@ export default function SuperAdminPage() {
                                 method: "POST",
                                 headers: {
                                   "Content-Type": "application/json",
-                                  "x-admin-user": username,
-                                  "x-admin-pass": password,
                                 },
                                 body: JSON.stringify({ action: "test-email", email: editAlertEmail.trim() }),
                               });
@@ -2794,8 +3156,11 @@ export default function SuperAdminPage() {
                           </button>
                         </div>
                         {!health?.emailAlertsConfigured && (
-                          <p className="text-[11px] text-amber-300/90">
-                            💡 لإرسال الإيميل الفعلي أضف <code className="font-mono">RESEND_API_KEY</code> في إعدادات Vercel (مجاني 3,000 إيميل شهرياً).
+                          <p className="inline-flex items-center gap-1.5 text-[11px] text-amber-300/90">
+                            <Info className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              لإرسال الإيميل الفعلي أضف <code className="font-mono">RESEND_API_KEY</code> في إعدادات Vercel (مجاني 3,000 إيميل شهرياً).
+                            </span>
                           </p>
                         )}
                       </div>
@@ -2882,6 +3247,94 @@ export default function SuperAdminPage() {
                         </div>
                       )}
                     </div>
+
+                    {/* Central sofra_security_events Viewer + Formula-Safe Export */}
+                    <div className="rounded-xl border border-white/10 bg-black/45 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-xs font-black text-white flex items-center gap-2">
+                          <ShieldAlert className="h-4 w-4 text-sky-400" />
+                          <span>سجل الأحداث الأمنية المركزي (sofra_security_events)</span>
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleExportSecurityCsv}
+                            className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-black text-emerald-300 hover:bg-emerald-500/25 transition"
+                          >
+                            تصدير CSV
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleExportSecurityJson}
+                            className="rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 text-[11px] font-black text-sky-300 hover:bg-sky-500/25 transition"
+                          >
+                            تصدير JSON
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { id: "all", label: "الكل" },
+                          { id: "admin_login", label: "دخول المطور" },
+                          { id: "printer_fail", label: "أعطال الطابعة" },
+                          { id: "void_spike", label: "زيادة الإلغاءات" },
+                          { id: "cash_variance", label: "عجز/زيادة درج" },
+                          { id: "import_fail", label: "فشل الاستيراد" },
+                          { id: "password_reset", label: "إعادة تعيين كلمة السر" },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setSecEventFilter(f.id)}
+                            className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition ${
+                              secEventFilter === f.id
+                                ? "bg-amber-500 text-zinc-950"
+                                : "border border-white/10 bg-white/5 text-zinc-300 hover:text-white"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {getFilteredSecurityEvents().length === 0 ? (
+                        <p className="text-[11px] text-zinc-400">لا توجد أحداث أمنية مطابقة.</p>
+                      ) : (
+                        <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-lg border border-white/10">
+                          <table className="w-full text-right text-[11px]">
+                            <thead className="bg-white/5 text-zinc-400 sticky top-0">
+                              <tr>
+                                <th className="px-3 py-2 font-bold">الوقت (القاهرة)</th>
+                                <th className="px-3 py-2 font-bold">النوع</th>
+                                <th className="px-3 py-2 font-bold">المطعم</th>
+                                <th className="px-3 py-2 font-bold">التفاصيل</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                              {getFilteredSecurityEvents().map((ev) => (
+                                <tr key={ev.id} className="hover:bg-white/[0.03]">
+                                  <td className="px-3 py-2 font-mono text-[10px] text-zinc-400 whitespace-nowrap" dir="ltr">
+                                    {new Date(ev.created_at).toLocaleString("ar-EG", {
+                                      timeZone: "Africa/Cairo",
+                                    })}
+                                  </td>
+                                  <td className="px-3 py-2 font-mono font-bold text-amber-300 whitespace-nowrap" dir="ltr">
+                                    {ev.event_type}
+                                  </td>
+                                  <td className="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap" dir="ltr">
+                                    {ev.tenant_slug || "platform"}
+                                  </td>
+                                  <td className="px-3 py-2 text-zinc-300 break-all max-w-md" dir="ltr">
+                                    {ev.details || "-"}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
                   </>
                 )}
               </section>
@@ -2889,6 +3342,66 @@ export default function SuperAdminPage() {
           </motion.div>
         </main>
       </div>
+
+      {/* One-Time Temp Password Modal */}
+      {tempPasswordModal && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setTempPasswordModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#0d1017] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-amber-300">
+                كلمة مرور مؤقتة لمرة واحدة — {tempPasswordModal.restaurantName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTempPasswordModal(null)}
+                className="rounded-lg bg-white/5 px-2 py-1 text-xs text-zinc-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              يُعرض هذا الرمز <strong className="text-white">مرة واحدة فقط</strong> ولن يُخزن كنص صريح. سيُطلب من المالك تغيير كلمة المرور فور تسجيل الدخول.
+            </p>
+            <div className="rounded-xl border border-amber-400/30 bg-black/60 p-3 text-center font-mono text-lg font-black tracking-wider text-amber-300 select-all" dir="ltr">
+              {tempPasswordModal.tempPassword}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(tempPasswordModal.tempPassword);
+                  showToast("تم نسخ كلمة المرور المؤقتة ✓");
+                }}
+                className="flex-1 rounded-xl bg-amber-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+              >
+                نسخ كلمة المرور
+              </button>
+              {tempPasswordModal.ownerPhone && (
+                <a
+                  href={`https://wa.me/${
+                    tempPasswordModal.ownerPhone.replace(/\D/g, "").startsWith("0")
+                      ? "2" + tempPasswordModal.ownerPhone.replace(/\D/g, "")
+                      : tempPasswordModal.ownerPhone.replace(/\D/g, "")
+                  }?text=${encodeURIComponent(
+                    `مرحباً، تم إنشاء كلمة مرور مؤقتة لحساب مطعم ${tempPasswordModal.restaurantName} في سُفرة:\n${tempPasswordModal.tempPassword}\nيرجى تسجيل الدخول وتغييرها فوراً.`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex-1 rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2.5 text-center text-xs font-black text-emerald-300 hover:bg-emerald-500/25 transition"
+                >
+                  إرسال عبر واتساب
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sleek Frosted Glass 3D Founder AI Orb (Left Side) */}
       <div className="fixed bottom-28 lg:bottom-14 left-4 sm:left-6 z-50">

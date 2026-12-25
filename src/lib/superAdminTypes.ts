@@ -120,6 +120,23 @@ export interface PlatformCoupon {
   note?: string;
 }
 
+export interface BillingRequestMeta {
+  archived?: boolean;
+  archivedAt?: number;
+  archivedBy?: string;
+  previousStatus?: "pending" | "approved" | "rejected";
+  proofDeleteAfterIso?: string | null;
+  proofCleanedAt?: number | null;
+  preApprovalSnapshot?: {
+    plan: PlanTier;
+    subscriptionEndsAt?: number;
+    subscriptionMonths?: number;
+    couponCode?: string;
+  };
+  undoneAt?: number;
+  undoneBy?: string;
+}
+
 export interface BillingRequest {
   id: string;
   tenantSlug: string;
@@ -133,7 +150,7 @@ export interface BillingRequest {
   paymentMethod: "instapay" | "wallet";
   txRef: string;
   couponCode?: string;
-  /** Stored temporarily ONLY while status === "pending"; purged immediately on approve/reject */
+  /** Stored temporarily while pending or within configured proof retention window */
   screenshotTempDataUrl?: string;
   screenshotUrl?: string;
   screenshotPublicId?: string;
@@ -144,6 +161,13 @@ export interface BillingRequest {
   isLegacy?: boolean;
   createdAt: number;
   reviewedAt?: number;
+  /** Hydrated from adminState.billingMeta (no SQL schema changes) */
+  archived?: boolean;
+  archivedAt?: number;
+  proofDeleteAfterIso?: string | null;
+  proofCleanedAt?: number | null;
+  hasPreApprovalSnapshot?: boolean;
+  undoneAt?: number;
 }
 
 export interface SupportTicket {
@@ -167,6 +191,10 @@ export interface AffiliateRep {
   phone: string;
   commissionPercent: number;
   referredSlugs: string[];
+  payoutStatus?: "pending" | "paid";
+  /** Dynamically computed in /api/admin from approved non-demo paid invoices */
+  approvedConversions?: number;
+  earnedCommissionEgp?: number;
   createdAt: number;
 }
 
@@ -187,20 +215,50 @@ export interface AbuseLogEntry {
   details: string;
 }
 
+export type BroadcastType = "feature" | "maintenance" | "alert";
+export type BroadcastAudience = "managers" | "cashiers" | "all";
+
+export interface PlatformBroadcast {
+  id: string;
+  message: string;
+  type: BroadcastType;
+  audience: BroadcastAudience;
+  createdAt: number;
+  expiresAtIso: string | null;
+  createdBy?: string;
+}
+
+export type LandingSectionId = "demo" | "features" | "comparison" | "pricing" | "faq";
+
 export interface LandingCmsConfig {
   heroBadge: string;
   announcementText: string;
   announcementType: "feature" | "maintenance";
+  seasonalPromoText?: string;
+  seasonalPromoExpiresAt?: string;
   showcaseSlugs: string[];
   demoLinksEnabled: boolean;
+  hiddenSections?: LandingSectionId[];
+  sectionOrder?: LandingSectionId[];
+  seoTitle?: string;
+  seoDescription?: string;
+  ogImageUrl?: string;
+  updatedAt?: number;
 }
 
 export const DEFAULT_LANDING_CMS: LandingCmsConfig = {
   heroBadge: "منظومة المطاعم الذكية • 0% عمولة",
   announcementText: "",
   announcementType: "feature",
+  seasonalPromoText: "",
+  seasonalPromoExpiresAt: "",
   showcaseSlugs: ["nile-grill"],
   demoLinksEnabled: true,
+  hiddenSections: [],
+  sectionOrder: ["demo", "features", "comparison", "pricing", "faq"],
+  seoTitle: "سُفرة OS — منظومة المطاعم الذكية بدون عمولة",
+  seoDescription: "منيو QR 3D، كاشير سحابي، شاشة مطبخ KDS، وطلبات أونلاين بـ 0% عمولة.",
+  ogImageUrl: "",
 };
 
 export interface TenantUsageCounters {

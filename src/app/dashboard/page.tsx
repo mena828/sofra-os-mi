@@ -11,6 +11,7 @@ import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { QrStudioSection } from "@/components/QrStudioSection";
 import { useSofra } from "@/lib/store";
+import { hashManagerPin, isHashedManagerPin } from "@/lib/pinSecurity";
 import {
   DEV_WHATSAPP,
   DEV_WHATSAPP_INTL,
@@ -27,7 +28,11 @@ import {
   RestaurantConfig,
   StaffRole,
 } from "@/lib/types";
-import { DEFAULT_PLATFORM_PLANS, PlatformPlansMap } from "@/lib/superAdminTypes";
+import {
+  DEFAULT_PLATFORM_PLANS,
+  PlatformBroadcast,
+  PlatformPlansMap,
+} from "@/lib/superAdminTypes";
 import {
   LayoutDashboard,
   Palette,
@@ -71,6 +76,10 @@ import {
   Phone,
   Mail,
   UserCheck,
+  Bell,
+  Megaphone,
+  Wrench,
+  AlertTriangle,
 } from "lucide-react";
 
 type TabId =
@@ -197,6 +206,14 @@ export default function OwnerDashboardPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [managerPinDraft, setManagerPinDraft] = useState("");
+  const [managerPinSaved, setManagerPinSaved] = useState<string | null>(null);
+  const [credCurrentPass, setCredCurrentPass] = useState("");
+  const [credNewEmail, setCredNewEmail] = useState("");
+  const [credNewPass, setCredNewPass] = useState("");
+  const [credSaving, setCredSaving] = useState(false);
+  const [credError, setCredError] = useState<string | null>(null);
+  const [credMsg, setCredMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!mobileDrawerOpen) return;
@@ -470,14 +487,25 @@ export default function OwnerDashboardPage() {
     styleIdx: number;
   } | null>(null);
 
-  // Global Platform Broadcast Banner
+  // Global Platform Broadcast Banner & Notifications Inbox
   const [platformAnnouncement, setPlatformAnnouncement] = useState("");
   const [dismissedAnnouncement, setDismissedAnnouncement] = useState("");
+  const [platformBroadcasts, setPlatformBroadcasts] = useState<PlatformBroadcast[]>([]);
+  const [dismissedBroadcastIds, setDismissedBroadcastIds] = useState<string[]>([]);
+  const [broadcastTick, setBroadcastTick] = useState<number>(0);
+  const [inboxOpen, setInboxOpen] = useState(false);
 
   // Developer & Support Contact Modal
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportTopic, setSupportTopic] = useState("مشكلة فنية");
   const [supportNote, setSupportNote] = useState("");
+
+  React.useEffect(() => {
+    setBroadcastTick(Date.now());
+    if (!platformBroadcasts.some((b) => b.expiresAtIso)) return;
+    const t = setInterval(() => setBroadcastTick(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, [platformBroadcasts]);
 
   React.useEffect(() => {
     let disposed = false;
@@ -543,6 +571,9 @@ export default function OwnerDashboardPage() {
           return;
         }
         if (r.ok) backoffIdx = -1;
+        if (!disposed && Array.isArray(d?.broadcasts)) {
+          setPlatformBroadcasts(d.broadcasts);
+        }
         if (!disposed && typeof d?.platformAnnouncement === "string") {
           setPlatformAnnouncement(d.platformAnnouncement);
         }
@@ -1135,6 +1166,24 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
             <button
               type="button"
+              onClick={() => setInboxOpen(true)}
+              className="relative shrink-0 snap-start flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/20 transition whitespace-nowrap"
+              title="الرسائل والإشعارات"
+            >
+              <Bell className="h-3.5 w-3.5 text-amber-400" />
+              <span className="hidden sm:inline">الرسائل والإشعارات</span>
+              {(platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
+                (restaurant.directNotice?.message ? 1 : 0) +
+                (pendingUpgrade ? 1 : 0)) > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black text-zinc-950">
+                  {platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
+                    (restaurant.directNotice?.message ? 1 : 0) +
+                    (pendingUpgrade ? 1 : 0)}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setSupportOpen(true)}
               className="lg:hidden shrink-0 snap-start flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 transition whitespace-nowrap"
               title="تواصل مع المطور والدعم الفني"
@@ -1185,27 +1234,85 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       </header>
 
-      {platformAnnouncement && platformAnnouncement !== dismissedAnnouncement && (
-        <div className="mx-auto max-w-[1600px] px-3 sm:px-6 pt-3 no-print">
-          <div className="rounded-2xl border border-amber-400/45 bg-gradient-to-r from-amber-500/20 via-[#141722]/90 to-sky-500/15 backdrop-blur-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-[0_12px_35px_rgba(245,158,11,0.16)]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="shrink-0 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black text-zinc-950">
-                إعلان الإدارة
-              </span>
-              <p className="text-xs sm:text-sm font-bold text-white truncate sm:whitespace-normal">
-                {platformAnnouncement}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDismissedAnnouncement(platformAnnouncement)}
-              className="shrink-0 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:text-white transition"
+      {(() => {
+        const activeManagerBroadcasts = platformBroadcasts.filter((b) => {
+          if (b.audience !== "all" && b.audience !== "managers") return false;
+          if (!b.expiresAtIso) return true;
+          const exp = Date.parse(b.expiresAtIso);
+          return Number.isFinite(exp) && exp > broadcastTick;
+        });
+        const activeTop = activeManagerBroadcasts.find((b) => !dismissedBroadcastIds.includes(b.id));
+        const fallbackBanner =
+          activeManagerBroadcasts.length === 0 &&
+          platformAnnouncement &&
+          platformAnnouncement !== dismissedAnnouncement
+            ? {
+                id: "legacy",
+                message: platformAnnouncement,
+                type: "feature" as const,
+              }
+            : null;
+        const banner = activeTop || fallbackBanner;
+        if (!banner) return null;
+
+        const isMaint = banner.type === "maintenance";
+        const isAlert = banner.type === "alert";
+        return (
+          <div className="mx-auto max-w-[1600px] px-3 sm:px-6 pt-3 no-print">
+            <div
+              className={`rounded-2xl border backdrop-blur-2xl px-4 py-3 flex items-center justify-between gap-3 ${
+                isMaint
+                  ? "border-rose-400/45 bg-gradient-to-r from-rose-500/20 via-[#141722]/90 to-amber-500/10 shadow-[0_12px_35px_rgba(244,63,94,0.16)]"
+                  : isAlert
+                  ? "border-sky-400/45 bg-gradient-to-r from-sky-500/20 via-[#141722]/90 to-indigo-500/10 shadow-[0_12px_35px_rgba(56,189,248,0.16)]"
+                  : "border-amber-400/45 bg-gradient-to-r from-amber-500/20 via-[#141722]/90 to-sky-500/15 shadow-[0_12px_35px_rgba(245,158,11,0.16)]"
+              }`}
             >
-              إخفاء
-            </button>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black text-zinc-950 ${
+                    isMaint ? "bg-rose-400" : isAlert ? "bg-sky-400" : "bg-amber-400"
+                  }`}
+                >
+                  {isMaint ? (
+                    <Wrench className="h-3 w-3" />
+                  ) : isAlert ? (
+                    <AlertTriangle className="h-3 w-3" />
+                  ) : (
+                    <Megaphone className="h-3 w-3" />
+                  )}
+                  <span>{isMaint ? "صيانة" : isAlert ? "تنبيه" : "إعلان الإدارة"}</span>
+                </span>
+                <p className="text-xs sm:text-sm font-bold text-white truncate sm:whitespace-normal">
+                  {banner.message}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setInboxOpen(true)}
+                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-white/10 transition"
+                >
+                  الإشعارات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (banner.id === "legacy") {
+                      setDismissedAnnouncement(platformAnnouncement);
+                    } else {
+                      setDismissedBroadcastIds((prev) => [...prev, banner.id]);
+                    }
+                  }}
+                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:text-white transition"
+                >
+                  إخفاء
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <div className="mx-auto w-full max-w-[1600px] p-3 sm:p-6 grid gap-5 lg:gap-6 lg:grid-cols-12">
         {/* Sticky Right Sidebar Navigation (Desktop) */}
@@ -1810,17 +1917,129 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-                        البريد الإلكتروني
+                        البريد الإلكتروني الحالي
                       </label>
                       <input
                         type="email"
                         dir="ltr"
+                        readOnly
                         value={restaurant.ownerEmail || ""}
-                        onChange={(e) => updateRestaurant({ ownerEmail: e.target.value })}
                         placeholder="owner@gmail.com"
-                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-white"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-2 font-mono text-zinc-300 cursor-not-allowed"
                       />
                     </div>
+                  </div>
+
+                  {/* Guarded Owner Account Security (Email / Password Self-Change) */}
+                  <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-500/[0.04] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-xs font-black text-amber-300">
+                        🔐 أمان حساب المالك (تغيير البريد أو كلمة المرور)
+                      </p>
+                      {restaurant.mustChangePassword && (
+                        <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
+                          يرجى تغيير كلمة المرور المؤقتة الآن
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-3 text-xs">
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        dir="ltr"
+                        value={credCurrentPass}
+                        onChange={(e) => setCredCurrentPass(e.target.value)}
+                        placeholder="كلمة المرور الحالية *"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                      />
+                      <input
+                        type="email"
+                        name="newEmail"
+                        inputMode="email"
+                        autoComplete="email"
+                        dir="ltr"
+                        value={credNewEmail}
+                        onChange={(e) => setCredNewEmail(e.target.value)}
+                        placeholder="بريد إلكتروني جديد (اختياري)"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-white"
+                      />
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        dir="ltr"
+                        value={credNewPass}
+                        onChange={(e) => setCredNewPass(e.target.value)}
+                        placeholder="كلمة مرور جديدة (8+ أحرف)"
+                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-white"
+                      />
+                    </div>
+                    {credError && (
+                      <p className="text-[11px] font-bold text-rose-300">{credError}</p>
+                    )}
+                    {credMsg && (
+                      <p className="text-[11px] font-bold text-emerald-300">{credMsg}</p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={credSaving || (!credNewEmail.trim() && !credNewPass)}
+                      onClick={async () => {
+                        setCredError(null);
+                        setCredMsg(null);
+                        if (!credCurrentPass) {
+                          setCredError("أدخل كلمة المرور الحالية أولاً.");
+                          return;
+                        }
+                        if (
+                          credNewPass &&
+                          (credNewPass.length < 8 ||
+                            !/[A-Z]/.test(credNewPass) ||
+                            !/[a-z]/.test(credNewPass) ||
+                            !/[0-9]/.test(credNewPass))
+                        ) {
+                          setCredError("كلمة المرور الجديدة يجب أن تحتوي على 8 أحرف (حرف كبير + صغير + رقم).");
+                          return;
+                        }
+                        setCredSaving(true);
+                        try {
+                          const res = await fetch("/api/auth-restaurant", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              action: "change-owner-credentials",
+                              slug: restaurant.slug,
+                              currentPassword: credCurrentPass,
+                              newEmail: credNewEmail.trim() || undefined,
+                              newPassword: credNewPass || undefined,
+                            }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok || !data.ok) {
+                            setCredError(data.error || "تعذر تحديث بيانات الحساب");
+                            return;
+                          }
+                          updateRestaurant({
+                            ...(data.ownerEmail ? { ownerEmail: data.ownerEmail } : {}),
+                            mustChangePassword: false,
+                          });
+                          try {
+                            sessionStorage.removeItem("sofra_must_change_password");
+                          } catch {
+                            // ignore
+                          }
+                          setCredCurrentPass("");
+                          setCredNewEmail("");
+                          setCredNewPass("");
+                          setCredMsg("تم تحديث بيانات الأمان بنجاح ✓");
+                        } catch {
+                          setCredError("تعذر الاتصال بالسيرفر");
+                        } finally {
+                          setCredSaving(false);
+                        }
+                      }}
+                      className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
+                    >
+                      {credSaving ? "جاري الحفظ..." : "حفظ بيانات الحساب"}
+                    </button>
                   </div>
                 </div>
 
@@ -3124,14 +3343,40 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       <label className="block text-[11px] font-bold text-zinc-400 mb-1">
                         باسورد دخول المدير من شاشة الكاشير (أكثر من 4 أرقام/حروف)
                       </label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={restaurant.managerPasscode || "202600"}
-                        onChange={(e) => updateRestaurant({ managerPasscode: e.target.value })}
-                        placeholder="202600"
-                        className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-xs font-bold text-amber-400"
-                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          dir="ltr"
+                          value={managerPinDraft}
+                          onChange={(e) => {
+                            setManagerPinSaved(null);
+                            setManagerPinDraft(e.target.value);
+                          }}
+                          placeholder={
+                            isHashedManagerPin(restaurant.managerPasscode)
+                              ? "•••••• (محمي ومشفر)"
+                              : "أدخل رمز المدير الجديد (مثال: 202600)"
+                          }
+                          className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 font-mono text-xs font-bold text-amber-400"
+                        />
+                        <button
+                          type="button"
+                          disabled={managerPinDraft.trim().length < 4}
+                          onClick={async () => {
+                            const hashed = await hashManagerPin(managerPinDraft, restaurant.slug);
+                            updateRestaurant({ managerPasscode: hashed });
+                            setManagerPinDraft("");
+                            setManagerPinSaved("تم تشفير وحفظ رمز المدير ✓");
+                          }}
+                          className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-40"
+                        >
+                          حفظ مشفر
+                        </button>
+                      </div>
+                      {managerPinSaved && (
+                        <p className="mt-1 text-[11px] font-bold text-emerald-300">{managerPinSaved}</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -5140,14 +5385,30 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </button>
               </div>
               {upCouponError && <p className="text-[11px] text-rose-400">{upCouponError}</p>}
-              {upCouponApplied && (
-                <p className="text-[11px] text-emerald-400 font-bold">
-                  ✓ تم تطبيق الكوبون ({upCouponApplied.code}): خصم{" "}
-                  {upCouponApplied.discountType === "fixed"
-                    ? `${upCouponApplied.discountAmountEgp} ج.م`
-                    : `${upCouponApplied.discountPercent}%`}
-                </p>
-              )}
+              {upCouponApplied && (() => {
+                const baseAmt = upCycle === "yearly" ? upgradeTarget.yearly : upgradeTarget.monthly;
+                const finalAmt =
+                  upCouponApplied.discountType === "fixed"
+                    ? Math.max(0, baseAmt - upCouponApplied.discountAmountEgp)
+                    : Math.max(0, Math.round(baseAmt * (1 - upCouponApplied.discountPercent / 100)));
+                const discountAmt = Math.max(0, baseAmt - finalAmt);
+                return (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-300 space-y-0.5 tabular-nums">
+                    <div className="flex justify-between">
+                      <span>السعر الأصلي:</span>
+                      <span>{baseAmt.toLocaleString("en-US")} ج.م</span>
+                    </div>
+                    <div className="flex justify-between text-amber-300">
+                      <span>خصم ({upCouponApplied.code}):</span>
+                      <span>-{discountAmt.toLocaleString("en-US")} ج.م</span>
+                    </div>
+                    <div className="flex justify-between font-black text-white pt-0.5 border-t border-emerald-500/20">
+                      <span>المبلغ المستحق للدفع:</span>
+                      <span>{finalAmt.toLocaleString("en-US")} ج.م</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <form
@@ -5352,13 +5613,48 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={editUpgradeSaving}
-                className="w-full rounded-xl bg-sky-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
-              >
-                {editUpgradeSaving ? "جاري الحفظ..." : "حفظ التعديلات"}
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="submit"
+                  disabled={editUpgradeSaving}
+                  className="flex-1 rounded-xl bg-sky-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-50"
+                >
+                  {editUpgradeSaving ? "جاري الحفظ..." : "حفظ التعديلات"}
+                </button>
+                <button
+                  type="button"
+                  disabled={editUpgradeSaving}
+                  onClick={async () => {
+                    if (editUpgradeSaving) return;
+                    setEditUpgradeSaving(true);
+                    setEditUpgradeError(null);
+                    try {
+                      const res = await fetch("/api/billing", {
+                        method: "DELETE",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          tenantSlug: restaurant.slug,
+                          requestId: pendingUpgrade.id,
+                        }),
+                      });
+                      const d = await res.json().catch(() => ({}));
+                      if (!res.ok || !d.ok) {
+                        setEditUpgradeError(d.error || "تعذر إلغاء الطلب المعلّق");
+                        return;
+                      }
+                      setPendingUpgrade(null);
+                      setEditUpgradeOpen(false);
+                      setFloatingToast("✓ تم إلغاء وحذف الطلب المعلّق — يمكنك إرسال طلب جديد الآن");
+                      setTimeout(() => setFloatingToast(null), 4000);
+                    } finally {
+                      setEditUpgradeSaving(false);
+                    }
+                  }}
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 transition disabled:opacity-50"
+                >
+                  إلغاء / حذف الطلب المعلّق
+                </button>
+              </div>
             </form>
           </div>
         </div>
@@ -5846,6 +6142,96 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           </div>
         </div>
       )}
+      {/* Messages & Notifications Inbox Modal */}
+      {inboxOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 no-print"
+          onClick={() => setInboxOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl border border-amber-400/30 bg-[#0D111A] p-5 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="h-5 w-5 text-amber-400" />
+                <h3 className="text-base font-black text-white">الرسائل والإشعارات</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInboxOpen(false)}
+                className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {restaurant.directNotice?.message && (
+                <div className="rounded-2xl border border-sky-400/35 bg-sky-500/10 p-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-black text-sky-300">
+                    <span>رسالة مباشرة / رد الدعم الفني</span>
+                    {restaurant.directNotice.createdAt && (
+                      <span>{new Date(restaurant.directNotice.createdAt).toLocaleString("ar-EG")}</span>
+                    )}
+                  </div>
+                  <p className="text-xs font-bold text-white leading-relaxed">{restaurant.directNotice.message}</p>
+                </div>
+              )}
+
+              {pendingUpgrade && (
+                <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-black text-amber-300">
+                    <span>حالة طلب الترقية ({PLAN_DISPLAY[pendingUpgrade.targetPlan]})</span>
+                    <span>قيد المراجعة</span>
+                  </div>
+                  <p className="text-xs font-bold text-zinc-200">
+                    طلب ترقية بقيمة {pendingUpgrade.amountEgp} ج.م (مرجع: {pendingUpgrade.txRef}) قيد المراجعة من الإدارة.
+                  </p>
+                </div>
+              )}
+
+              {platformBroadcasts
+                .filter(
+                  (b) =>
+                    (b.audience === "all" || b.audience === "managers") &&
+                    (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick)
+                )
+                .map((b) => (
+                  <div
+                    key={b.id}
+                    className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-black text-amber-300">
+                      <span>
+                        {b.type === "maintenance"
+                          ? "تنويه صيانة"
+                          : b.type === "alert"
+                          ? "تنبيه إداري"
+                          : "إعلان الإدارة"}
+                      </span>
+                      <span>{new Date(b.createdAt).toLocaleString("ar-EG")}</span>
+                    </div>
+                    <p className="text-xs font-bold text-white leading-relaxed">{b.message}</p>
+                  </div>
+                ))}
+
+              {!restaurant.directNotice?.message &&
+                !pendingUpgrade &&
+                platformBroadcasts.filter(
+                  (b) =>
+                    (b.audience === "all" || b.audience === "managers") &&
+                    (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick)
+                ).length === 0 && (
+                  <p className="py-6 text-center text-xs text-zinc-400">
+                    لا توجد رسائل أو إشعارات جديدة حالياً.
+                  </p>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Developer & Technical Support Modal */}
       {supportOpen && (
         <div

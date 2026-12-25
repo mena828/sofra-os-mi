@@ -413,6 +413,60 @@ export async function insertSecurityEvent(params: {
   }
 }
 
+export interface SofraSecurityEventRow {
+  id: string;
+  tenant_slug: string | null;
+  event_type: string;
+  details: string | null;
+  created_at: string;
+}
+
+export async function listSecurityEvents(params?: {
+  limit?: number;
+  eventType?: string;
+}): Promise<SofraSecurityEventRow[]> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const limit = Math.min(Math.max(params?.limit || 120, 1), 300);
+    const typeFilter =
+      params?.eventType && params.eventType !== "all"
+        ? `&event_type=eq.${encodeURIComponent(params.eventType)}`
+        : "";
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_security_events?select=id,tenant_slug,event_type,details,created_at${typeFilter}&order=created_at.desc&limit=${limit}`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as SofraSecurityEventRow[];
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function countRecentFailedAdminLogins(
+  ip: string,
+  windowMs: number
+): Promise<number> {
+  if (!isSupabaseConfigured() || !ip || ip === "unknown") return 0;
+  try {
+    const sinceIso = new Date(Date.now() - windowMs).toISOString();
+    const safeIp = ip.replace(/[^a-zA-Z0-9.:_-]/g, "");
+    if (!safeIp) return 0;
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_security_events?event_type=in.(admin_login_failed,admin_google_login_failed)&created_at=gte.${encodeURIComponent(
+        sinceIso
+      )}&details=ilike.*${encodeURIComponent(safeIp)}*&select=id&limit=20`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return 0;
+    const rows = (await res.json()) as Array<{ id: string }>;
+    return Array.isArray(rows) ? rows.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export interface SofraExpenseRow {
   id: string;
   tenant_slug: string;
@@ -704,6 +758,7 @@ export async function decideBillingRequestInTable(params: {
   rejectReason?: string | null;
   reviewedBy: string;
   adminNote?: string | null;
+  preserveProof?: boolean;
 }): Promise<boolean> {
   if (!isSupabaseConfigured() || !params.id) return false;
   try {
@@ -721,10 +776,82 @@ export async function decideBillingRequestInTable(params: {
           reviewed_by: params.reviewedBy,
           reviewed_at: nowIso,
           updated_at: nowIso,
-          screenshot_url: null,
-          screenshot_public_id: null,
+          ...(params.preserveProof ? {} : { screenshot_url: null, screenshot_public_id: null }),
           ...(params.adminNote !== undefined ? { admin_note: params.adminNote } : {}),
         }),
+      }
+    );
+    if (!res.ok) return false;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function undoBillingApprovalInTable(id: string): Promise<boolean> {
+  if (!isSupabaseConfigured() || !id) return false;
+  try {
+    const nowIso = new Date().toISOString();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?id=eq.${encodeURIComponent(
+        id
+      )}&status=eq.approved`,
+      {
+        method: "PATCH",
+        headers: getHeaders({ Prefer: "return=representation" }),
+        body: JSON.stringify({
+          status: "pending",
+          reviewed_by: null,
+          reviewed_at: null,
+          reject_reason: null,
+          updated_at: nowIso,
+        }),
+      }
+    );
+    if (!res.ok) return false;
+    const rows = (await res.json()) as SofraBillingRequestRow[];
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearBillingProofInTable(id: string): Promise<boolean> {
+  if (!isSupabaseConfigured() || !id) return false;
+  try {
+    const nowIso = new Date().toISOString();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?id=eq.${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        headers: getHeaders({ Prefer: "return=representation" }),
+        body: JSON.stringify({
+          screenshot_url: null,
+          screenshot_public_id: null,
+          updated_at: nowIso,
+        }),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deletePendingBillingRequestFromTable(
+  id: string,
+  tenantSlug: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !id || !tenantSlug) return false;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_billing_requests?id=eq.${encodeURIComponent(
+        id
+      )}&tenant_slug=eq.${encodeURIComponent(tenantSlug)}&status=eq.pending`,
+      {
+        method: "DELETE",
+        headers: getHeaders({ Prefer: "return=representation" }),
       }
     );
     if (!res.ok) return false;

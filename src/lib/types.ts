@@ -164,6 +164,8 @@ export interface RestaurantConfig {
   prepSlaMinutes?: number;
   autoCloseWhenShiftClosed?: boolean;
   managerPasscode?: string;
+  mustChangePassword?: boolean;
+  loginMethod?: "google" | "email";
   cashierHeartbeatAt?: number;
   cashierOfflineAt?: number;
   publicPhone?: string;

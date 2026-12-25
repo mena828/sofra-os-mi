@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { sendSofraEmail } from "@/lib/mailer";
-import { checkDuplicateOwner, findTenantByEmailOrSlug, upsertTenantState } from "@/lib/supabaseRest";
-import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword } from "@/lib/security";
+import { checkDuplicateOwner, findTenantByEmailOrSlug, insertSecurityEvent, upsertTenantState } from "@/lib/supabaseRest";
+import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword, verifySessionToken } from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
 
 function getResetSecret(): string {
@@ -91,12 +91,19 @@ export async function POST(req: Request) {
         restaurant: {
           ...match.state.restaurant,
           ownerPassword: hashPassword(newPassword),
+          mustChangePassword: false,
         },
       };
       const saved = await upsertTenantState(match.slug, updatedState);
       if (!saved) {
         return NextResponse.json({ ok: false, error: "تعذر حفظ كلمة المرور الجديدة" }, { status: 500 });
       }
+      await insertSecurityEvent({
+        id: `sec-pw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        tenantSlug: match.slug,
+        eventType: "password_reset",
+        details: `method=google_oauth | email=${verifiedEmail}`,
+      });
       return NextResponse.json({ ok: true, email: verifiedEmail });
     }
 
@@ -154,7 +161,10 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "انتهت صلاحية الكود — اطلب كوداً جديداً" }, { status: 400 });
       }
       const expected = signResetOtp(cleanEmail, code, expiresAt);
-      if (expected !== token) {
+      const validOtp =
+        expected.length === token.length &&
+        crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(token));
+      if (!validOtp) {
         return NextResponse.json({ ok: false, error: "كود الاسترداد غير صحيح" }, { status: 401 });
       }
       if (
@@ -179,12 +189,19 @@ export async function POST(req: Request) {
         restaurant: {
           ...match.state.restaurant,
           ownerPassword: hashPassword(newPassword),
+          mustChangePassword: false,
         },
       };
       const saved = await upsertTenantState(match.slug, updatedState);
       if (!saved) {
         return NextResponse.json({ ok: false, error: "تعذر حفظ كلمة المرور الجديدة" }, { status: 500 });
       }
+      await insertSecurityEvent({
+        id: `sec-pw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        tenantSlug: match.slug,
+        eventType: "password_reset",
+        details: `method=email_otp | email=${cleanEmail}`,
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -238,6 +255,7 @@ export async function POST(req: Request) {
       const res = NextResponse.json({
         ok: true,
         slug: match.slug,
+        mustChangePassword: Boolean(match.state.restaurant.mustChangePassword),
         state: sanitizeTenantState(match.state),
       });
       res.cookies.set("sofra_session", token, {
@@ -248,6 +266,76 @@ export async function POST(req: Request) {
         maxAge: 30 * 24 * 3600,
       });
       return res;
+    }
+
+    if (body.action === "change-owner-credentials") {
+      const slug = String((body as { slug?: string }).slug || "").trim();
+      if (!slug || !verifySessionToken(req.headers.get("cookie"), slug)) {
+        return NextResponse.json({ ok: false, error: "غير مصرح — يرجى إعادة تسجيل الدخول" }, { status: 401 });
+      }
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(slug);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "الحساب غير موجود" }, { status: 404 });
+      }
+      const currentPassword = String((body as { currentPassword?: string }).currentPassword || "");
+      const newEmail = String((body as { newEmail?: string }).newEmail || "").trim().toLowerCase();
+      const newPassword = String(body.newPassword || "");
+
+      const storedPass = match.state.restaurant.ownerPassword || "";
+      if (storedPass && !verifyPassword(currentPassword, storedPass)) {
+        return NextResponse.json({ ok: false, error: "كلمة المرور الحالية غير صحيحة" }, { status: 401 });
+      }
+      if (!newEmail && !newPassword) {
+        return NextResponse.json({ ok: false, error: "يرجى إدخال البريد الإلكتروني الجديد أو كلمة المرور الجديدة" }, { status: 400 });
+      }
+      if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        return NextResponse.json({ ok: false, error: "صيغة البريد الإلكتروني غير صحيحة" }, { status: 400 });
+      }
+      if (
+        newEmail &&
+        newEmail !== (match.state.restaurant.ownerEmail || "").trim().toLowerCase()
+      ) {
+        const { duplicateEmail } = await checkDuplicateOwner(newEmail, "");
+        if (duplicateEmail) {
+          return NextResponse.json({ ok: false, error: "هذا البريد الإلكتروني مستخدم في مطعم آخر بالفعل" }, { status: 409 });
+        }
+      }
+      if (
+        newPassword &&
+        (newPassword.length < 8 ||
+          !/[A-Z]/.test(newPassword) ||
+          !/[a-z]/.test(newPassword) ||
+          !/[0-9]/.test(newPassword))
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "كلمة المرور الجديدة يجب أن تحتوي على 8 أحرف (حرف كبير + صغير + رقم)" },
+          { status: 400 }
+        );
+      }
+
+      const updatedState: TenantPersisted = {
+        ...match.state,
+        restaurant: {
+          ...match.state.restaurant,
+          ...(newEmail ? { ownerEmail: newEmail } : {}),
+          ...(newPassword ? { ownerPassword: hashPassword(newPassword), mustChangePassword: false } : {}),
+        },
+      };
+      const saved = await upsertTenantState(match.slug, updatedState);
+      if (!saved) {
+        return NextResponse.json({ ok: false, error: "تعذر حفظ التعديلات" }, { status: 500 });
+      }
+      await insertSecurityEvent({
+        id: `sec-cred-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        tenantSlug: match.slug,
+        eventType: "password_reset",
+        details: `method=owner_self_change | emailChanged=${Boolean(newEmail)} | passChanged=${Boolean(newPassword)}`,
+      });
+      return NextResponse.json({
+        ok: true,
+        ownerEmail: updatedState.restaurant.ownerEmail || "",
+        mustChangePassword: Boolean(updatedState.restaurant.mustChangePassword),
+      });
     }
 
     if (body.action === "hash-password") {
@@ -325,6 +413,7 @@ export async function POST(req: Request) {
     const res = NextResponse.json({
       ok: true,
       slug: match.slug,
+      mustChangePassword: Boolean(match.state.restaurant.mustChangePassword),
       state: sanitizeTenantState(match.state),
     });
     res.cookies.set("sofra_session", token, {

@@ -68,6 +68,38 @@ export function verifySessionToken(cookieHeader: string | null, expectedSlug: st
 }
 
 /**
+ * Create a signed HMAC session token for the Super Admin (/admin) HttpOnly cookie.
+ */
+export function createAdminSessionToken(username: string): string {
+  const exp = Date.now() + 7 * 24 * 3600 * 1000;
+  const payload = `admin|${username}|${exp}`;
+  const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
+  return Buffer.from(`${payload}|${sig}`).toString("base64url");
+}
+
+export function verifyAdminSessionToken(cookieHeader: string | null, expectedUsername: string): boolean {
+  if (!cookieHeader || !expectedUsername) return false;
+  const match = cookieHeader.match(/(?:^|;\s*)sofra_admin_session=([^;]+)/);
+  if (!match) return false;
+  try {
+    const decoded = Buffer.from(match[1], "base64url").toString("utf8");
+    const [role, username, expStr, sig] = decoded.split("|");
+    if (role !== "admin" || !username || !expStr || !sig || username !== expectedUsername) return false;
+    if (Date.now() > Number(expStr)) return false;
+    const expectedSig = crypto
+      .createHmac("sha256", getSecret())
+      .update(`admin|${username}|${expStr}`)
+      .digest("hex");
+    return (
+      sig.length === expectedSig.length &&
+      crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Strip sensitive credentials before returning tenant state over public GET sync.
  * When `isOwnerOrAdmin` is false, also strips PII (ownerEmail, ownerPhone, PINs).
  */

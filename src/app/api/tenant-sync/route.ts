@@ -113,6 +113,21 @@ export async function POST(req: Request) {
       [key: string]: unknown;
     };
     const existing = await fetchTenantState<typeof incoming>(slug);
+    if (!existing) {
+      const adminRow = await fetchTenantState<{
+        deletedSlugs?: string[];
+        archivedTenants?: Array<{ slug: string }>;
+      }>("__sofra_super_admin__");
+      const isDeleted =
+        (adminRow?.state?.deletedSlugs || []).includes(slug) ||
+        (adminRow?.state?.archivedTenants || []).some((a) => a.slug === slug);
+      if (isDeleted) {
+        return NextResponse.json(
+          { configured: true, ok: false, deleted: true, error: "تم حذف هذا المطعم" },
+          { status: 410 }
+        );
+      }
+    }
     if (existing?.state?.restaurant && Array.isArray(incoming.orders) && incoming.orders.length > 0) {
       const existingIds = new Set((existing.state.orders || []).map((o) => o.id));
       const newPendingOrders = incoming.orders.filter(

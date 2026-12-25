@@ -13,7 +13,12 @@ import { LivePulseDot } from "@/components/LivePulseDot";
 import { PwaInstallButton, PwaEntryRedirect } from "@/components/PwaInstallButton";
 import { AnimatedCheck3D } from "@/components/AnimatedCheck3D";
 import { PlanTier } from "@/lib/types";
-import { DEFAULT_PLATFORM_PLANS, PlatformPlansMap } from "@/lib/superAdminTypes";
+import {
+  DEFAULT_LANDING_CMS,
+  DEFAULT_PLATFORM_PLANS,
+  LandingCmsConfig,
+  PlatformPlansMap,
+} from "@/lib/superAdminTypes";
 import {
   Sparkles,
   QrCode,
@@ -47,6 +52,7 @@ export default function LandingPage() {
     labelEn: string;
   } | null>(null);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
+  const [landingCms, setLandingCms] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const [monthlySales, setMonthlySales] = useState(120000);
   const [commissionRate, setCommissionRate] = useState(25);
@@ -60,12 +66,20 @@ export default function LandingPage() {
 
   useEffect(() => {
     try {
-      const adminCreds = sessionStorage.getItem("sofra_super_admin_creds");
+      const refParam = new URLSearchParams(window.location.search).get("ref")?.trim() || "";
+      if (/^[A-Za-z0-9_-]{2,32}$/.test(refParam)) {
+        sessionStorage.setItem("sofra_ref_code", refParam.toUpperCase());
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    try {
+      const adminActive = sessionStorage.getItem("sofra_admin_active") === "1";
       const activeSlug = localStorage.getItem("sofra_active_slug");
       const sessionRole = localStorage.getItem("sofra_session_role");
       const isRealRestaurantSession = Boolean(activeSlug && activeSlug !== "nile-grill");
 
-      if (adminCreds) {
+      if (adminActive) {
         setActiveSessionLink({
           href: "/admin",
           labelAr: "أنت مسجل الدخول — لوحة المطور",
@@ -126,6 +140,13 @@ export default function LandingPage() {
             growth: { ...DEFAULT_PLATFORM_PLANS.growth, ...(d.platformPlans.growth || {}) },
             business: { ...DEFAULT_PLATFORM_PLANS.business, ...(d.platformPlans.business || {}) },
           });
+        }
+        if (d?.landingCms) {
+          const mergedCms = { ...DEFAULT_LANDING_CMS, ...d.landingCms };
+          setLandingCms(mergedCms);
+          if (mergedCms.seoTitle && typeof document !== "undefined") {
+            document.title = mergedCms.seoTitle;
+          }
         }
       })
       .catch(() => {});
@@ -251,6 +272,23 @@ export default function LandingPage() {
         </div>
       </header>
 
+      {/* Seasonal Promo Banner (from Landing CMS, auto-hidden on expiry) */}
+      {(() => {
+        const promoText = landingCms.seasonalPromoText?.trim();
+        if (!promoText) return null;
+        if (landingCms.seasonalPromoExpiresAt) {
+          const exp = Date.parse(landingCms.seasonalPromoExpiresAt);
+          if (Number.isFinite(exp) && exp <= Date.now()) return null;
+        }
+        return (
+          <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+            <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-emerald-500/15 px-4 py-2.5 text-center text-xs sm:text-sm font-black text-amber-200 shadow-lg">
+              {promoText}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Hero Section */}
       <section className="relative mx-auto max-w-7xl px-4 pt-8 pb-14 sm:px-6 lg:pt-20 lg:pb-24">
         <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
@@ -265,7 +303,7 @@ export default function LandingPage() {
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
-                    ? "0% عمولة على كل أوردر — يعمل من المتصفح بدون تحميل تطبيق"
+                    ? landingCms.heroBadge?.trim() || "0% عمولة على كل أوردر — يعمل من المتصفح بدون تحميل تطبيق"
                     : "0% Commission — Browser-Based Cloud POS & 3D Menu"}
                 </span>
               </div>
@@ -575,6 +613,8 @@ export default function LandingPage() {
       </section>
 
       {/* Live System Launchpad (5 Screens Interactive Cards) */}
+      {landingCms.demoLinksEnabled !== false &&
+        !(landingCms.hiddenSections || []).includes("demo") && (
       <section id="live-demo" className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-white/10">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -757,6 +797,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Commission Savings Calculator */}
       <section id="calculator" className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
