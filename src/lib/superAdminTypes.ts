@@ -408,7 +408,7 @@ export interface LandingCmsConfig {
 }
 
 export const DEFAULT_LANDING_CMS: LandingCmsConfig = {
-  heroBadge: "منظومة المطاعم والكافيهات الذكية • 0% عمولة",
+  heroBadge: "منظومة سُفرة السحابية للمطاعم والكافيهات • 0% عمولة على الطلبات",
   announcementText: "",
   announcementType: "feature",
   seasonalPromoText: "",

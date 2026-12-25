@@ -1248,10 +1248,11 @@ export function AuthSubscriptionModal({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(["free", "growth", "business"] as PlanTier[]).map((tier) => {
                             const info = planPrices[tier];
                             const selected = plan === tier;
+                            const yearlySavings = Math.max(0, info.monthly * 12 - info.yearlyTotal);
                             return (
                               <button
                                 key={tier}
@@ -1292,16 +1293,24 @@ export function AuthSubscriptionModal({
                                   ) : billing === "monthly" ? (
                                     <p className="text-xs sm:text-sm font-black text-amber-400">
                                       {info.monthly.toLocaleString("en-US")}{" "}
-                                      <span className="text-[9px] text-zinc-400 font-bold">ج.م</span>
+                                      <span className="text-[9px] text-zinc-400 font-bold">ج.م/ش</span>
                                     </p>
                                   ) : (
-                                    <div>
-                                      <p className="text-xs sm:text-sm font-black text-amber-400 leading-tight">
-                                        {info.yearlyPerMonth.toLocaleString("en-US")}{" "}
-                                        <span className="text-[9px] text-zinc-400 font-bold">ج.م/ش</span>
-                                      </p>
-                                      <p className="text-[9px] text-emerald-400 font-bold">
-                                        وفر 20%
+                                    <div className="space-y-1">
+                                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                                        <span className="text-[10px] sm:text-[11px] font-bold text-zinc-500 line-through">
+                                          {info.monthly.toLocaleString("en-US")} ج.م
+                                        </span>
+                                        <span className="text-xs sm:text-sm font-black text-amber-400 leading-tight">
+                                          {info.yearlyPerMonth.toLocaleString("en-US")}{" "}
+                                          <span className="text-[9.5px] text-zinc-300 font-bold">ج.م/ش</span>
+                                        </span>
+                                      </div>
+                                      <p className="text-[9.5px] sm:text-[10px] font-bold text-emerald-400 leading-snug">
+                                        إجمالي السنة: {info.yearlyTotal.toLocaleString("en-US")} ج.م
+                                        {yearlySavings > 0
+                                          ? ` • وفّرت ${yearlySavings.toLocaleString("en-US")} ج.م`
+                                          : ""}
                                       </p>
                                     </div>
                                   )}
@@ -1649,7 +1658,8 @@ export function AuthSubscriptionModal({
                       <>
                         <CreditCard className="h-4 w-4" />
                         <span>
-                          متابعة الاشتراك في {plan === "business" ? "ULTRA" : "PRO"} (
+                          متابعة الاشتراك {billing === "yearly" ? "السنوي" : "الشهري"} في{" "}
+                          {plan === "business" ? "ULTRA" : "PRO"} (
                           {amountDue.toLocaleString("en-US")} ج.م)
                         </span>
                       </>

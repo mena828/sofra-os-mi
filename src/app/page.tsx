@@ -96,10 +96,34 @@ export default function LandingPage() {
               : sessionRole === "cashier"
                 ? "/pos"
                 : "/dashboard";
+          let activeRestaurantNameAr = "";
+          let activeRestaurantNameEn = "";
+          try {
+            const rawState = localStorage.getItem("sofra_os_state_v1");
+            if (rawState) {
+              const parsed = JSON.parse(rawState) as {
+                restaurant?: { slug?: string; nameAr?: string; nameEn?: string };
+              };
+              if (
+                parsed?.restaurant?.slug === activeSlug ||
+                (!parsed?.restaurant?.slug && activeSlug)
+              ) {
+                activeRestaurantNameAr = parsed?.restaurant?.nameAr?.trim() || "";
+                activeRestaurantNameEn = parsed?.restaurant?.nameEn?.trim() || "";
+              }
+            }
+          } catch {
+            // ignore malformed storage
+          }
           setActiveSessionLink({
             href: targetRoute,
-            labelAr: "أنت مسجل الدخول — العودة إلى لوحة التحكم",
-            labelEn: "Signed in — Return to Dashboard",
+            labelAr: activeRestaurantNameAr
+              ? `أنت مسجل الدخول: ${activeRestaurantNameAr} — العودة إلى لوحة التحكم`
+              : "أنت مسجل الدخول — العودة إلى لوحة التحكم",
+            labelEn:
+              activeRestaurantNameEn || activeRestaurantNameAr
+                ? `Signed in: ${activeRestaurantNameEn || activeRestaurantNameAr} — Return to Dashboard`
+                : "Signed in — Return to Dashboard",
           });
         } else {
           setActiveSessionLink(null);
@@ -132,7 +156,8 @@ export default function LandingPage() {
       if (
         e.key === "sofra_active_slug" ||
         e.key === "sofra_session_role" ||
-        e.key === "sofra_last_guest_menu"
+        e.key === "sofra_last_guest_menu" ||
+        e.key === "sofra_os_state_v1"
       ) {
         syncActiveBanner();
       }
@@ -376,39 +401,39 @@ export default function LandingPage() {
       })()}
 
       {/* Hero Section */}
-      <section className="relative mx-auto max-w-7xl px-4 pt-8 pb-14 sm:px-6 lg:pt-20 lg:pb-24">
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+      <section className="relative mx-auto max-w-7xl px-4 pt-6 pb-12 sm:px-6 lg:pt-12 lg:pb-20">
+        <div className="grid gap-10 lg:gap-12 lg:grid-cols-12 lg:items-center">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45 }}
-            className="lg:col-span-6 min-w-0 space-y-6"
+            className="lg:col-span-6 min-w-0 space-y-5"
           >
-            <div className="flex flex-col items-center lg:items-start w-full space-y-4">
-              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 sm:px-3.5 py-1.5 text-[10.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap">
+            <div className="flex flex-col items-center w-full space-y-4">
+              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 sm:px-4 py-1.5 text-[10.5px] sm:text-xs font-bold text-amber-300 text-center leading-relaxed">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
-                    ? landingCms.heroBadge?.trim() || "0% عمولة على كل أوردر — يعمل من المتصفح بدون تحميل تطبيق"
+                    ? landingCms.heroBadge?.trim() || "منظومة سُفرة السحابية للمطاعم والكافيهات • 0% عمولة على الطلبات"
                     : "0% Commission — Browser-Based Cloud POS & 3D Menu"}
                 </span>
               </div>
 
               <h1
-                className={`font-black tracking-tight text-white ${
+                className={`w-full font-black tracking-tight text-white ${
                   !isAr
                     ? "font-agoka text-center lg:text-left text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-center lg:text-right text-[clamp(1.65rem,2.75vw,2.5rem)] leading-[1.55] sm:leading-[1.6]"
+                    ? "font-hamdy text-center lg:text-right text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.9]"
                     : "text-center lg:text-right text-3xl sm:text-5xl lg:text-[54px] leading-[1.35]"
                 }`}
               >
                 {isAr ? (
-                  <span className="flex flex-col gap-1.5 sm:gap-2">
+                  <span className="flex flex-col gap-2 sm:gap-2.5">
                     <span className="block">النظام السحابي المتكامل</span>
                     <span className="block">
                       لإدارة{" "}
-                      <span className="inline-block py-1 px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                      <span className="inline-block py-1.5 px-1.5 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
                         مطعمك أو كافيهك
                       </span>
                     </span>
@@ -466,7 +491,7 @@ export default function LandingPage() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-6 border-t border-white/10">
+              <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-4 border-t border-white/10">
                 {[
                   {
                     num: "0%",
