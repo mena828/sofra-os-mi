@@ -566,7 +566,7 @@ export default function SuperAdminPage() {
               // ignore
             }
             const redirectTo = window.location.origin + "/admin";
-            window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+            window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
               redirectTo
             )}`;
             return;
@@ -616,7 +616,7 @@ export default function SuperAdminPage() {
       // ignore
     }
     const redirectTo = window.location.origin + "/admin";
-    window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+    window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
       redirectTo
     )}`;
   };

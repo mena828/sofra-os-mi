@@ -256,7 +256,7 @@ export async function POST(req: Request) {
         ok: true,
         slug: match.slug,
         mustChangePassword: Boolean(match.state.restaurant.mustChangePassword),
-        state: sanitizeTenantState(match.state),
+        state: sanitizeTenantState(match.state, true),
       });
       res.cookies.set("sofra_session", token, {
         httpOnly: true,
@@ -338,6 +338,18 @@ export async function POST(req: Request) {
       });
     }
 
+    if (body.action === "logout") {
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set("sofra_session", "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 0,
+      });
+      return res;
+    }
+
     if (body.action === "hash-password") {
       const cleanPass = body.password || "";
       if (!cleanPass) return NextResponse.json({ ok: false }, { status: 400 });
@@ -414,7 +426,7 @@ export async function POST(req: Request) {
       ok: true,
       slug: match.slug,
       mustChangePassword: Boolean(match.state.restaurant.mustChangePassword),
-      state: sanitizeTenantState(match.state),
+      state: sanitizeTenantState(match.state, true),
     });
     res.cookies.set("sofra_session", token, {
       httpOnly: true,

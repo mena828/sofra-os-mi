@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  checkDuplicateOwner,
   fetchTenantState,
   isSupabaseConfigured,
   upsertOrdersBatch,
@@ -487,6 +488,46 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "بيانات المطعم ناقصة" }, { status: 400 });
       }
 
+      const normalizedOwnerEmail =
+        typeof incoming.restaurant.ownerEmail === "string"
+          ? incoming.restaurant.ownerEmail.trim().toLowerCase()
+          : "";
+      const normalizedOwnerPhone =
+        typeof incoming.restaurant.ownerPhone === "string"
+          ? incoming.restaurant.ownerPhone.trim()
+          : "";
+
+      if (!isAdmin && (normalizedOwnerEmail || normalizedOwnerPhone)) {
+        const { duplicateEmail, duplicatePhone } = await checkDuplicateOwner(
+          normalizedOwnerEmail,
+          normalizedOwnerPhone
+        );
+        if (duplicateEmail) {
+          return NextResponse.json(
+            {
+              configured: true,
+              ok: false,
+              duplicateEmail: true,
+              error:
+                "هذا البريد الإلكتروني مسجل بحساب مطعم بالفعل — سجل دخول بحسابك بدلاً من إنشاء مطعم جديد!",
+            },
+            { status: 409 }
+          );
+        }
+        if (duplicatePhone) {
+          return NextResponse.json(
+            {
+              configured: true,
+              ok: false,
+              duplicatePhone: true,
+              error:
+                "رقم الموبايل ده مسجل بحساب مطعم بالفعل — سجل دخول بحسابك بدلاً من إنشاء مطعم جديد!",
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const rawPass = incoming.restaurant.ownerPassword;
       const safePass =
         typeof rawPass === "string" && rawPass && !rawPass.startsWith("scrypt$")
@@ -500,6 +541,7 @@ export async function POST(req: Request) {
           slug,
           is_demo: false,
           plan: isAdmin ? incoming.restaurant.plan || "free" : "free",
+          ...(normalizedOwnerEmail ? { ownerEmail: normalizedOwnerEmail } : {}),
           ...(safePass ? { ownerPassword: safePass } : {}),
         },
       };
@@ -690,6 +732,22 @@ export async function POST(req: Request) {
         ...incoming,
         restaurant: {
           ...incoming.restaurant,
+          // Preserve sensitive owner/screen fields if omitted by a sanitized client payload
+          ...(existing.state.restaurant.ownerEmail && !incoming.restaurant.ownerEmail
+            ? { ownerEmail: existing.state.restaurant.ownerEmail }
+            : {}),
+          ...(existing.state.restaurant.ownerPhone && !incoming.restaurant.ownerPhone
+            ? { ownerPhone: existing.state.restaurant.ownerPhone }
+            : {}),
+          ...(existing.state.restaurant.ownerPassword && !incoming.restaurant.ownerPassword
+            ? { ownerPassword: existing.state.restaurant.ownerPassword }
+            : {}),
+          ...(existing.state.restaurant.managerPasscode && !incoming.restaurant.managerPasscode
+            ? { managerPasscode: existing.state.restaurant.managerPasscode }
+            : {}),
+          ...(existing.state.restaurant.screenPins && !incoming.restaurant.screenPins
+            ? { screenPins: existing.state.restaurant.screenPins }
+            : {}),
           // Never allow non-admin callers to tamper with platform billing/plan fields
           ...(!isAdmin
             ? {

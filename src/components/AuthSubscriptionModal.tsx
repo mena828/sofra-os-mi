@@ -174,6 +174,7 @@ export function AuthSubscriptionModal({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const passwordInputRef = React.useRef<HTMLInputElement | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [dupField, setDupField] = useState<"phone" | "email" | "both" | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -249,7 +250,7 @@ export function AuthSubscriptionModal({
           // ignore
         }
         const redirectTo = window.location.origin + window.location.pathname + window.location.search;
-        window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+        window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
           redirectTo
         )}`;
         return;
@@ -268,7 +269,13 @@ export function AuthSubscriptionModal({
           clearLastGuestMenu();
           switchRestaurantState(data.state);
           try {
+            localStorage.setItem("sofra_session_role", "owner");
             sessionStorage.setItem("sofra_welcome_intro", "1");
+            if (data.mustChangePassword) {
+              sessionStorage.setItem("sofra_must_change_password", "1");
+            } else {
+              sessionStorage.removeItem("sofra_must_change_password");
+            }
           } catch {
             // ignore
           }
@@ -295,7 +302,7 @@ export function AuthSubscriptionModal({
               // ignore
             }
             const redirectTo = window.location.origin + window.location.pathname + window.location.search;
-            window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+            window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
               redirectTo
             )}`;
             return;
@@ -345,10 +352,30 @@ export function AuthSubscriptionModal({
       // ignore
     }
     const redirectTo = window.location.origin + window.location.pathname + window.location.search;
-    window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+    window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
       redirectTo
     )}`;
   };
+
+  // Sync browser autofill values into React state so password strength indicators update immediately
+  React.useEffect(() => {
+    if (!isOpen || step !== "form") return;
+    const syncAutofill = () => {
+      const val = passwordInputRef.current?.value;
+      if (typeof val === "string" && val && val !== password) {
+        setPassword(val);
+      }
+    };
+    const t1 = setTimeout(syncAutofill, 150);
+    const t2 = setTimeout(syncAutofill, 600);
+    const el = passwordInputRef.current;
+    el?.addEventListener("animationstart", syncAutofill);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      el?.removeEventListener("animationstart", syncAutofill);
+    };
+  }, [isOpen, mode, step, password]);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -1070,45 +1097,44 @@ export function AuthSubscriptionModal({
             onClick={(e) => e.stopPropagation()}
             className={`no-scrollbar relative w-full ${
               mode === "register" ? "max-w-xl" : "max-w-lg"
-            } max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 p-4 sm:p-6 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]`}
+            } max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 px-4 sm:px-6 pb-4 sm:pb-6 pt-0 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]`}
           >
-            {/* Close Button */}
-            <button
-              onClick={onClose}
-              className="absolute top-4 left-4 rounded-full bg-white/10 p-2 text-zinc-400 hover:bg-white/20 hover:text-white transition"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            {/* Sticky Header & Top Tabs (never clip when scrolling on 375px mobile) */}
+            <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 bg-[#0E1016]/95 backdrop-blur-xl border-b border-white/10 mb-3">
+              <button
+                onClick={onClose}
+                className="absolute top-4 left-4 rounded-full bg-white/10 p-2 text-zinc-400 hover:bg-white/20 hover:text-white transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
 
-            {/* Compact Brand Header */}
-            <div className="flex items-center gap-3 mb-4">
-              <SofraBrandLogo className="h-11 w-11" />
-              <div>
-                <h2 className="text-base sm:text-lg font-black text-white">
-                  {step === "payment"
-                    ? "تأكيد الدفع وتفعيل الاشتراك"
-                    : step === "otp"
-                    ? "تأكيد البريد الإلكتروني (OTP)"
-                    : step === "forgot"
-                    ? "استرداد كلمة المرور"
-                    : mode === "register"
-                    ? "إنشاء حساب مطعم جديد"
-                    : "تسجيل الدخول للوحة التحكم"}
-                </h2>
-                <p className="text-[11px] text-zinc-400">
-                  {step === "payment"
-                    ? `${currentPlanInfo.label} — ${
-                        billing === "yearly" ? "اشتراك سنوي (خصم 20%)" : "اشتراك شهري"
-                      }`
-                    : "منظومة سُفرة السحابية لإدارة المطاعم"}
-                </p>
+              {/* Compact Brand Header */}
+              <div className="flex items-center gap-3 mb-3 pl-9">
+                <SofraBrandLogo className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-lg font-black text-white truncate">
+                    {step === "payment"
+                      ? "تأكيد الدفع وتفعيل الاشتراك"
+                      : step === "otp"
+                      ? "تأكيد البريد الإلكتروني (OTP)"
+                      : step === "forgot"
+                      ? "استرداد كلمة المرور"
+                      : mode === "register"
+                      ? "إنشاء حساب مطعم جديد"
+                      : "تسجيل الدخول للوحة التحكم"}
+                  </h2>
+                  <p className="text-[11px] text-zinc-400 truncate">
+                    {step === "payment"
+                      ? `${currentPlanInfo.label} — ${
+                          billing === "yearly" ? "اشتراك سنوي (خصم 20%)" : "اشتراك شهري"
+                        }`
+                      : "منظومة سُفرة السحابية لإدارة المطاعم"}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            {step === "form" ? (
-              <>
-                {/* Login / Register / Staff Toggle */}
-                <div className="grid grid-cols-3 rounded-xl bg-white/5 p-1 border border-white/10 text-[11px] font-bold mb-4">
+              {step === "form" && (
+                <div className="grid grid-cols-3 rounded-xl bg-white/5 p-1 border border-white/10 text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => setMode("register")}
@@ -1143,7 +1169,11 @@ export function AuthSubscriptionModal({
                     دخول كاشير/مطبخ
                   </button>
                 </div>
+              )}
+            </div>
 
+            {step === "form" ? (
+              <>
                 <form onSubmit={handleFormSubmit} className="space-y-2.5">
                   {mode === "register" && (
                     <>
@@ -1463,10 +1493,12 @@ export function AuthSubscriptionModal({
                           كلمة المرور
                         </label>
                         <input
+                          ref={passwordInputRef}
                           type="password"
                           dir="ltr"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
+                          onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
                           placeholder="••••••••"
                           required
                           className={`w-full rounded-xl border bg-zinc-900/90 px-3 py-2 text-sm text-white focus:outline-none ${
@@ -1475,6 +1507,11 @@ export function AuthSubscriptionModal({
                               : "border-white/15 focus:border-amber-500"
                           }`}
                         />
+                        {mode === "register" && googleSession && (
+                          <p className="mt-1 text-[10px] text-zinc-400">
+                            كلمة مرور احتياطية للدخول بالإيميل أو تأمين حساب المالك.
+                          </p>
+                        )}
                         {mode === "register" && (
                           <div className="mt-2 flex items-center justify-between gap-1 text-[9.5px] font-bold whitespace-nowrap">
                             <span className={hasMinLen ? "text-emerald-400" : "text-zinc-500"}>

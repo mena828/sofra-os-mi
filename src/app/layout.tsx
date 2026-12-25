@@ -5,7 +5,7 @@ import { Cairo, Tajawal, IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/goog
 import "./globals.css";
 import { SofraProvider } from "@/lib/store";
 import { SofraRouteTransition } from "@/components/SofraRouteTransition";
-import { VersionBadge } from "@/components/VersionBadge";
+import { DemoActiveSessionBanner } from "@/components/DemoActiveSessionBanner";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
@@ -65,11 +65,11 @@ export default function RootLayout({
             : `window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); });`}
         </Script>
         <SofraProvider>
+          <Suspense fallback={null}>
+            <DemoActiveSessionBanner />
+          </Suspense>
           <SofraRouteTransition />
           {children}
-          <Suspense fallback={null}>
-            <VersionBadge />
-          </Suspense>
         </SofraProvider>
       </body>
     </html>

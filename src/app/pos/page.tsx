@@ -4537,9 +4537,7 @@ function CloudPOSInner() {
             <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-black text-amber-300">
               المدير: {restaurant.ownerName || "إدارة المطعم"}
             </span>
-            <span className="md:hidden">
-              <VersionBadge inline />
-            </span>
+            <VersionBadge inline />
             {restaurant.ownerPhone && (
               <span className="inline-flex items-center gap-1 font-mono text-zinc-300" dir="ltr">
                 <Phone className="h-3 w-3 text-emerald-400" />

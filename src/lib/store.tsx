@@ -1966,40 +1966,110 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const clearClientSessionKeys = (prevSlug: string) => {
+      clearLastGuestMenu();
+      localStorage.removeItem("sofra_active_slug");
+      localStorage.removeItem("sofra_active_tenant_slug");
+      localStorage.removeItem("sofra_session_role");
+      localStorage.removeItem("sofra_google_user_v1");
+      localStorage.removeItem("sofra_google_access_token");
+      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem("sofra_must_change_password");
+      sessionStorage.removeItem("sofra_welcome_intro");
+      sessionStorage.removeItem(DEMO_SANDBOX_KEY);
+      // Clear any guest cart / table keys
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (
+          k &&
+          (k.startsWith("sofra_guest_cart_") ||
+            k.startsWith("sofra_table_") ||
+            k.startsWith("sofra_pin_session_"))
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.pushManager.getSubscription())
+          .then((sub) => {
+            if (sub) {
+              if (prevSlug && prevSlug !== "nile-grill") {
+                fetch("/api/push", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "unsubscribe",
+                    slug: prevSlug,
+                    endpoint: sub.endpoint,
+                  }),
+                  keepalive: true,
+                }).catch(() => {});
+              }
+              return sub.unsubscribe();
+            }
+            return undefined;
+          })
+          .catch(() => {});
+      }
+    };
+
     const onLogout = () => {
       try {
         const prevSlug = localStorage.getItem("sofra_active_slug") || "";
-        clearLastGuestMenu();
-        localStorage.removeItem("sofra_active_slug");
-        localStorage.removeItem(STORAGE_KEY);
-        if ("serviceWorker" in navigator) {
-          navigator.serviceWorker.ready
-            .then((reg) => reg.pushManager.getSubscription())
-            .then((sub) => {
-              if (sub) {
-                if (prevSlug && prevSlug !== "nile-grill") {
-                  fetch("/api/push", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      action: "unsubscribe",
-                      slug: prevSlug,
-                      endpoint: sub.endpoint,
-                    }),
-                  }).catch(() => {});
-                }
-                return sub.unsubscribe();
-              }
-              return undefined;
-            })
-            .catch(() => {});
+        clearClientSessionKeys(prevSlug);
+        setIsAuthenticated(false);
+        fetch("/api/auth-restaurant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logout" }),
+          keepalive: true,
+        }).catch(() => {});
+        try {
+          if (typeof BroadcastChannel !== "undefined") {
+            const bc = new BroadcastChannel("sofra_auth_sync");
+            bc.postMessage({ type: "sofra_logout" });
+            bc.close();
+          }
+        } catch {
+          // ignore
         }
       } catch {
         // ignore
       }
     };
+
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key === "sofra_active_slug" && !e.newValue) {
+        setIsAuthenticated(false);
+        setState(initialPersistedState);
+      }
+    };
+
+    let bcListener: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bcListener = new BroadcastChannel("sofra_auth_sync");
+        bcListener.onmessage = (ev) => {
+          if (ev.data?.type === "sofra_logout") {
+            setIsAuthenticated(false);
+            setState(initialPersistedState);
+          }
+        };
+      }
+    } catch {
+      // ignore
+    }
+
     window.addEventListener("sofra:google-logout", onLogout);
-    return () => window.removeEventListener("sofra:google-logout", onLogout);
+    window.addEventListener("storage", onStorageSync);
+    return () => {
+      window.removeEventListener("sofra:google-logout", onLogout);
+      window.removeEventListener("storage", onStorageSync);
+      bcListener?.close();
+    };
   }, []);
 
   const switchRestaurantState = useCallback((nextState: PersistedState) => {

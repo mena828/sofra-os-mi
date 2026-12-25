@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSofra, playNotificationChime } from "@/lib/store";
 import { ScreenPinGate } from "@/components/ScreenPinGate";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { VersionBadge } from "@/components/VersionBadge";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import {
   ChefHat,
@@ -391,6 +392,10 @@ function KDSInner() {
             })}
           </div>
         )}
+        <footer className="print:hidden no-print mt-8 pb-6 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
+          <span>شاشة المطبخ KDS • سُفرة | SofraOS</span>
+          <VersionBadge inline />
+        </footer>
       </main>
     </div>
   );

@@ -13,6 +13,7 @@ import {
 } from "@/lib/guestMenuGuard";
 import { SofraAiWidget } from "@/components/SofraAiWidget";
 import { LivePulseDot } from "@/components/LivePulseDot";
+import { VersionBadge } from "@/components/VersionBadge";
 import { AddonOption, MenuItem, Order, OrderItem, OrderType, PaymentMethod, validateGoogleMapsUrl, WaiterCallReason } from "@/lib/types";
 import {
   FirebaseConfirmationResult,
@@ -1532,13 +1533,16 @@ function CustomerMenuPage() {
         </div>
       </main>
 
-      {/* Powered by SofraOS Subtle Footer (Starter plan only) */}
-      {restaurant.plan === "free" && (
-        <div className="mx-auto max-w-3xl px-4 pt-8 pb-4 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
-          <img src="/images/logo.jpg" alt="SofraOS" className="h-5 w-5 rounded object-cover" />
-          <span>مدعوم من سُفرة | SofraOS</span>
-        </div>
-      )}
+      {/* Subtle Footer with inline VersionBadge (always above sticky bottom bar) */}
+      <footer className="print:hidden no-print mx-auto max-w-3xl px-4 pt-6 pb-24 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
+        {restaurant.plan === "free" && (
+          <>
+            <img src="/images/logo.jpg" alt="SofraOS" className="h-5 w-5 rounded object-cover" />
+            <span>مدعوم من سُفرة | SofraOS</span>
+          </>
+        )}
+        <VersionBadge inline />
+      </footer>
 
       {/* Floating Smart Sofra AI Assistant */}
       <SofraAiWidget

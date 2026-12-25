@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { VersionBadge } from "@/components/VersionBadge";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
@@ -6426,6 +6427,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </div>
           )}
           </div>
+          <footer className="print:hidden no-print mt-8 pb-20 lg:pb-6 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
+            <span>لوحة إدارة المطعم • سُفرة | SofraOS</span>
+            <VersionBadge inline />
+          </footer>
         </main>
       </div>
 

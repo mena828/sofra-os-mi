@@ -192,7 +192,7 @@ export function MelorAiWidget({
       // ignore
     }
     const redirectTo = window.location.origin + window.location.pathname + window.location.search;
-    window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+    window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
       redirectTo
     )}`;
   };

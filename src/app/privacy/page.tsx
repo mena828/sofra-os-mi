@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
+import { VersionBadge } from "@/components/VersionBadge";
 import { ArrowRight, ShieldCheck, Lock, Database, MapPin, Mail, FileText } from "lucide-react";
 
 const PRIVACY_SECTIONS = [
@@ -133,6 +134,7 @@ export default function PrivacyPolicyPage() {
             <Link href="/terms" className="text-amber-300 font-bold hover:underline">
               الانتقال إلى الشروط والأحكام ←
             </Link>
+            <VersionBadge inline />
           </div>
           <p className="text-[11px] text-amber-300/80 border-t border-white/10 pt-2.5">
             ملاحظة تشغيلية: هذه الوثيقة مخصصة للمراجعة النهائية من المالك والمستشار القانوني قبل التأسيس الرسمي للشركة.

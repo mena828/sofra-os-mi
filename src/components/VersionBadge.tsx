@@ -28,7 +28,7 @@ interface VersionPayload {
 const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.0.0";
 const CURRENT_SHA = process.env.NEXT_PUBLIC_BUILD_SHA || "local";
 
-export function VersionBadge({ inline = false }: { inline?: boolean } = {}) {
+export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {
   const pathname = usePathname() || "/";
   const isInternalRoute = INTERNAL_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -38,10 +38,10 @@ export function VersionBadge({ inline = false }: { inline?: boolean } = {}) {
     return null;
   }
 
-  return <VersionBadgeInner pathname={pathname} inline={inline} />;
+  return <VersionBadgeInner pathname={pathname} />;
 }
 
-function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inline?: boolean }) {
+function VersionBadgeInner({ pathname }: { pathname: string }) {
   const { restaurant } = useSofra();
   const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -146,22 +146,6 @@ function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inl
   const waMessage = `مرحباً دعم سُفرة، أحتاج مساعدة بخصوص:\nالإصدار: v${CURRENT_VERSION} (${CURRENT_SHA})\nالشاشة: ${pathname}\nالمطعم: ${restaurant.slug || "غير محدد"}\n\nتفاصيل المشكلة:\n`;
   const waHref = `https://wa.me/${SUPPORT_WHATSAPP_INTL}?text=${encodeURIComponent(waMessage)}`;
 
-  const isPosRoute = pathname === "/pos" || pathname.startsWith("/pos/");
-  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
-  const isQueueRoute = pathname === "/queue" || pathname.startsWith("/queue/");
-  const hasMobileBottomNav =
-    pathname === "/dashboard" ||
-    pathname.startsWith("/dashboard/") ||
-    isAdminRoute;
-
-  const positionClass = isPosRoute
-    ? "hidden md:flex bottom-2.5 right-3"
-    : isAdminRoute || isQueueRoute
-      ? "hidden md:flex bottom-2.5 left-3"
-      : hasMobileBottomNav
-        ? "bottom-[66px] lg:bottom-2.5 left-3"
-        : "bottom-2.5 left-3";
-
   const modalNode =
     modalOpen && typeof document !== "undefined"
       ? createPortal(
@@ -256,42 +240,28 @@ function VersionBadgeInner({ pathname, inline = false }: { pathname: string; inl
 
   return (
     <>
-      {inline ? (
+      <span className="print:hidden no-print inline-flex items-center gap-1.5 shrink-0">
+        {updateAvailable ? (
+          <button
+            type="button"
+            onClick={handleReload}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25 transition"
+          >
+            <RefreshCw className="h-2.5 w-2.5" />
+            <span>تحديث (v{updateAvailable})</span>
+          </button>
+        ) : null}
+
         <button
           type="button"
           onClick={() => setModalOpen(true)}
           title="معلومات الإصدار وسجل التحديثات"
-          className="print:hidden no-print inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:border-white/25 hover:text-white transition shrink-0"
+          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:border-white/25 hover:text-white transition shrink-0"
         >
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
           <span dir="ltr">v{CURRENT_VERSION}</span>
         </button>
-      ) : (
-        <div
-          className={`print:hidden no-print pointer-events-none fixed ${positionClass} z-[40] flex items-center gap-2`}
-        >
-          {updateAvailable ? (
-            <button
-              type="button"
-              onClick={handleReload}
-              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-zinc-950/90 px-3 py-1 text-[11px] font-bold text-amber-300 shadow-lg backdrop-blur-md hover:bg-amber-500/20 transition"
-            >
-              <RefreshCw className="h-3 w-3" />
-              <span>تحديث متاح (v{updateAvailable}) — حدّث الآن</span>
-            </button>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            title="معلومات الإصدار وسجل التحديثات"
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-950/75 px-2.5 py-1 text-[11px] font-semibold text-zinc-400 shadow backdrop-blur-md hover:border-white/25 hover:text-zinc-200 transition"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
-            <span dir="ltr">v{CURRENT_VERSION}</span>
-          </button>
-        </div>
-      )}
+      </span>
 
       {modalNode}
     </>

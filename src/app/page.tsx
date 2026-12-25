@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
 import { SofraWordmark, SofraBrandLogo } from "@/components/SofraWordmark";
+import { VersionBadge } from "@/components/VersionBadge";
 import { LastGuestMenuEntry, readLastGuestMenu } from "@/lib/guestMenuGuard";
 import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
@@ -75,37 +76,69 @@ export default function LandingPage() {
     } catch {
       // ignore storage access issues
     }
-    try {
-      const adminActive = sessionStorage.getItem("sofra_admin_active") === "1";
-      const activeSlug = localStorage.getItem("sofra_active_slug");
-      const sessionRole = localStorage.getItem("sofra_session_role");
-      const isRealRestaurantSession = Boolean(activeSlug && activeSlug !== "nile-grill");
+    const syncActiveBanner = () => {
+      try {
+        const adminActive = sessionStorage.getItem("sofra_admin_active") === "1";
+        const activeSlug = localStorage.getItem("sofra_active_slug");
+        const sessionRole = localStorage.getItem("sofra_session_role");
+        const isRealRestaurantSession = Boolean(activeSlug && activeSlug !== "nile-grill");
 
-      if (adminActive) {
-        setActiveSessionLink({
-          href: "/admin",
-          labelAr: "أنت مسجل الدخول — لوحة المطور",
-          labelEn: "Signed in — Developer Admin",
-        });
-      } else if (isRealRestaurantSession) {
-        const targetRoute =
-          sessionRole === "kitchen"
-            ? "/kds"
-            : sessionRole === "cashier"
-              ? "/pos"
-              : "/dashboard";
-        setActiveSessionLink({
-          href: targetRoute,
-          labelAr: "أنت مسجل الدخول — العودة إلى لوحة التحكم",
-          labelEn: "Signed in — Return to Dashboard",
-        });
-      } else {
-        const guestEntry = readLastGuestMenu();
-        if (guestEntry) setLastGuestMenu(guestEntry);
+        if (adminActive) {
+          setActiveSessionLink({
+            href: "/admin",
+            labelAr: "أنت مسجل الدخول — لوحة المطور",
+            labelEn: "Signed in — Developer Admin",
+          });
+        } else if (isRealRestaurantSession) {
+          const targetRoute =
+            sessionRole === "kitchen"
+              ? "/kds"
+              : sessionRole === "cashier"
+                ? "/pos"
+                : "/dashboard";
+          setActiveSessionLink({
+            href: targetRoute,
+            labelAr: "أنت مسجل الدخول — العودة إلى لوحة التحكم",
+            labelEn: "Signed in — Return to Dashboard",
+          });
+        } else {
+          setActiveSessionLink(null);
+          const guestEntry = readLastGuestMenu();
+          setLastGuestMenu(guestEntry || null);
+        }
+      } catch {
+        // ignore storage access issues
+      }
+    };
+    syncActiveBanner();
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("sofra_auth_sync");
+        bc.onmessage = (ev) => {
+          if (ev.data?.type === "sofra_logout") {
+            setActiveSessionLink(null);
+            setLastGuestMenu(null);
+          } else {
+            syncActiveBanner();
+          }
+        };
       }
     } catch {
-      // ignore storage access issues
+      // ignore
     }
+    const onStorageSync = (e: StorageEvent) => {
+      if (
+        e.key === "sofra_active_slug" ||
+        e.key === "sofra_session_role" ||
+        e.key === "sofra_last_guest_menu"
+      ) {
+        syncActiveBanner();
+      }
+    };
+    window.addEventListener("storage", onStorageSync);
+    window.addEventListener("sofra:google-logout", syncActiveBanner);
 
     try {
       const rawDraft = sessionStorage.getItem("sofra_auth_draft");
@@ -168,6 +201,9 @@ export default function LandingPage() {
 
     return () => {
       window.removeEventListener("sofra:open-auth", handleOpenAuth);
+      window.removeEventListener("storage", onStorageSync);
+      window.removeEventListener("sofra:google-logout", syncActiveBanner);
+      bc?.close();
       unsubRealtime();
     };
   }, []);
@@ -1390,6 +1426,7 @@ export default function LandingPage() {
             <Link href="/kds?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">المطبخ</Link>
             <Link href="/privacy" className="hover:text-amber-400 transition-colors">سياسة الخصوصية</Link>
             <Link href="/terms" className="hover:text-amber-400 transition-colors">الشروط والأحكام</Link>
+            <VersionBadge inline />
           </div>
         </div>
       </footer>
