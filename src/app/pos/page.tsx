@@ -75,6 +75,8 @@ import {
   Ban,
   Share2,
   ShieldAlert,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -100,9 +102,12 @@ function CloudPOSInner() {
     updateMenuItem,
     markOrderPrinted,
     resolveWaiterCall,
+    approvePaidAddOnCall,
+    settleTableSession,
     toggleShift,
     addShiftExpense,
     recordPrinterFail,
+    pendingCount: offlineQueueCount,
   } = useSofra();
 
   const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
@@ -118,6 +123,8 @@ function CloudPOSInner() {
   const [printIsDuplicate, setPrintIsDuplicate] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingOfflineSync, setPendingOfflineSync] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cssFullscreen, setCssFullscreen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [now, setNow] = useState<number>(0);
   const router = useRouter();
@@ -215,13 +222,45 @@ function CloudPOSInner() {
     window.addEventListener("offline", onOffline);
     window.addEventListener("sofra:offline-sync", onSyncEvent);
     window.addEventListener("keydown", onKeyDown);
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("sofra:offline-sync", onSyncEvent);
       window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
   }, []);
+
+  const toggleFullscreen = async () => {
+    if (typeof document === "undefined") return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setCssFullscreen(false);
+        return;
+      }
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+      };
+      if (typeof el.requestFullscreen === "function") {
+        await el.requestFullscreen();
+        setCssFullscreen(false);
+        return;
+      }
+      if (typeof el.webkitRequestFullscreen === "function") {
+        await el.webkitRequestFullscreen();
+        setCssFullscreen(false);
+        return;
+      }
+    } catch {
+      // Fallback for iOS Safari or restricted webviews
+    }
+    setCssFullscreen((prev) => !prev);
+  };
 
   const prevOrderCountRef = useRef(orders.length);
   const prevWaiterCountRef = useRef(waiterCalls.filter((w) => !w.resolved).length);
@@ -751,6 +790,57 @@ function CloudPOSInner() {
   };
 
   const activeWaiterCalls = waiterCalls.filter((w) => !w.resolved);
+  const serviceCalls = activeWaiterCalls.filter(
+    (w) =>
+      w.kind === "service" ||
+      (!w.kind && w.reason !== "bill" && w.reason !== "paid_addon" && w.reason !== "check_request")
+  );
+  const paidAddOnCalls = activeWaiterCalls.filter(
+    (w) => w.kind === "paid_addon" || w.reason === "paid_addon"
+  );
+  const checkRequestCalls = activeWaiterCalls.filter(
+    (w) => w.kind === "check_request" || (!w.kind && w.reason === "bill") || w.reason === "check_request"
+  );
+
+  // Open dine-in tables grouped into unified invoices
+  const openTablesMap = new Map<
+    number,
+    {
+      tableNumber: number;
+      orders: Order[];
+      total: number;
+      roundsCount: number;
+      hasCheckRequest: boolean;
+    }
+  >();
+  orders
+    .filter(
+      (o) =>
+        o.type === "dine-in" &&
+        o.tableNumber &&
+        o.status !== "completed" &&
+        o.status !== "rejected"
+    )
+    .forEach((o) => {
+      const tbl = o.tableNumber as number;
+      const existing = openTablesMap.get(tbl);
+      if (existing) {
+        existing.orders.push(o);
+        existing.total += o.total;
+        existing.roundsCount += 1;
+      } else {
+        openTablesMap.set(tbl, {
+          tableNumber: tbl,
+          orders: [o],
+          total: o.total,
+          roundsCount: 1,
+          hasCheckRequest: checkRequestCalls.some((c) => c.tableNumber === tbl),
+        });
+      }
+    });
+  const openTablesList = Array.from(openTablesMap.values()).sort(
+    (a, b) => a.tableNumber - b.tableNumber
+  );
 
   const activeOrdersList = orders.filter(
     (o) => o.status !== "completed" && o.status !== "rejected"
@@ -821,7 +911,13 @@ function CloudPOSInner() {
     : "شبكة (عبر النظام)";
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0C0F16] text-zinc-100 flex flex-col relative">
+    <div
+      className={`${
+        cssFullscreen
+          ? "fixed inset-0 z-50 overflow-y-auto"
+          : "min-h-screen relative"
+      } w-full max-w-full overflow-x-clip bg-[#0C0F16] text-zinc-100 flex flex-col`}
+    >
       <ThermalReceipt80mm order={printOrder} restaurant={restaurant} isDuplicate={printIsDuplicate} />
 
       <ImpersonationBanner restaurantName={restaurant.nameAr} role="pos" />
@@ -849,12 +945,12 @@ function CloudPOSInner() {
                   {!isOnline ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-300">
                       <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-                      أوفلاين — محفوظ محلياً
+                      أوفلاين — محفوظ محلياً{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
                     </span>
-                  ) : pendingOfflineSync ? (
+                  ) : pendingOfflineSync || offlineQueueCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
-                      جاري مزامنة الأوردرات...
+                      جاري مزامنة الأوردرات{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : "..."}
                     </span>
                   ) : (
                     <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
@@ -942,6 +1038,21 @@ function CloudPOSInner() {
                 </span>
               </button>
               <PwaInstallButton label="تثبيت الكاشير" />
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                title={isFullscreen || cssFullscreen ? "الخروج من ملء الشاشة" : "تشغيل الكاشير بملء الشاشة"}
+                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+              >
+                {isFullscreen || cssFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5 text-amber-400" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
+                )}
+                <span className="hidden xl:inline">
+                  {isFullscreen || cssFullscreen ? "تصغير" : "ملء الشاشة"}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1204,36 +1315,143 @@ function CloudPOSInner() {
                 {printToast}
               </div>
             )}
-            {activeWaiterCalls.length > 0 && (
+            {serviceCalls.length > 0 && (
               <div className="pointer-events-auto rounded-2xl border border-amber-500/40 bg-[#0D1017]/95 backdrop-blur-xl p-3 space-y-2 shadow-2xl">
                 <div className="flex items-center gap-2 text-xs font-extrabold text-amber-400">
                   <Bell className="h-4 w-4 animate-bounce shrink-0" />
-                  <span>نداءات الصالة ({activeWaiterCalls.length})</span>
+                  <span>طلبات الخدمة ({serviceCalls.length})</span>
                 </div>
                 <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                  {activeWaiterCalls.map((wc) => (
+                  {serviceCalls.map((wc) => {
+                    const elapsedSecs = now > 0 ? Math.max(0, Math.floor((now - wc.createdAt) / 1000)) : 0;
+                    const elapsedLabel =
+                      elapsedSecs < 60
+                        ? `منذ ${elapsedSecs}ث`
+                        : `منذ ${Math.floor(elapsedSecs / 60)}د`;
+                    const reasonLabel =
+                      wc.reason === "tissues"
+                        ? "مناديل"
+                        : wc.reason === "cleaning"
+                        ? "تنظيف الترابيزة"
+                        : wc.reason === "cutlery"
+                        ? "أدوات أكل"
+                        : wc.reason === "charcoal" || wc.reason === "general"
+                        ? wc.note || "فحم / طلب عام"
+                        : wc.reason === "water"
+                        ? `مياه إضافية (ترابيزة ${wc.tableNumber})`
+                        : "نداء ويتر";
+                    return (
+                      <div
+                        key={wc.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950/90 border border-amber-500/30 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-white">ترابيزة {wc.tableNumber}</span>
+                            <span className="text-[10px] font-bold text-zinc-400">{elapsedLabel}</span>
+                          </div>
+                          <span className="text-amber-300 font-bold text-[11px] block truncate">
+                            {reasonLabel}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => resolveWaiterCall(wc.id)}
+                          className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-black text-zinc-950 shrink-0 transition"
+                        >
+                          تم
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {paidAddOnCalls.length > 0 && (
+              <div className="pointer-events-auto rounded-2xl border border-sky-500/45 bg-[#0A131E]/95 backdrop-blur-xl p-3 space-y-2 shadow-2xl">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-sky-400">
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span>إضافات سريعة مدفوعة ({paidAddOnCalls.length})</span>
+                </div>
+                <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                  {paidAddOnCalls.map((wc) => (
                     <div
                       key={wc.id}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950/90 border border-amber-500/30 px-3 py-2 text-xs"
+                      className="rounded-xl bg-zinc-950/90 border border-sky-500/30 p-2.5 text-xs space-y-2"
                     >
-                      <div className="min-w-0">
-                        <span className="font-extrabold text-white block">ترابيزة {wc.tableNumber}</span>
-                        <span className="text-amber-300 font-bold text-[11px] block truncate">
-                          {wc.reason === "bill"
-                            ? "طلب الفاتورة"
-                            : wc.reason === "water"
-                            ? `مياه إضافية (عدّ الموجودين على ترابيزة ${wc.tableNumber})`
-                            : "نداء ويتر"}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-white">
+                          ترابيزة {wc.tableNumber} • {wc.addOnTotal || 0} ج.م
                         </span>
+                        <button
+                          onClick={() => resolveWaiterCall(wc.id, "rejected")}
+                          className="text-[10px] text-zinc-400 hover:text-rose-400 font-bold"
+                        >
+                          تجاهل
+                        </button>
                       </div>
+                      <p className="text-[11px] text-sky-200">
+                        {(wc.addOnItems || [])
+                          .map((it) => `${it.quantity}× ${it.nameAr}`)
+                          .join("، ")}
+                      </p>
                       <button
-                        onClick={() => resolveWaiterCall(wc.id)}
-                        className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-black text-zinc-950 shrink-0 transition"
+                        onClick={() => {
+                          const added = approvePaidAddOnCall(wc.id);
+                          if (added) {
+                            setPrintToast(`✓ تم اعتماد الإضافة على فاتورة ترابيزة ${wc.tableNumber} وإرسالها للمطبخ`);
+                            setSelectedOrderId(added.id);
+                          }
+                        }}
+                        className="w-full rounded-lg bg-sky-500 hover:bg-sky-400 py-1.5 text-[11px] font-black text-zinc-950 transition"
                       >
-                        تم
+                        اعتماد وإضافة على الفاتورة
                       </button>
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {checkRequestCalls.length > 0 && (
+              <div className="pointer-events-auto rounded-2xl border border-emerald-500/45 bg-[#091510]/95 backdrop-blur-xl p-3 space-y-2 shadow-2xl">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-400">
+                  <Receipt className="h-4 w-4 shrink-0" />
+                  <span>طلبات الحساب ({checkRequestCalls.length})</span>
+                </div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {checkRequestCalls.map((wc) => {
+                    const pref =
+                      wc.paymentPreference === "instapay"
+                        ? "إنستاباي"
+                        : wc.paymentPreference === "card"
+                        ? "فيزا"
+                        : "كاش";
+                    return (
+                      <div
+                        key={wc.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950/90 border border-emerald-500/30 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-extrabold text-white block">
+                            ترابيزة {wc.tableNumber}
+                          </span>
+                          <span className="text-emerald-300 font-bold text-[11px] block">
+                            طلب الحساب — الدفع: {pref}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => {
+                            settleTableSession(wc.tableNumber, wc.paymentPreference);
+                            setPrintToast(`✓ تم تصفية وإغلاق فاتورة ترابيزة ${wc.tableNumber}`);
+                          }}
+                          className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 shrink-0 transition"
+                        >
+                          تصفية وإغلاق
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1301,6 +1519,51 @@ function CloudPOSInner() {
                 </span>
               </div>
             </div>
+
+            {/* Unified Open-Tables Strip */}
+            {openTablesList.length > 0 && (
+              <div className="rounded-2xl border border-emerald-500/25 bg-[#0E1512] p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs font-black text-emerald-300">
+                  <span className="flex items-center gap-1.5">
+                    <Utensils className="h-3.5 w-3.5" />
+                    الطاولات المفتوحة ({openTablesList.length})
+                  </span>
+                  <span className="text-[10px] text-zinc-400 font-bold">
+                    فاتورة موحدة لكل طاولة حتى التصفية
+                  </span>
+                </div>
+                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+                  {openTablesList.map((tbl) => (
+                    <button
+                      key={tbl.tableNumber}
+                      type="button"
+                      onClick={() => setSelectedOrderId(tbl.orders[0].id)}
+                      className={`shrink-0 rounded-xl border px-3 py-2 text-right transition ${
+                        selectedOrder?.type === "dine-in" &&
+                        selectedOrder?.tableNumber === tbl.tableNumber
+                          ? "border-emerald-400 bg-emerald-500/20"
+                          : "border-white/10 bg-zinc-950/80 hover:border-emerald-500/40"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-white">
+                          ترابيزة {tbl.tableNumber}
+                        </span>
+                        {tbl.hasCheckRequest && (
+                          <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black text-zinc-950">
+                            طلب حساب
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] font-bold text-zinc-400 mt-0.5">
+                        {tbl.roundsCount} دفعة •{" "}
+                        <span className="text-emerald-300 font-black">{tbl.total} ج.م</span>
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Scannable Order Rows */}
             {filteredOrders.length === 0 ? (
@@ -1780,6 +2043,26 @@ function CloudPOSInner() {
                         <CheckCircle2 className="h-4 w-4" />
                         تم التسليم وإنهاء
                       </button>
+                      {selectedOrder.type === "dine-in" &&
+                        selectedOrder.tableNumber &&
+                        openTablesMap.has(selectedOrder.tableNumber) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const tbl = selectedOrder.tableNumber as number;
+                              settleTableSession(tbl);
+                              setPrintToast(`✓ تم تصفية الفاتورة الموحدة وإغلاق ترابيزة ${tbl}`);
+                            }}
+                            className="w-full rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-1.5"
+                          >
+                            <Receipt className="h-4 w-4" />
+                            <span>
+                              تصفية وإغلاق فاتورة ترابيزة {selectedOrder.tableNumber} الموحدة (
+                              {openTablesMap.get(selectedOrder.tableNumber)?.total || selectedOrder.total} ج.م /{" "}
+                              {openTablesMap.get(selectedOrder.tableNumber)?.roundsCount || 1} دفعة)
+                            </span>
+                          </button>
+                        )}
                     </div>
                   ) : null}
 
@@ -1910,6 +2193,9 @@ function CloudPOSInner() {
                     : "ربط طابعة بلوتوث الآن"}
                 </button>
                 {serialStatus && <p className="text-emerald-400 font-bold">{serialStatus}</p>}
+                <p className="text-[11px] text-zinc-400">
+                  ملاحظة: إعدادات الطابعة محفوظة محلياً وتعمل أوفلاين؛ في حال إعادة تحميل الصفحة قد يتطلب المتصفح نقرة واحدة لإعادة منح إذن البلوتوث.
+                </p>
               </div>
             )}
 
@@ -1934,6 +2220,9 @@ function CloudPOSInner() {
                     : "ربط طابعة USB / Serial الآن"}
                 </button>
                 {serialStatus && <p className="text-emerald-400 font-bold">{serialStatus}</p>}
+                <p className="text-[11px] text-zinc-400">
+                  ملاحظة: إعدادات الطابعة محفوظة محلياً وتعمل أوفلاين؛ إذا أعدت تحميل الصفحة أوفلاين قد يتطلب WebUSB نقرة سريعة لإعادة الربط.
+                </p>
               </div>
             )}
 

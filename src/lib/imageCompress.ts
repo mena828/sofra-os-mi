@@ -5,8 +5,8 @@ export interface ImageCompressOptions {
   quality?: number;
 }
 
-const DEFAULT_MAX_DIMENSION = 900;
-const DEFAULT_JPEG_QUALITY = 0.7;
+const DEFAULT_MAX_DIMENSION = 1200;
+const DEFAULT_QUALITY = 0.8;
 
 function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -51,40 +51,119 @@ function renderResizedCanvas(
 }
 
 /**
- * Client-side fallback compressor: resizes to max 900px and encodes as JPEG quality 0.7
- * so local/fallback storage avoids bloated raw Base64 strings.
+ * Client-side compressor: resizes to max 1200px width/height and encodes as WebP quality ~0.8
+ * (with JPEG fallback if WebP encoding is unavailable).
  */
 export async function compressImageToDataUrl(
   file: File,
   options: ImageCompressOptions = {}
 ): Promise<string> {
   const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
-  const quality = options.quality ?? DEFAULT_JPEG_QUALITY;
+  const quality = options.quality ?? DEFAULT_QUALITY;
   const img = await loadImageFromFile(file);
   const canvas = renderResizedCanvas(img, maxDimension);
+  const webp = canvas.toDataURL("image/webp", quality);
+  if (webp.startsWith("data:image/webp")) {
+    return webp;
+  }
   return canvas.toDataURL("image/jpeg", quality);
 }
 
 export async function compressImageToBlob(
   file: File,
   options: ImageCompressOptions = {}
-): Promise<Blob> {
+): Promise<{ blob: Blob; mimeType: "image/webp" | "image/jpeg" }> {
   const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
-  const quality = options.quality ?? DEFAULT_JPEG_QUALITY;
+  const quality = options.quality ?? DEFAULT_QUALITY;
   const img = await loadImageFromFile(file);
   const canvas = renderResizedCanvas(img, maxDimension);
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error("Failed to encode compressed JPEG"));
-        }
-      },
-      "image/jpeg",
-      quality
-    );
-  });
+  const encode = (mime: "image/webp" | "image/jpeg") =>
+    new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), mime, quality);
+    });
+
+  const webpBlob = await encode("image/webp");
+  if (webpBlob && webpBlob.type === "image/webp") {
+    return { blob: webpBlob, mimeType: "image/webp" };
+  }
+  const jpegBlob = await encode("image/jpeg");
+  if (jpegBlob) {
+    return { blob: jpegBlob, mimeType: "image/jpeg" };
+  }
+  throw new Error("Failed to encode compressed image");
+}
+
+export interface CloudUploadOutcome {
+  ok: boolean;
+  url: string;
+  publicId?: string;
+  warning?: string;
+  isLocalFallback?: boolean;
+}
+
+/**
+ * Compresses an image client-side (WebP ~0.8, max 1200px, JPEG fallback) and uploads to /api/upload-image.
+ * Surfaces a clear non-secret warning if Cloudinary is unconfigured or fails instead of silently pretending it succeeded.
+ */
+export async function uploadCompressedImage(
+  file: File,
+  folder: "sofra/menus" | "sofra/billing" | "sofra/branding" | "sofra/cms",
+  options: ImageCompressOptions = {}
+): Promise<CloudUploadOutcome> {
+  const { blob, mimeType } = await compressImageToBlob(file, options);
+  const ext = mimeType === "image/webp" ? "webp" : "jpg";
+  const form = new FormData();
+  form.append("file", new File([blob], `upload.${ext}`, { type: mimeType }));
+  form.append("folder", folder);
+
+  try {
+    const res = await fetch("/api/upload-image", {
+      method: "POST",
+      body: form,
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      url?: string;
+      public_id?: string;
+      fallbackRequired?: boolean;
+      warning?: string;
+      reason?: string;
+    } | null;
+
+    if (res.ok && data?.ok && data.url) {
+      return {
+        ok: true,
+        url: data.url,
+        publicId: data.public_id,
+        isLocalFallback: false,
+      };
+    }
+
+    const fallbackUrl = await compressImageToDataUrl(file, {
+      maxDimension: Math.min(options.maxDimension ?? 900, 900),
+      quality: 0.72,
+    });
+    return {
+      ok: false,
+      url: fallbackUrl,
+      isLocalFallback: true,
+      warning:
+        data?.warning ||
+        (data?.fallbackRequired
+          ? "تم حفظ الصورة مضغوطة محلياً لأن Cloudinary غير مهيأ حالياً."
+          : `تعذر الرفع إلى Cloudinary (${data?.reason || "upload_failed"}) — تم استخدام نسخة مضغوطة محلياً.`),
+    };
+  } catch {
+    const fallbackUrl = await compressImageToDataUrl(file, {
+      maxDimension: Math.min(options.maxDimension ?? 900, 900),
+      quality: 0.72,
+    });
+    return {
+      ok: false,
+      url: fallbackUrl,
+      isLocalFallback: true,
+      warning: "تعذر الاتصال بخدمة الرفع السحابي — تم استخدام نسخة مضغوطة محلياً.",
+    };
+  }
 }

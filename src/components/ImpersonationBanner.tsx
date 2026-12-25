@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { ShieldAlert, ArrowRight, Megaphone, Bell } from "lucide-react";
+import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 
 interface ImpersonationBannerProps {
   restaurantName: string;
@@ -19,22 +20,56 @@ export function ImpersonationBanner({
   const [announcement, setAnnouncement] = useState("");
   const [announcementType, setAnnouncementType] = useState<"feature" | "maintenance">("feature");
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const imp = params.get("impersonate");
-    if (imp) setImpersonatedSlug(imp);
-
+  const fetchPlatformBanner = useCallback(() => {
     fetch("/api/platform-config", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.platformAnnouncement) {
+        if (typeof d?.platformAnnouncement === "string") {
           setAnnouncement(d.platformAnnouncement);
           setAnnouncementType(d.announcementType === "maintenance" ? "maintenance" : "feature");
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const imp = params.get("impersonate");
+    if (imp) {
+      setImpersonatedSlug(imp);
+      try {
+        sessionStorage.setItem("sofra_impersonate_slug", imp);
+      } catch {
+        // ignore
+      }
+    } else {
+      try {
+        const storedImp = sessionStorage.getItem("sofra_impersonate_slug");
+        if (storedImp) setImpersonatedSlug(storedImp);
+      } catch {
+        // ignore
+      }
+    }
+
+    fetchPlatformBanner();
+    const unsub = subscribeRealtimeConfig(
+      () => {
+        fetchPlatformBanner();
+      },
+      { topics: ["broadcasts", "maintenance", "direct_notice"] }
+    );
+    return () => unsub();
+  }, [fetchPlatformBanner]);
+
+  const clearImpersonation = () => {
+    try {
+      sessionStorage.removeItem("sofra_impersonate_slug");
+    } catch {
+      // ignore
+    }
+    setImpersonatedSlug(null);
+  };
 
   return (
     <div className="no-print space-y-0">
@@ -46,6 +81,7 @@ export function ImpersonationBanner({
           </div>
           <Link
             href="/admin"
+            onClick={clearImpersonation}
             className="inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-zinc-900"
           >
             <ArrowRight className="h-3 w-3" />

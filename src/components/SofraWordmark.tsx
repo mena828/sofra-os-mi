@@ -14,8 +14,8 @@ export const SOFRA_WORDMARK_VARIANT: 1 | 2 | 3 | "classic" = 3;
 export function SofraGlassCrest({ className = "h-11 w-11" }: { className?: string }) {
   return (
     <div className={`relative shrink-0 ${className}`}>
-      {/* Warm gold + emerald ambient glow behind glass cloche */}
-      <span className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-amber-500/30 via-amber-400/10 to-emerald-500/25 blur-md" />
+      {/* Emerald + warm gold ambient glow behind glass cloche (no outer frame) */}
+      <span className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-emerald-500/30 via-emerald-400/15 to-amber-500/25 blur-md" />
       <svg
         viewBox="0 0 120 120"
         fill="none"
@@ -349,7 +349,7 @@ export function SofraWordmark({
       {/* Integrated "من": starts right under "ة" baseline, strictly inside "ة" width, zero overlap */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "0em" }}
+        style={{ left: "0%", width: "21%", bottom: "-0.02em" }}
         className="pointer-events-none absolute flex items-end justify-center leading-none"
       >
         <span

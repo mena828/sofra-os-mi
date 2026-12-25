@@ -1,7 +1,7 @@
 export function compressImageFile(
   file: File,
-  maxDim = 720,
-  quality = 0.78
+  maxDim = 1200,
+  quality = 0.8
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -23,9 +23,12 @@ export function compressImageFile(
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        // Preserve alpha channel for transparent PNGs, otherwise compress as WebP/JPEG
+        // Preserve alpha channel for transparent PNGs, otherwise compress as WebP with JPEG fallback
         const outMime = file.type === "image/png" ? "image/png" : "image/webp";
-        const compressed = canvas.toDataURL(outMime, quality);
+        let compressed = canvas.toDataURL(outMime, quality);
+        if (outMime === "image/webp" && !compressed.startsWith("data:image/webp")) {
+          compressed = canvas.toDataURL("image/jpeg", quality);
+        }
         resolve(compressed.length < rawUrl.length ? compressed : rawUrl);
       };
       img.src = rawUrl;

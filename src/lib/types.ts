@@ -76,6 +76,7 @@ export interface MenuItem {
   available: boolean;
   isPopular?: boolean;
   isUpsell?: boolean;
+  isQuickAddOn?: boolean;
   calories?: number;
   prepMinutes?: number;
   addons: AddonOption[];
@@ -169,6 +170,7 @@ export interface RestaurantConfig {
   cashierHeartbeatAt?: number;
   cashierOfflineAt?: number;
   publicPhone?: string;
+  googleMapsReviewUrl?: string;
   vatRate: number; // e.g., 14
   vatEnabled?: boolean;
   serviceRate: number; // e.g., 12
@@ -246,6 +248,10 @@ export interface Order {
   createdAt: number;
   type: OrderType;
   tableNumber?: number;
+  tableSessionId?: string;
+  roundNumber?: number;
+  parentOrderId?: string;
+  isAddOnRound?: boolean;
   status: OrderStatus;
   items: OrderItem[];
   subtotal: number;
@@ -330,12 +336,65 @@ export interface ShiftHandoverRecord {
   anomalies: ShiftAnomalyFlag[];
 }
 
+export type WaiterCallKind = "service" | "paid_addon" | "check_request";
+export type WaiterCallReason =
+  | "waiter"
+  | "bill"
+  | "water"
+  | "tissues"
+  | "cleaning"
+  | "cutlery"
+  | "charcoal"
+  | "general"
+  | "paid_addon"
+  | "check_request";
+
+export interface WaiterCallAddOnItem {
+  menuItemId: string;
+  nameAr: string;
+  nameEn: string;
+  unitPrice: number;
+  quantity: number;
+}
+
 export interface WaiterCall {
   id: string;
   tableNumber: number;
-  reason: "waiter" | "bill" | "water";
+  reason: WaiterCallReason;
+  kind?: WaiterCallKind;
+  paymentPreference?: PaymentMethod;
+  status?: "pending" | "approved" | "done" | "rejected";
+  tableSessionId?: string;
+  addOnItems?: WaiterCallAddOnItem[];
+  addOnTotal?: number;
+  approvedOrderId?: string;
+  note?: string;
   createdAt: number;
   resolved: boolean;
+}
+
+/**
+ * Validates that a Google Maps review URL uses HTTPS and targets a Google Maps domain.
+ */
+export function validateGoogleMapsUrl(raw?: string | null): boolean {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    if (host === "g.page" || host.endsWith(".g.page")) return true;
+    if (host === "maps.app.goo.gl") return true;
+    if (host === "goo.gl" && path.startsWith("/maps")) return true;
+    if (host.startsWith("maps.google.")) return true;
+    if ((host === "google.com" || host === "www.google.com" || host.startsWith("www.google.")) && path.startsWith("/maps")) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export interface ShiftState {

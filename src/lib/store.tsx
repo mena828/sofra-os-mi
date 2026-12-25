@@ -1,11 +1,13 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 import {
   MenuCategory,
   MenuItem,
   Order,
   OrderStatus,
+  PaymentMethod,
   PlanTier,
   RestaurantConfig,
   ShiftExpense,
@@ -13,7 +15,11 @@ import {
   ShiftState,
   StaffAccount,
   WaiterCall,
+  WaiterCallAddOnItem,
+  WaiterCallKind,
+  WaiterCallReason,
 } from "./types";
+import { clearLastGuestMenu } from "./guestMenuGuard";
 import {
   buildFreshDemoOrders,
   DEFAULT_CATEGORIES,
@@ -241,8 +247,21 @@ interface SofraContextValue extends PersistedState {
   ) => void;
   rateOrder: (orderId: string, rating: number, feedbackText?: string) => void;
   markOrderPrinted: (orderId: string, isDuplicate?: boolean) => void;
-  triggerWaiterCall: (tableNumber: number, reason: WaiterCall["reason"]) => void;
-  resolveWaiterCall: (callId: string) => void;
+  triggerWaiterCall: (
+    tableNumber: number,
+    reason: WaiterCallReason,
+    options?: {
+      kind?: WaiterCallKind;
+      paymentPreference?: PaymentMethod;
+      tableSessionId?: string;
+      addOnItems?: WaiterCallAddOnItem[];
+      addOnTotal?: number;
+      note?: string;
+    }
+  ) => void;
+  resolveWaiterCall: (callId: string, status?: "done" | "rejected") => void;
+  approvePaidAddOnCall: (callId: string) => Order | null;
+  settleTableSession: (tableNumber: number, paymentMethod?: PaymentMethod) => void;
   toggleShift: (
     openingCash?: number,
     cashierName?: string,
@@ -708,8 +727,19 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("online", onVisibilityOrOnline);
     window.addEventListener("offline", onVisibilityOrOnline);
 
+    const unsubscribeBus = subscribeRealtimeConfig(
+      () => {
+        void syncOnce(true);
+      },
+      {
+        topics: ["billing_decision", "direct_notice", "plans", "kill_switch", "maintenance", "broadcasts"],
+        tenantSlug: state.restaurant.slug,
+      }
+    );
+
     return () => {
       disposed = true;
+      unsubscribeBus();
       window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVisibilityOrOnline);
       window.removeEventListener("online", onVisibilityOrOnline);
@@ -1154,12 +1184,47 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             : "";
           const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
 
+          let tableSessionId = orderInput.tableSessionId;
+          let roundNumber = orderInput.roundNumber;
+          let parentOrderId = orderInput.parentOrderId;
+          let isAddOnRound = orderInput.isAddOnRound;
+
+          if (orderInput.type === "dine-in" && orderInput.tableNumber) {
+            const openTableOrders = prev.orders.filter(
+              (o) =>
+                o.type === "dine-in" &&
+                o.tableNumber === orderInput.tableNumber &&
+                o.status !== "completed" &&
+                o.status !== "rejected"
+            );
+            if (openTableOrders.length > 0) {
+              const sorted = [...openTableOrders].sort((a, b) => a.createdAt - b.createdAt);
+              const root = sorted[0];
+              const maxRound = openTableOrders.reduce(
+                (max, o) => Math.max(max, o.roundNumber || 1),
+                1
+              );
+              tableSessionId = tableSessionId || root.tableSessionId || `tbl-${orderInput.tableNumber}-${root.createdAt}`;
+              parentOrderId = parentOrderId || root.id;
+              roundNumber = maxRound + 1;
+              isAddOnRound = true;
+            } else {
+              tableSessionId = tableSessionId || `tbl-${orderInput.tableNumber}-${nowTs}`;
+              roundNumber = 1;
+              isAddOnRound = false;
+            }
+          }
+
           createdOrder = {
             ...orderInput,
             id: `ord-${nowTs}`,
             client_order_id: clientOrderId,
             orderNumber: nextNum,
             createdAt: nowTs,
+            ...(tableSessionId ? { tableSessionId } : {}),
+            ...(roundNumber !== undefined ? { roundNumber } : {}),
+            ...(parentOrderId ? { parentOrderId } : {}),
+            ...(isAddOnRound !== undefined ? { isAddOnRound } : {}),
             ...(orderInput.status === "accepted" ? { acceptedAt: nowTs } : {}),
           };
           return {
@@ -1230,29 +1295,206 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const triggerWaiterCall = useCallback(
-    (tableNumber: number, reason: WaiterCall["reason"]) => {
-      commitState((prev) => ({
-        ...prev,
-        waiterCalls: [
-          {
-            id: `wc-${Date.now()}`,
-            tableNumber,
-            reason,
-            createdAt: Date.now(),
-            resolved: false,
-          },
-          ...prev.waiterCalls,
-        ],
-      }));
+    (
+      tableNumber: number,
+      reason: WaiterCallReason,
+      options?: {
+        kind?: WaiterCallKind;
+        paymentPreference?: PaymentMethod;
+        tableSessionId?: string;
+        addOnItems?: WaiterCallAddOnItem[];
+        addOnTotal?: number;
+        note?: string;
+      }
+    ) => {
+      const inferredKind: WaiterCallKind =
+        options?.kind ||
+        (reason === "bill" || reason === "check_request"
+          ? "check_request"
+          : reason === "paid_addon"
+          ? "paid_addon"
+          : "service");
+
+      commitState((prev) => {
+        const openOrder = prev.orders.find(
+          (o) =>
+            o.type === "dine-in" &&
+            o.tableNumber === tableNumber &&
+            o.status !== "completed" &&
+            o.status !== "rejected"
+        );
+        const sessionId =
+          options?.tableSessionId ||
+          openOrder?.tableSessionId ||
+          (openOrder ? `tbl-${tableNumber}-${openOrder.createdAt}` : undefined);
+
+        return {
+          ...prev,
+          waiterCalls: [
+            {
+              id: `wc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              tableNumber,
+              reason,
+              kind: inferredKind,
+              paymentPreference: options?.paymentPreference,
+              status: "pending",
+              ...(sessionId ? { tableSessionId: sessionId } : {}),
+              ...(options?.addOnItems ? { addOnItems: options.addOnItems } : {}),
+              ...(options?.addOnTotal !== undefined ? { addOnTotal: options.addOnTotal } : {}),
+              ...(options?.note ? { note: options.note } : {}),
+              createdAt: Date.now(),
+              resolved: false,
+            },
+            ...prev.waiterCalls,
+          ],
+        };
+      });
     },
     [commitState]
   );
 
   const resolveWaiterCall = useCallback(
-    (callId: string) => {
+    (callId: string, status: "done" | "rejected" = "done") => {
       commitState((prev) => ({
         ...prev,
-        waiterCalls: prev.waiterCalls.map((c) => (c.id === callId ? { ...c, resolved: true } : c)),
+        waiterCalls: prev.waiterCalls.map((c) =>
+          c.id === callId ? { ...c, resolved: true, status } : c
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const approvePaidAddOnCall = useCallback(
+    (callId: string): Order | null => {
+      let createdOrder: Order | null = null;
+      const clientOrderId = generateClientOrderId();
+      commitState(
+        (prev) => {
+          const call = prev.waiterCalls.find((c) => c.id === callId);
+          if (!call || !call.addOnItems || call.addOnItems.length === 0) return prev;
+
+          const nowTs = Date.now();
+          const currentDayKey = getBusinessDayKey(
+            nowTs,
+            prev.restaurant.openTime,
+            prev.restaurant.closeTime
+          );
+          const lastOrder = prev.orders[0];
+          const lastDayKey = lastOrder
+            ? getBusinessDayKey(
+                lastOrder.createdAt,
+                prev.restaurant.openTime,
+                prev.restaurant.closeTime
+              )
+            : "";
+          const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
+
+          const openTableOrders = prev.orders.filter(
+            (o) =>
+              o.type === "dine-in" &&
+              o.tableNumber === call.tableNumber &&
+              o.status !== "completed" &&
+              o.status !== "rejected"
+          );
+          const sorted = [...openTableOrders].sort((a, b) => a.createdAt - b.createdAt);
+          const root = sorted[0];
+          const maxRound = openTableOrders.reduce(
+            (max, o) => Math.max(max, o.roundNumber || 1),
+            0
+          );
+
+          const subtotal = call.addOnItems.reduce(
+            (sum, it) => sum + it.unitPrice * it.quantity,
+            0
+          );
+          const vatEnabled = prev.restaurant.vatEnabled ?? prev.restaurant.vatRate > 0;
+          const serviceEnabled = prev.restaurant.serviceEnabled ?? prev.restaurant.serviceRate > 0;
+          const vatAmount = vatEnabled
+            ? Math.round((subtotal * prev.restaurant.vatRate) / 100)
+            : 0;
+          const serviceAmount = serviceEnabled
+            ? Math.round((subtotal * prev.restaurant.serviceRate) / 100)
+            : 0;
+          const total = subtotal + vatAmount + serviceAmount;
+
+          const orderId = `ord-${nowTs}`;
+          createdOrder = {
+            id: orderId,
+            client_order_id: clientOrderId,
+            orderNumber: nextNum,
+            createdAt: nowTs,
+            acceptedAt: nowTs,
+            type: "dine-in",
+            tableNumber: call.tableNumber,
+            tableSessionId:
+              call.tableSessionId ||
+              root?.tableSessionId ||
+              `tbl-${call.tableNumber}-${root?.createdAt || nowTs}`,
+            parentOrderId: root?.id,
+            roundNumber: openTableOrders.length > 0 ? maxRound + 1 : 1,
+            isAddOnRound: openTableOrders.length > 0,
+            status: "accepted",
+            items: call.addOnItems.map((it) => ({
+              menuItemId: it.menuItemId,
+              nameAr: it.nameAr,
+              nameEn: it.nameEn,
+              unitPrice: it.unitPrice,
+              quantity: it.quantity,
+              selectedAddons: [],
+            })),
+            subtotal,
+            discountAmount: 0,
+            vatAmount,
+            serviceAmount,
+            deliveryFee: 0,
+            total,
+            paymentMethod: root?.paymentMethod || "cash",
+            generalNotes: call.note || "إضافة سريعة من الطاولة",
+            securityVerified: { geofencePassed: true, pinPassed: true },
+          };
+
+          return {
+            ...prev,
+            orders: [createdOrder, ...prev.orders],
+            nextOrderNumber: nextNum + 1,
+            waiterCalls: prev.waiterCalls.map((c) =>
+              c.id === callId
+                ? { ...c, resolved: true, status: "approved", approvedOrderId: orderId }
+                : c
+            ),
+          };
+        },
+        { clientOrderId }
+      );
+      return createdOrder;
+    },
+    [commitState]
+  );
+
+  const settleTableSession = useCallback(
+    (tableNumber: number, paymentMethod?: PaymentMethod) => {
+      const nowTs = Date.now();
+      commitState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.type === "dine-in" &&
+          o.tableNumber === tableNumber &&
+          o.status !== "completed" &&
+          o.status !== "rejected"
+            ? {
+                ...o,
+                status: "completed",
+                completedAt: o.completedAt ?? nowTs,
+                ...(paymentMethod ? { paymentMethod } : {}),
+              }
+            : o
+        ),
+        waiterCalls: prev.waiterCalls.map((c) =>
+          c.tableNumber === tableNumber && !c.resolved
+            ? { ...c, resolved: true, status: "done" }
+            : c
+        ),
       }));
     },
     [commitState]
@@ -1411,6 +1653,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         nextOrderNumber: 1,
       };
       try {
+        clearLastGuestMenu();
         localStorage.setItem("sofra_active_slug", patch.slug);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(createdState));
       } catch {
@@ -1462,6 +1705,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
   const switchRestaurantState = useCallback((nextState: PersistedState) => {
     try {
+      clearLastGuestMenu();
       localStorage.setItem("sofra_active_slug", nextState.restaurant.slug);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
     } catch {
@@ -1520,6 +1764,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         markOrderPrinted,
         triggerWaiterCall,
         resolveWaiterCall,
+        approvePaidAddOnCall,
+        settleTableSession,
         toggleShift,
         addShiftExpense,
         recordPrinterFail,

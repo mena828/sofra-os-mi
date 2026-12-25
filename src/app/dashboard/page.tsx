@@ -19,7 +19,10 @@ import {
   OWNER_NAME_AR,
 } from "@/lib/contacts";
 import { compressImageFile } from "@/lib/imageUtils";
-import { compressImageToDataUrl } from "@/lib/imageCompress";
+import {
+  compressImageToDataUrl,
+  uploadCompressedImage,
+} from "@/lib/imageCompress";
 import {
   FontFamilyKey,
   MenuItem,
@@ -27,6 +30,7 @@ import {
   PlanTier,
   RestaurantConfig,
   StaffRole,
+  validateGoogleMapsUrl,
 } from "@/lib/types";
 import {
   DEFAULT_PLATFORM_PLANS,
@@ -279,29 +283,83 @@ export default function OwnerDashboardPage() {
   const [editScreenshot, setEditScreenshot] = useState("");
   const [editUpgradeSaving, setEditUpgradeSaving] = useState(false);
   const [editUpgradeError, setEditUpgradeError] = useState<string | null>(null);
+  const [copiedShiftId, setCopiedShiftId] = useState<string | null>(null);
+  const [expandedShiftTimelineId, setExpandedShiftTimelineId] = useState<string | null>(null);
+  const [shiftPage, setShiftPage] = useState(0);
+  const [recentBillingDecision, setRecentBillingDecision] = useState<{
+    id: string;
+    targetPlan: PlanTier;
+    billingCycle: "monthly" | "yearly";
+    amountEgp: number;
+    txRef: string;
+    status: "approved" | "rejected";
+    adminNote?: string | null;
+    decidedAt: number;
+  } | null>(null);
+  const [supportTicketsInbox, setSupportTicketsInbox] = useState<
+    Array<{
+      id: string;
+      subject: string;
+      message: string;
+      status: string;
+      adminReply?: string;
+      repliedAt?: number;
+      createdAt: number;
+    }>
+  >([]);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [onboardingQrDone, setOnboardingQrDone] = useState(false);
   const isStarterPlan = (restaurant.plan || "free") === "free";
 
   useEffect(() => {
-    if (!restaurant.slug || restaurant.slug === "nile-grill" || !isStarterPlan) {
+    if (typeof window === "undefined" || !restaurant.slug) return;
+    try {
+      setOnboardingDismissed(
+        localStorage.getItem(`sofra_onboarding_dismissed_${restaurant.slug}`) === "1"
+      );
+      setOnboardingQrDone(
+        localStorage.getItem(`sofra_onboarding_qr_${restaurant.slug}`) === "1"
+      );
+    } catch {
+      // ignore
+    }
+  }, [restaurant.slug]);
+
+  useEffect(() => {
+    if (!restaurant.slug || restaurant.slug === "nile-grill") {
       setPendingUpgrade(null);
+      setRecentBillingDecision(null);
+      setSupportTicketsInbox([]);
       return;
     }
     let cancelled = false;
     fetch(`/api/billing?slug=${encodeURIComponent(restaurant.slug)}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelled && d?.ok && d.pendingRequest) {
+        if (cancelled) return;
+        if (d?.ok && d.pendingRequest) {
           setPendingUpgrade(d.pendingRequest);
           setEditTxRef(d.pendingRequest.txRef || "");
-        } else if (!cancelled) {
+        } else {
           setPendingUpgrade(null);
+        }
+        setRecentBillingDecision(d?.ok && d.recentDecision ? d.recentDecision : null);
+      })
+      .catch(() => {});
+
+    fetch(`/api/support?slug=${encodeURIComponent(restaurant.slug)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && Array.isArray(d?.tickets)) {
+          setSupportTicketsInbox(d.tickets);
         }
       })
       .catch(() => {});
+
     return () => {
       cancelled = true;
     };
-  }, [restaurant.slug, isStarterPlan]);
+  }, [restaurant.slug]);
 
   const linkedBranches =
     restaurant.branches && restaurant.branches.length > 0
@@ -1082,7 +1140,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </button>
 
               {branchMenuOpen && (
-                <div className="fixed top-[118px] right-3 xl:absolute xl:top-auto xl:left-0 xl:right-auto xl:mt-2 z-[70] w-64 rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
+                <div className="fixed top-[122px] right-3 xl:absolute xl:top-auto xl:left-0 xl:right-auto xl:mt-2 z-[70] w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/15 border-t-white/30 bg-[#0F1219]/95 backdrop-blur-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-1">
                   <p className="px-2.5 py-1 text-[10px] font-black text-zinc-400">
                     اختر الفرع لإدارة إعداداته ومنيوه:
                   </p>
@@ -1140,6 +1198,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               onClick={() => {
                 navigator.clipboard?.writeText(`${baseUrl}/m/${restaurant.slug}?mode=delivery`);
                 setCopiedOnlineLink(true);
+                setOnboardingQrDone(true);
+                try {
+                  localStorage.setItem(`sofra_onboarding_qr_${restaurant.slug}`, "1");
+                } catch {
+                  // ignore
+                }
                 setTimeout(() => setCopiedOnlineLink(false), 2000);
               }}
               className="shrink-0 snap-start flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25 transition whitespace-nowrap"
@@ -1174,11 +1238,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <span className="hidden sm:inline">الرسائل والإشعارات</span>
               {(platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
                 (restaurant.directNotice?.message ? 1 : 0) +
-                (pendingUpgrade ? 1 : 0)) > 0 && (
+                (pendingUpgrade ? 1 : 0) +
+                (recentBillingDecision ? 1 : 0) +
+                supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length) > 0 && (
                 <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black text-zinc-950">
                   {platformBroadcasts.filter((b) => (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) && (b.audience === "all" || b.audience === "managers")).length +
                     (restaurant.directNotice?.message ? 1 : 0) +
-                    (pendingUpgrade ? 1 : 0)}
+                    (pendingUpgrade ? 1 : 0) +
+                    (recentBillingDecision ? 1 : 0) +
+                    supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length}
                 </span>
               )}
             </button>
@@ -1419,8 +1487,153 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             }
           >
           {/* 1. OVERVIEW & Z-REPORT */}
-          {activeTab === "overview" && (
+          {activeTab === "overview" && (() => {
+            const onboardingSteps = [
+              {
+                id: "branding",
+                label: "إكمال الشعار والألوان",
+                done: Boolean(restaurant.logoUrl || restaurant.primaryColor),
+                tab: "branding" as TabId,
+              },
+              {
+                id: "menu",
+                label: "إضافة أو رفع المنيو",
+                done: menuItems.length >= 3,
+                tab: "menu" as TabId,
+              },
+              {
+                id: "receipt",
+                label: "ضبط الكاشير وطريقة الطباعة",
+                done: Boolean(
+                  restaurant.receiptConfig?.headerNote ||
+                    restaurant.receiptConfig?.footerNote ||
+                    restaurant.managerPasscode
+                ),
+                tab: "receipt" as TabId,
+              },
+              {
+                id: "qr",
+                label: "تحميل الـ QR ومشاركة رابط المنيو",
+                done: Boolean(copiedOnlineLink || validOrders.length > 0 || onboardingQrDone),
+                tab: "qr" as TabId,
+              },
+            ];
+            const completedOnboardingCount = onboardingSteps.filter((s) => s.done).length;
+            const showOnboarding =
+              !isDemoMode &&
+              !onboardingDismissed &&
+              completedOnboardingCount < onboardingSteps.length;
+
+            const rawShiftRecords =
+              shift.shiftHistory && shift.shiftHistory.length > 0
+                ? shift.shiftHistory
+                : shift.lastHandover
+                  ? [shift.lastHandover]
+                  : [];
+            const SHIFTS_PER_PAGE = 5;
+            const totalShiftPages = Math.max(1, Math.ceil(rawShiftRecords.length / SHIFTS_PER_PAGE));
+            const safeShiftPage = Math.min(shiftPage, totalShiftPages - 1);
+            const pagedShifts = rawShiftRecords.slice(
+              safeShiftPage * SHIFTS_PER_PAGE,
+              (safeShiftPage + 1) * SHIFTS_PER_PAGE
+            );
+
+            const cashierSummaryMap = new Map<
+              string,
+              {
+                cashierName: string;
+                shiftsCount: number;
+                ordersCount: number;
+                cashSales: number;
+                totalExpenses: number;
+                varianceSum: number;
+                voidsComps: number;
+              }
+            >();
+            for (const rec of rawShiftRecords) {
+              const name = rec.fromCashier || "كاشير";
+              const cur = cashierSummaryMap.get(name) || {
+                cashierName: name,
+                shiftsCount: 0,
+                ordersCount: 0,
+                cashSales: 0,
+                totalExpenses: 0,
+                varianceSum: 0,
+                voidsComps: 0,
+              };
+              cur.shiftsCount += 1;
+              cur.ordersCount += rec.ordersCount || 0;
+              cur.cashSales += rec.cashSales || 0;
+              cur.totalExpenses += rec.totalExpenses || 0;
+              cur.varianceSum += rec.cashVariance || 0;
+              cur.voidsComps += (rec.voidsCount || 0) + (rec.compsCount || 0);
+              cashierSummaryMap.set(name, cur);
+            }
+            const cashierSummaries = Array.from(cashierSummaryMap.values());
+
+            return (
             <div className="space-y-6">
+              {showOnboarding && (
+                <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.08] via-[#0E1117] to-[#0B0D13] p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-black">
+                        {completedOnboardingCount}/4
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-black text-white">دليل أول 5 دقايق</h3>
+                        <p className="text-[11px] text-zinc-400">
+                          خطوات سريعة لتجهيز مطعمك لاستقبال أول طلبات العملاء
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOnboardingDismissed(true);
+                        try {
+                          localStorage.setItem(`sofra_onboarding_dismissed_${restaurant.slug}`, "1");
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white transition"
+                    >
+                      إخفاء الدليل
+                    </button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {onboardingSteps.map((st, idx) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setActiveTab(st.tab)}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-right text-xs transition ${
+                          st.done
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                            : "border-white/10 bg-white/[0.03] text-zinc-200 hover:border-amber-400/40"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                              st.done
+                                ? "bg-emerald-500 text-zinc-950"
+                                : "bg-amber-500/20 text-amber-300"
+                            }`}
+                          >
+                            {st.done ? "✓" : idx + 1}
+                          </span>
+                          <span className={`font-bold truncate ${st.done ? "line-through opacity-80" : ""}`}>
+                            {st.label}
+                          </span>
+                        </span>
+                        {!st.done && <span className="text-[10px] font-black text-amber-300 shrink-0">ابدأ ←</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${
                   isDemoMode
@@ -1562,7 +1775,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       {avgRating} <Star className="h-5 w-5 fill-amber-400" />
                     </p>
                   ) : (
-                    <p className="text-sm font-bold text-zinc-400 mt-2.5">لا توجد تقييمات بعد</p>
+                    <div className="mt-2 space-y-1.5">
+                      <p className="text-xs font-bold text-zinc-400">لا توجد تقييمات بعد</p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("qr")}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-black text-amber-300 hover:bg-amber-500/20 transition"
+                      >
+                        مشاركة لينك المنيو ←
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1657,6 +1879,48 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
               </div>
 
+              {/* Customer Reviews Card */}
+              <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-white text-sm">آراء وتقييمات العملاء</h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      التقييمات والملاحظات المرسلة من شاشة ما بعد الطلب
+                    </p>
+                  </div>
+                  {avgRating && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-xs font-black text-amber-300">
+                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                      {avgRating} ({ratedOrders.length})
+                    </span>
+                  )}
+                </div>
+                {ratedOrders.length === 0 ? (
+                  <p className="text-xs text-zinc-500">لا توجد تقييمات مسجلة بعد.</p>
+                ) : (
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {ratedOrders.slice(0, 6).map((ro) => (
+                      <div
+                        key={ro.id}
+                        className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-black text-white">أوردر #{ro.orderNumber}</span>
+                          <span className="inline-flex items-center gap-0.5 text-amber-400 font-black">
+                            {ro.rating} <Star className="h-3 w-3 fill-amber-400" />
+                          </span>
+                        </div>
+                        {ro.feedbackText ? (
+                          <p className="text-zinc-300 leading-relaxed">{ro.feedbackText}</p>
+                        ) : (
+                          <p className="text-zinc-500 italic">بدون ملاحظة نصية</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Accounting Review: Top Dishes & Exact Date/Time Order Log */}
               <div className="grid gap-6 lg:grid-cols-12">
                 <div className="lg:col-span-4 rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
@@ -1674,7 +1938,18 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </span>
                   </div>
                   {topDishes.length === 0 ? (
-                    <p className="text-xs text-zinc-500 py-6 text-center">لا توجد مبيعات مسجلة بعد</p>
+                    <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-5 text-center space-y-3">
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        ستظهر هنا أكثر الأصناف طلباً بمجرد تسجيل أول أوردراتك.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("menu")}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                      >
+                        إضافة أصناف للمنيو
+                      </button>
+                    </div>
                   ) : (
                     <div className="space-y-2.5">
                       {topDishes.map((d, idx) => (
@@ -1719,6 +1994,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </span>
                     </div>
                   </div>
+                  {validOrders.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-6 text-center space-y-3">
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        لا توجد أوردرات مسجلة بعد — ابدأ باستقبال أول طلب من الكاشير أو رابط المنيو.
+                      </p>
+                      <Link
+                        href="/pos"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                      >
+                        فتح شاشة الكاشير POS
+                      </Link>
+                    </div>
+                  ) : (
                   <div className="overflow-x-auto max-h-72 overflow-y-auto">
                     <table className="w-full text-right text-xs">
                       <thead className="border-b border-white/10 text-zinc-400">
@@ -1772,10 +2060,269 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
               </div>
+
+              {/* Shifts & Cashiers Audit Section */}
+              <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-black text-white text-sm flex items-center gap-2">
+                      <Receipt className="h-4 w-4 text-amber-400" />
+                      <span>الورديات وسجل الكاشيرات</span>
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      مقارنة أداء الكاشيرات، نتيجة الجرد الأعمى (عجز/زيادة)، ومؤشرات المراجعة
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-bold text-zinc-300">
+                    {rawShiftRecords.length} وردية مغلقة
+                  </span>
+                </div>
+
+                {rawShiftRecords.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-6 text-center space-y-3">
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      لم يتم إغلاق أي وردية بعد — ستظهر هنا تفاصيل الجرد الأعمى والعجز والزيادة فور إغلاق أول وردية من الكاشير.
+                    </p>
+                    <Link
+                      href="/pos"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      فتح شاشة الكاشير POS
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {/* Cashier Comparison Summary */}
+                    {cashierSummaries.length > 0 && (
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {cashierSummaries.map((cs) => {
+                          const avgVar = Math.round(cs.varianceSum / Math.max(1, cs.shiftsCount));
+                          return (
+                            <div
+                              key={cs.cashierName}
+                              className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-black text-white">{cs.cashierName}</span>
+                                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-300">
+                                  {cs.shiftsCount} وردية
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5 text-[11px] text-zinc-300">
+                                <span>الأوردرات: <strong className="text-white">{cs.ordersCount}</strong></span>
+                                <span>مبيعات الكاش: <strong className="text-emerald-300">{cs.cashSales.toFixed(0)} ج.م</strong></span>
+                                <span>المصروفات: <strong className="text-amber-300">{cs.totalExpenses.toFixed(0)} ج.م</strong></span>
+                                <span>
+                                  متوسط الفرق:{" "}
+                                  <strong className={avgVar === 0 ? "text-emerald-300" : avgVar < 0 ? "text-rose-300" : "text-amber-300"}>
+                                    {avgVar > 0 ? `+${avgVar}` : avgVar} ج.م
+                                  </strong>
+                                </span>
+                                <span className="col-span-2 text-zinc-400">
+                                  إلغاءات / ضيافة: <strong className="text-white">{cs.voidsComps}</strong>
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Paginated Shift Handover List */}
+                    <div className="space-y-3">
+                      {pagedShifts.map((rec) => {
+                        const variance = Math.round(rec.cashVariance || 0);
+                        const varianceBadge =
+                          variance === 0
+                            ? { label: "مطابق", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" }
+                            : variance < 0
+                              ? { label: `عجز ${Math.abs(variance)} ج.م`, cls: "bg-rose-500/20 text-rose-300 border-rose-500/30" }
+                              : { label: `زيادة +${variance} ج.م`, cls: "bg-amber-500/20 text-amber-300 border-amber-500/30" };
+
+                        const waSummary = [
+                          `📋 *ملخص وردية — ${restaurant.nameAr}*`,
+                          `👤 الكاشير: ${rec.fromCashier}`,
+                          `🕒 الإغلاق: ${new Date(rec.closedAt).toLocaleString("ar-EG")}`,
+                          `🧾 الأوردرات: ${rec.ordersCount} | الإيراد: ${rec.shiftRevenue.toFixed(0)} ج.م`,
+                          `💵 الكاش: ${rec.cashSales.toFixed(0)} ج.م | إنستاباي: ${rec.instapaySales.toFixed(0)} ج.م`,
+                          `💸 المصروفات: ${rec.totalExpenses.toFixed(0)} ج.م`,
+                          `🧮 المتوقع بالدرج: ${rec.expectedCash.toFixed(0)} ج.م | الجرد الفعلي: ${rec.countedCash.toFixed(0)} ج.م`,
+                          `⚖️ حالة الجرد: ${varianceBadge.label}`,
+                          rec.anomalies?.length
+                            ? `⚠️ مؤشرات: ${rec.anomalies.map((a) => a.label).join(" • ")}`
+                            : "✅ لا توجد مؤشرات غير اعتيادية",
+                        ].join("\n");
+
+                        return (
+                          <div
+                            key={rec.id}
+                            className="rounded-xl border border-white/10 bg-[#121620] p-4 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-black text-white text-sm">{rec.fromCashier}</span>
+                                <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black ${varianceBadge.cls}`}>
+                                  {varianceBadge.label}
+                                </span>
+                                <span className="text-[11px] text-zinc-400">
+                                  {new Date(rec.closedAt).toLocaleString("ar-EG", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(waSummary);
+                                    setCopiedShiftId(rec.id);
+                                    setTimeout(() => setCopiedShiftId(null), 2000);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                  {copiedShiftId === rec.id ? "تم النسخ ✓" : "نسخ ملخص واتساب"}
+                                </button>
+                                <a
+                                  href={`https://wa.me/?text=${encodeURIComponent(waSummary)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black text-emerald-300 hover:bg-emerald-500/25 transition"
+                                >
+                                  <MessageCircle className="h-3 w-3" />
+                                  إرسال واتساب
+                                </a>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-zinc-300">
+                              <div className="rounded-lg bg-white/[0.03] px-2.5 py-1.5">
+                                الأوردرات: <strong className="text-white">{rec.ordersCount}</strong>
+                              </div>
+                              <div className="rounded-lg bg-white/[0.03] px-2.5 py-1.5">
+                                كاش: <strong className="text-emerald-300">{rec.cashSales.toFixed(0)} ج.م</strong>
+                              </div>
+                              <div className="rounded-lg bg-white/[0.03] px-2.5 py-1.5">
+                                مصروفات: <strong className="text-amber-300">{rec.totalExpenses.toFixed(0)} ج.م</strong>
+                              </div>
+                              <div className="rounded-lg bg-white/[0.03] px-2.5 py-1.5">
+                                الجرد: <strong className="text-white">{rec.countedCash.toFixed(0)} / {rec.expectedCash.toFixed(0)} ج.م</strong>
+                              </div>
+                            </div>
+
+                            {rec.anomalies && rec.anomalies.length > 0 && (
+                              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-1.5">
+                                <p className="text-[10px] font-black text-amber-300">مؤشرات تحتاج مراجعة:</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {rec.anomalies.map((anom, idx) => (
+                                    <span
+                                      key={`${rec.id}-anom-${idx}`}
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                                        anom.severity === "high"
+                                          ? "border-rose-400/40 bg-rose-500/15 text-rose-200"
+                                          : "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                                      }`}
+                                    >
+                                      {anom.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Expandable Chronological Shift Timeline */}
+                            <div className="pt-1 border-t border-white/10">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedShiftTimelineId((prev) =>
+                                    prev === rec.id ? null : rec.id
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-300 hover:text-sky-200 transition"
+                              >
+                                <Clock className="h-3.5 w-3.5" />
+                                <span>
+                                  {expandedShiftTimelineId === rec.id
+                                    ? "إخفاء الخط الزمني للوردية"
+                                    : "عرض الخط الزمني للوردية (Timeline)"}
+                                </span>
+                              </button>
+                              {expandedShiftTimelineId === rec.id && (
+                                <ol className="mt-2.5 space-y-2 border-r-2 border-white/15 pr-3 text-[11px]">
+                                  <li className="relative">
+                                    <span className="font-black text-emerald-300">1. فتح الوردية</span>
+                                    <span className="text-zinc-400 mr-2">
+                                      ({rec.openedAt ? new Date(rec.openedAt).toLocaleString("ar-EG", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "غير مسجل"})
+                                    </span>
+                                    <p className="text-zinc-300">
+                                      الكاشير: <strong>{rec.fromCashier}</strong> • عهدة افتتاحية:{" "}
+                                      <strong>{rec.openingCash.toFixed(0)} ج.م</strong>
+                                    </p>
+                                  </li>
+                                  <li className="relative">
+                                    <span className="font-black text-amber-300">2. حركة الطلبات والإلغاءات والمصروفات</span>
+                                    <p className="text-zinc-300">
+                                      أوردرات: <strong>{rec.ordersCount}</strong> (إيراد{" "}
+                                      <strong>{rec.shiftRevenue.toFixed(0)} ج.م</strong>) • إلغاءات:{" "}
+                                      <strong>{rec.voidsCount || 0}</strong> • مصروفات:{" "}
+                                      <strong>{rec.totalExpenses.toFixed(0)} ج.م</strong>
+                                    </p>
+                                  </li>
+                                  <li className="relative">
+                                    <span className="font-black text-sky-300">3. الجرد الأعمى وتقفيل الوردية</span>
+                                    <span className="text-zinc-400 mr-2">
+                                      ({new Date(rec.closedAt).toLocaleString("ar-EG", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })})
+                                    </span>
+                                    <p className="text-zinc-300">
+                                      المتوقع: <strong>{rec.expectedCash.toFixed(0)} ج.م</strong> • الجرد الفعلي:{" "}
+                                      <strong>{rec.countedCash.toFixed(0)} ج.م</strong> • النتيجة:{" "}
+                                      <strong>{varianceBadge.label}</strong>
+                                    </p>
+                                  </li>
+                                </ol>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {totalShiftPages > 1 && (
+                      <div className="flex items-center justify-between pt-2 text-xs">
+                        <button
+                          type="button"
+                          disabled={safeShiftPage === 0}
+                          onClick={() => setShiftPage((p) => Math.max(0, p - 1))}
+                          className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-bold text-zinc-200 disabled:opacity-40"
+                        >
+                          السابق
+                        </button>
+                        <span className="text-zinc-400 font-bold">
+                          صفحة {safeShiftPage + 1} من {totalShiftPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safeShiftPage >= totalShiftPages - 1}
+                          onClick={() => setShiftPage((p) => Math.min(totalShiftPages - 1, p + 1))}
+                          className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-bold text-zinc-200 disabled:opacity-40"
+                        >
+                          التالي
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* 2. BRANDING & 3D TEMPLATES WITH GLOWING ANIMATED 3D PHONE */}
           {activeTab === "branding" && (
@@ -1845,8 +2392,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            const compressed = await compressImageFile(f, 360, 0.8);
-                            updateRestaurant({ logoUrl: compressed });
+                            const outcome = await uploadCompressedImage(f, "sofra/branding", { maxDimension: 600 });
+                            updateRestaurant({ logoUrl: outcome.url });
+                            if (outcome.warning) showFloatingToast(outcome.warning);
                           }}
                         />
                       </label>
@@ -1873,8 +2421,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            const compressed = await compressImageFile(f, 900, 0.78);
-                            updateRestaurant({ bannerUrl: compressed });
+                            const outcome = await uploadCompressedImage(f, "sofra/branding", { maxDimension: 1200 });
+                            updateRestaurant({ bannerUrl: outcome.url });
+                            if (outcome.warning) showFloatingToast(outcome.warning);
                           }}
                         />
                       </label>
@@ -1885,8 +2434,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 {/* Manager / Owner Identity & Contact Details */}
                 <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-black text-white">
-                      👤 بيانات المدير / المالك (تظهر في شاشة الكاشير ولوحة الإدارة)
+                    <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-amber-400" />
+                      <span>بيانات المدير / المالك (تظهر في شاشة الكاشير ولوحة الإدارة)</span>
                     </h3>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3 text-xs">
@@ -2116,6 +2666,34 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       />
                     </button>
                   </div>
+                </div>
+
+                {/* Google Maps Review Booster URL */}
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
+                  <label
+                    htmlFor="google-maps-review-url"
+                    className="block text-xs font-black text-white"
+                  >
+                    رابط تقييم مطعمك على Google Maps (اختياري)
+                  </label>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    أضف رابط التقييم المباشر لخرائط جوجل (يبدأ بـ https:// مثل g.page أو maps.app.goo.gl أو google.com/maps) ليظهر زر «قيّمنا على Google Maps» لجميع العملاء بعد الطلب دون أي تمييز.
+                  </p>
+                  <input
+                    id="google-maps-review-url"
+                    type="url"
+                    dir="ltr"
+                    value={restaurant.googleMapsReviewUrl || ""}
+                    onChange={(e) => updateRestaurant({ googleMapsReviewUrl: e.target.value })}
+                    placeholder="https://g.page/r/..."
+                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                  />
+                  {Boolean((restaurant.googleMapsReviewUrl || "").trim()) &&
+                    !validateGoogleMapsUrl(restaurant.googleMapsReviewUrl) && (
+                      <p className="text-[11px] font-bold text-rose-400">
+                        الرابط غير صالح — يجب أن يبدأ بـ https:// ويشير إلى نطاق Google Maps (مثل g.page أو maps.app.goo.gl أو google.com/maps).
+                      </p>
+                    )}
                 </div>
 
                 {/* 4 Arabic Fonts (Starter: 2 fonts, PRO+: all 4 fonts; Starter can preview 3 & 4) */}
@@ -2474,6 +3052,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {/* 3. MENU & CATEGORIES MANAGEMENT + AI IMPORT */}
           {activeTab === "menu" && (
             <div className="space-y-6">
+              {/* Dedicated Menu-Upload Service Card */}
+              <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/10 via-[#0E1117] to-[#0B0D13] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-black text-white">
+                    مش فاضي ترفع المنيو؟ فريق سُفرة يرفعهولك بالكامل خلال ساعات
+                  </p>
+                  <p className="text-xs text-zinc-300">
+                    ابعت صور المنيو الورقي أو ملف الأسعار على واتساب <span className="font-mono text-emerald-300" dir="ltr">{DEV_WHATSAPP}</span> وهنجهزهولك جاهز للتشغيل.
+                  </p>
+                </div>
+                <a
+                  href={`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(`مرحباً فريق سُفرة، أرغب في خدمة رفع المنيو لمطعم ${restaurant.nameAr}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition shrink-0"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  تواصل واتساب ({DEV_WHATSAPP})
+                </a>
+              </div>
+
               {/* Custom Categories Manager */}
               <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4436,6 +5035,41 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   })}
                 </div>
               </div>
+
+              {/* Shared-Device Security Card */}
+              <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/[0.06] via-[#0E1117] to-[#0B0D13] p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 max-w-2xl">
+                  <h3 className="text-sm font-black text-white flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-amber-400" />
+                    <span>أمان الأجهزة المشتركة (Shared-Device Security)</span>
+                  </h3>
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    لو بتستخدم تابلت أو جهاز مشترك بين أكتر من موظف، تأكد من تفعيل كود المدير (PIN) قبل إغلاق الجلسة، وامسح الجلسة المحلية عند تسليم الجهاز.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      try {
+                        sessionStorage.removeItem("sofra_impersonate_slug");
+                        localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
+                        localStorage.removeItem("sofra_google_user_v1");
+                        localStorage.removeItem("sofra_google_access_token");
+                        localStorage.removeItem("sofra_active_tenant_slug");
+                        window.dispatchEvent(new CustomEvent("sofra:google-logout"));
+                      } catch {
+                        // ignore
+                      }
+                      window.location.href = "/";
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-black text-rose-200 hover:bg-rose-500/25 transition shrink-0"
+                >
+                  <LogOut className="h-4 w-4" />
+                  تسجيل خروج ومسح الجلسة المحلية
+                </button>
+              </div>
             </div>
           )}
 
@@ -6026,6 +6660,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               </button>
               <button
                 type="button"
+                onClick={() =>
+                  setEditingItem({ ...editingItem, isQuickAddOn: !editingItem.isQuickAddOn })
+                }
+                className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  editingItem.isQuickAddOn
+                    ? "border-sky-400 bg-sky-500/20 text-sky-300"
+                    : "border-white/10 bg-white/5 text-zinc-400"
+                }`}
+              >
+                ⚡ إضافة سريعة للطاولة (Quick Add-On)
+              </button>
+              <button
+                type="button"
                 onClick={() => setEditingItem({ ...editingItem, available: !editingItem.available })}
                 className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                   editingItem.available
@@ -6191,6 +6838,54 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
               )}
 
+              {recentBillingDecision && (
+                <div
+                  className={`rounded-2xl border p-3.5 space-y-1 ${
+                    recentBillingDecision.status === "approved"
+                      ? "border-emerald-400/35 bg-emerald-500/10"
+                      : "border-rose-400/35 bg-rose-500/10"
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between text-[10px] font-black ${
+                      recentBillingDecision.status === "approved"
+                        ? "text-emerald-300"
+                        : "text-rose-300"
+                    }`}
+                  >
+                    <span>
+                      قرار طلب الترقية ({PLAN_DISPLAY[recentBillingDecision.targetPlan]}) —{" "}
+                      {recentBillingDecision.status === "approved" ? "تمت الموافقة والتفعيل" : "مرفوض"}
+                    </span>
+                    <span>{new Date(recentBillingDecision.decidedAt).toLocaleString("ar-EG")}</span>
+                  </div>
+                  <p className="text-xs font-bold text-zinc-200 leading-relaxed">
+                    {recentBillingDecision.status === "approved"
+                      ? `تم اعتماد تحويلك بقيمة ${recentBillingDecision.amountEgp} ج.م (مرجع: ${recentBillingDecision.txRef}) وتفعيل الباقة.`
+                      : `تم رفض طلب التحويل (مرجع: ${recentBillingDecision.txRef}).${
+                          recentBillingDecision.adminNote ? ` السبب: ${recentBillingDecision.adminNote}` : ""
+                        }`}
+                  </p>
+                </div>
+              )}
+
+              {supportTicketsInbox
+                .filter((t) => Boolean(t.adminReply))
+                .map((t) => (
+                  <div
+                    key={t.id}
+                    className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-black text-emerald-300">
+                      <span>رد الدعم الفني على تذكرة: {t.subject}</span>
+                      <span>
+                        {new Date(t.repliedAt || t.createdAt).toLocaleString("ar-EG")}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-white leading-relaxed">{t.adminReply}</p>
+                  </div>
+                ))}
+
               {platformBroadcasts
                 .filter(
                   (b) =>
@@ -6218,6 +6913,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
               {!restaurant.directNotice?.message &&
                 !pendingUpgrade &&
+                !recentBillingDecision &&
+                supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length === 0 &&
                 platformBroadcasts.filter(
                   (b) =>
                     (b.audience === "all" || b.audience === "managers") &&

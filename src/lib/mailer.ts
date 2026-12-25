@@ -56,8 +56,9 @@ export async function sendSofraEmail({
         attachments: mappedAttachments.length > 0 ? mappedAttachments : undefined,
       });
       return true;
-    } catch {
-      // fall through to next provider
+    } catch (err) {
+      const e = err as { code?: string; responseCode?: number; message?: string };
+      console.error("[SofraMail] Gmail SMTP failed:", e?.code || e?.responseCode || e?.message || "unknown");
     }
   }
 
@@ -80,8 +81,9 @@ export async function sendSofraEmail({
         }),
       });
       if (res.ok) return true;
-    } catch {
-      // fall through
+      console.error("[SofraMail] Brevo API failed:", res.status);
+    } catch (err) {
+      console.error("[SofraMail] Brevo API error:", err instanceof Error ? err.message : "unknown");
     }
   }
 
@@ -102,8 +104,9 @@ export async function sendSofraEmail({
         }),
       });
       if (res.ok) return true;
-    } catch {
-      // ignore
+      console.error("[SofraMail] Resend API failed:", res.status);
+    } catch (err) {
+      console.error("[SofraMail] Resend API error:", err instanceof Error ? err.message : "unknown");
     }
   }
 

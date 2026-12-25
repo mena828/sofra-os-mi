@@ -4,6 +4,8 @@ import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
+import { clearLastGuestMenu } from "@/lib/guestMenuGuard";
+import { uploadCompressedImage } from "@/lib/imageCompress";
 import {
   DEV_WHATSAPP,
   DEV_WHATSAPP_INTL,
@@ -261,6 +263,7 @@ export function AuthSubscriptionModal({
         });
         const data = await res.json();
         if (res.ok && data.ok && data.state) {
+          clearLastGuestMenu();
           switchRestaurantState(data.state);
           try {
             sessionStorage.setItem("sofra_welcome_intro", "1");
@@ -1522,6 +1525,16 @@ export function AuthSubscriptionModal({
                       >
                         نسيت كلمة السر؟
                       </button>
+                      <a
+                        href={`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(
+                          "مرحباً، نسيت الإيميل والباسورد معاً وأحتاج مساعدة لاسترجاع حساب مطعمي على سُفرة"
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block mt-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition"
+                      >
+                        نسيت الإيميل والباسورد معاً؟ تواصل مع الدعم لاسترجاع حسابك (01282892924)
+                      </a>
                     </div>
                   )}
 
@@ -1996,14 +2009,19 @@ export function AuthSubscriptionModal({
                             type="file"
                             accept="image/*"
                             className="hidden"
-                            onChange={(ev) => {
+                            onChange={async (ev) => {
                               const file = ev.target.files?.[0];
                               if (!file) return;
-                              const reader = new FileReader();
-                              reader.onload = () => {
-                                if (typeof reader.result === "string") setPayScreenshot(reader.result);
-                              };
-                              reader.readAsDataURL(file);
+                              setPayError(null);
+                              try {
+                                const outcome = await uploadCompressedImage(file, "sofra/billing");
+                                setPayScreenshot(outcome.url);
+                                if (outcome.warning) {
+                                  setPayError(outcome.warning);
+                                }
+                              } catch {
+                                setPayError("تعذر تجهيز صورة التحويل — جرب صورة أخرى");
+                              }
                             }}
                           />
                         </label>
@@ -2038,9 +2056,32 @@ export function AuthSubscriptionModal({
               </form>
             )}
 
-            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>تشفير كامل وبيانات معزولة لكل مطعم</span>
+            <div className="mt-4 pt-3 border-t border-white/10 space-y-2 text-center text-[11px] text-zinc-500">
+              <div className="flex items-center justify-center gap-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                <span>تشفير كامل وبيانات معزولة لكل مطعم</span>
+              </div>
+              <p className="text-[10px] text-zinc-400">
+                باستمرارك في التسجيل أو الدخول فإنك توافق على{" "}
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-amber-300 font-bold underline hover:text-amber-200"
+                >
+                  الشروط والأحكام
+                </a>{" "}
+                و{" "}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-300 font-bold underline hover:text-emerald-200"
+                >
+                  سياسة الخصوصية
+                </a>
+                .
+              </p>
             </div>
           </motion.div>
         </motion.div>

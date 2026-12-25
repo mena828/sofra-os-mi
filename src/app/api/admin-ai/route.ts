@@ -41,12 +41,7 @@ async function isAuthorized(req: Request): Promise<boolean> {
       ? remote.state.password
       : defaultPass;
 
-  const cookieHeader = req.headers.get("cookie") || "";
-  const match = cookieHeader.match(/(?:^|;\s*)sofra_admin_session=([^;]+)/);
-  if (match?.[1]) {
-    const token = decodeURIComponent(match[1]);
-    if (await verifyAdminSessionToken(token, expectedUser)) return true;
-  }
+  if (verifyAdminSessionToken(req.headers.get("cookie"), expectedUser)) return true;
   const user = req.headers.get("x-admin-user") || "";
   const pass = req.headers.get("x-admin-pass") || "";
   return Boolean(user && pass && user === expectedUser && pass === expectedPass);

@@ -301,7 +301,9 @@ function KDSInner() {
                           {order.type === "dine-in" ? (
                             <>
                               <Utensils className="h-3.5 w-3.5" />
-                              صالة — ترابيزة {order.tableNumber}
+                              {order.isAddOnRound
+                                ? `إضافة — ترابيزة ${order.tableNumber} (دفعة #${order.roundNumber || 2})`
+                                : `صالة — ترابيزة ${order.tableNumber}`}
                             </>
                           ) : order.type === "takeaway" ? (
                             <>

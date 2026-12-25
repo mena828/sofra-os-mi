@@ -4,10 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
-import {
-  SofraWordmark,
-  SofraBrandLogo,
-} from "@/components/SofraWordmark";
+import { SofraWordmark, SofraBrandLogo } from "@/components/SofraWordmark";
+import { LastGuestMenuEntry, readLastGuestMenu } from "@/lib/guestMenuGuard";
+import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { PwaInstallButton, PwaEntryRedirect } from "@/components/PwaInstallButton";
@@ -38,6 +37,7 @@ import {
   Star,
   Layers,
   CreditCard,
+  X,
 } from "lucide-react";
 
 // Hero Typography & Metrics Preset:
@@ -51,6 +51,8 @@ export default function LandingPage() {
     labelAr: string;
     labelEn: string;
   } | null>(null);
+  const [lastGuestMenu, setLastGuestMenu] = useState<LastGuestMenuEntry | null>(null);
+  const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [landingCms, setLandingCms] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
   const [lang, setLang] = useState<"ar" | "en">("ar");
@@ -97,6 +99,9 @@ export default function LandingPage() {
           labelAr: "أنت مسجل الدخول — العودة إلى لوحة التحكم",
           labelEn: "Signed in — Return to Dashboard",
         });
+      } else {
+        const guestEntry = readLastGuestMenu();
+        if (guestEntry) setLastGuestMenu(guestEntry);
       }
     } catch {
       // ignore storage access issues
@@ -131,27 +136,40 @@ export default function LandingPage() {
     };
     window.addEventListener("sofra:open-auth", handleOpenAuth);
 
-    fetch("/api/platform-config", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.platformPlans) {
-          setPlatformPlans({
-            free: { ...DEFAULT_PLATFORM_PLANS.free, ...(d.platformPlans.free || {}) },
-            growth: { ...DEFAULT_PLATFORM_PLANS.growth, ...(d.platformPlans.growth || {}) },
-            business: { ...DEFAULT_PLATFORM_PLANS.business, ...(d.platformPlans.business || {}) },
-          });
-        }
-        if (d?.landingCms) {
-          const mergedCms = { ...DEFAULT_LANDING_CMS, ...d.landingCms };
-          setLandingCms(mergedCms);
-          if (mergedCms.seoTitle && typeof document !== "undefined") {
-            document.title = mergedCms.seoTitle;
+    const fetchPlatformConfig = () => {
+      fetch("/api/platform-config", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.platformPlans) {
+            setPlatformPlans({
+              free: { ...DEFAULT_PLATFORM_PLANS.free, ...(d.platformPlans.free || {}) },
+              growth: { ...DEFAULT_PLATFORM_PLANS.growth, ...(d.platformPlans.growth || {}) },
+              business: { ...DEFAULT_PLATFORM_PLANS.business, ...(d.platformPlans.business || {}) },
+            });
           }
-        }
-      })
-      .catch(() => {});
+          if (d?.landingCms) {
+            const mergedCms = { ...DEFAULT_LANDING_CMS, ...d.landingCms };
+            setLandingCms(mergedCms);
+            if (mergedCms.seoTitle && typeof document !== "undefined") {
+              document.title = mergedCms.seoTitle;
+            }
+          }
+        })
+        .catch(() => {});
+    };
 
-    return () => window.removeEventListener("sofra:open-auth", handleOpenAuth);
+    fetchPlatformConfig();
+    const unsubRealtime = subscribeRealtimeConfig(
+      () => {
+        fetchPlatformConfig();
+      },
+      { topics: ["homepage_cms", "plans", "broadcasts", "maintenance", "kill_switch"] }
+    );
+
+    return () => {
+      window.removeEventListener("sofra:open-auth", handleOpenAuth);
+      unsubRealtime();
+    };
   }, []);
   const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
   const [btnHovered, setBtnHovered] = useState(false);
@@ -209,6 +227,38 @@ export default function LandingPage() {
               <span>{isAr ? activeSessionLink.labelAr : activeSessionLink.labelEn}</span>
               <ArrowUpLeft className="h-3.5 w-3.5 text-amber-400 shrink-0" />
             </Link>
+          </div>
+        </div>
+      )}
+      {!activeSessionLink && lastGuestMenu && !guestBannerDismissed && (
+        <div className="relative z-50 mx-auto max-w-6xl px-3 pt-2.5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-100 backdrop-blur-md shadow-lg">
+            <div className="flex items-center gap-2 min-w-0">
+              <QrCode className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="truncate sm:whitespace-normal">
+                كنت تتصفح منيو <strong>{lastGuestMenu.name}</strong>
+                {lastGuestMenu.tableNumber ? ` (ترابيزة ${lastGuestMenu.tableNumber})` : ""} — هل تود العودة لإكمال طلبك؟
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href={`/m/${encodeURIComponent(lastGuestMenu.slug)}${
+                  lastGuestMenu.tableNumber ? `?table=${lastGuestMenu.tableNumber}` : ""
+                }`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+              >
+                <span>العودة إلى المنيو</span>
+                <ArrowUpLeft className="h-3.5 w-3.5" />
+              </Link>
+              <button
+                type="button"
+                aria-label="إغلاق التنبيه"
+                onClick={() => setGuestBannerDismissed(true)}
+                className="rounded-lg border border-white/15 bg-white/5 p-1 text-zinc-300 hover:bg-white/15 hover:text-white transition"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -945,10 +995,10 @@ export default function LandingPage() {
             },
             {
               icon: <Clock className="h-6 w-6 text-amber-400" />,
-              title: isAr ? "تقارير الذروة وZ-Report" : "Peak Hours & Z-Report",
+              title: isAr ? "إدارة الطاولات المفتوحة وتقييمات جوجل" : "Open Tables & Google Maps Reviews",
               desc: isAr
-                ? "تقرير وردية دقيق، ساعات الذروة، وتقييمات العملاء الفورية من غير ما تنزل على جوجل."
-                : "Shift Z-Reports, peak hour analytics, and 1-tap private customer feedback.",
+                ? "فاتورة موحدة للطاولة على مدار الجلسة، طلبات خدمة سريعة، وزر مباشر لرفع تقييماتك على Google Maps بعد كل أوردر."
+                : "Unified multi-round open-table bills, quick table service calls, and direct Google Maps review prompts.",
             },
           ].map((feat, i) => (
             <div key={i} className="glass-card-3d rounded-2xl p-6 space-y-3">

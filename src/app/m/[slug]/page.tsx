@@ -5,9 +5,14 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
+import {
+  LastGuestMenuEntry,
+  readLastGuestMenu,
+  saveLastGuestMenu,
+} from "@/lib/guestMenuGuard";
 import { SofraAiWidget } from "@/components/SofraAiWidget";
 import { LivePulseDot } from "@/components/LivePulseDot";
-import { AddonOption, MenuItem, Order, OrderItem, OrderType, PaymentMethod } from "@/lib/types";
+import { AddonOption, MenuItem, Order, OrderItem, OrderType, PaymentMethod, validateGoogleMapsUrl, WaiterCallReason } from "@/lib/types";
 import {
   FirebaseConfirmationResult,
   isFirebaseOtpConfigured,
@@ -84,6 +89,7 @@ export default function CustomerMenuPageWrapper() {
 function CustomerMenuPage() {
   const searchParams = useSearchParams();
   const tableParam = Number(searchParams.get("table")) || 4;
+  const hasExplicitTableQr = Boolean(searchParams.get("table"));
   const modeParam = searchParams.get("mode");
 
   const {
@@ -131,6 +137,12 @@ function CustomerMenuPage() {
   }, [isDeliveryPaused, orderType]);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [waiterSentMsg, setWaiterSentMsg] = useState<string | null>(null);
+  const [serviceNote, setServiceNote] = useState("");
+  const [serviceCooldownUntil, setServiceCooldownUntil] = useState<number>(0);
+  const [serviceCooldownLeft, setServiceCooldownLeft] = useState<number>(0);
+  const [quickAddOnQty, setQuickAddOnQty] = useState<Record<string, number>>({});
+  const [checkPayPref, setCheckPayPref] = useState<PaymentMethod>("cash");
+  const [drawerTab, setDrawerTab] = useState<"service" | "addons" | "check">("service");
 
   // Checkout & Security state
   const [promoInput, setPromoInput] = useState("");
@@ -151,6 +163,8 @@ function CustomerMenuPage() {
 
   // Post-Order Payment Details Modal
   const [paymentScreenOrder, setPaymentScreenOrder] = useState<Order | null>(null);
+  const [lastGuestMenu, setLastGuestMenu] = useState<LastGuestMenuEntry | null>(null);
+  const [demoConfirmModalOpen, setDemoConfirmModalOpen] = useState(false);
   const [copiedPayVal, setCopiedPayVal] = useState(false);
 
   // Delivery security & info
@@ -194,6 +208,90 @@ function CustomerMenuPage() {
     () => orders.find((o) => o.id === activeOrderId) || null,
     [orders, activeOrderId]
   );
+
+  // Open dine-in session detection for current ?table=X
+  const openTableOrders = useMemo(() => {
+    if (orderType !== "dine-in") return [];
+    return orders
+      .filter(
+        (o) =>
+          o.type === "dine-in" &&
+          o.tableNumber === tableNumber &&
+          o.status !== "completed" &&
+          o.status !== "rejected"
+      )
+      .sort((a, b) => a.createdAt - b.createdAt);
+  }, [orders, orderType, tableNumber]);
+
+  const hasOpenTableSession = openTableOrders.length > 0;
+  const openTableSessionId = openTableOrders[0]?.tableSessionId;
+  const nextRoundNumber = hasOpenTableSession
+    ? openTableOrders.reduce((max, o) => Math.max(max, o.roundNumber || 1), 1) + 1
+    : 1;
+  const openTableTotal = useMemo(
+    () => openTableOrders.reduce((sum, o) => sum + o.total, 0),
+    [openTableOrders]
+  );
+
+  const quickAddOnItems = useMemo(
+    () => menuItems.filter((it) => it.available && it.isQuickAddOn),
+    [menuItems]
+  );
+
+  const quickAddOnTotal = useMemo(
+    () =>
+      quickAddOnItems.reduce(
+        (sum, it) => sum + it.price * (quickAddOnQty[it.id] || 0),
+        0
+      ),
+    [quickAddOnItems, quickAddOnQty]
+  );
+
+  const hasValidGoogleMapsUrl = useMemo(
+    () => validateGoogleMapsUrl(restaurant.googleMapsReviewUrl),
+    [restaurant.googleMapsReviewUrl]
+  );
+
+  // Restore & tick per-table service call anti-spam cooldown (45s)
+  React.useEffect(() => {
+    if (!restaurant.slug) return;
+    const key = `sofra_service_cd_${restaurant.slug}_${tableNumber}`;
+    try {
+      const saved = Number(sessionStorage.getItem(key) || 0);
+      if (saved > Date.now()) setServiceCooldownUntil(saved);
+    } catch {
+      // ignore
+    }
+  }, [restaurant.slug, tableNumber]);
+
+  React.useEffect(() => {
+    if (isDemoMode) {
+      setLastGuestMenu(readLastGuestMenu());
+      return;
+    }
+    if (restaurant.slug && restaurant.slug !== "nile-grill") {
+      saveLastGuestMenu({
+        slug: restaurant.slug,
+        name: restaurant.nameAr || restaurant.slug,
+        tableNumber: orderType === "dine-in" ? tableNumber : undefined,
+        tableSessionId: openTableSessionId,
+      });
+    }
+  }, [isDemoMode, restaurant.slug, restaurant.nameAr, orderType, tableNumber, openTableSessionId]);
+
+  React.useEffect(() => {
+    if (serviceCooldownUntil <= Date.now()) {
+      setServiceCooldownLeft(0);
+      return;
+    }
+    const update = () => {
+      const secs = Math.max(0, Math.ceil((serviceCooldownUntil - Date.now()) / 1000));
+      setServiceCooldownLeft(secs);
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [serviceCooldownUntil]);
 
   // Template & Card styling
   const isLight = restaurant.template === "classic-light";
@@ -464,6 +562,63 @@ function CustomerMenuPage() {
   const freeGiftItem = menuItems.find((m) => m.id === restaurant.freeGiftItemId);
   const freeGiftName = freeGiftItem ? (isAr ? freeGiftItem.nameAr : freeGiftItem.nameEn) : isAr ? "مشروب هدية مجاناً" : "Free Gift";
 
+  const executePlaceOrder = () => {
+    const orderItems: OrderItem[] = cart.map((l) => ({
+      menuItemId: l.item.id,
+      nameAr: l.item.nameAr,
+      nameEn: l.item.nameEn,
+      unitPrice: l.item.price,
+      quantity: l.quantity,
+      selectedAddons: l.selectedAddons,
+      notes: l.notes || undefined,
+    }));
+
+    const created = placeOrder({
+      type: orderType,
+      tableNumber: orderType === "dine-in" ? tableNumber : undefined,
+      status:
+        orderType === "dine-in" && restaurant.autoPrintDineIn ? "accepted" : "pending",
+      items: orderItems,
+      subtotal,
+      discountAmount,
+      promoCode: appliedPromo?.code,
+      vatAmount,
+      serviceAmount,
+      deliveryFee,
+      total: grandTotal,
+      paymentMethod,
+      customerName: customerName || undefined,
+      customerPhone: customerPhone || undefined,
+      deliveryZone:
+        orderType === "delivery"
+          ? isOtherZone
+            ? otherZoneName.trim() || "منطقة أخرى (يُحدد هاتفياً)"
+            : deliveryZoneObj?.nameAr
+          : undefined,
+      deliveryAddress: deliveryAddress || undefined,
+      generalNotes: generalNotes || undefined,
+      securityVerified:
+        orderType === "dine-in"
+          ? { geofencePassed: true, pinPassed: true }
+          : { otpPassed: otpVerified },
+    });
+
+    if (orderType === "dine-in") setDineInOrderCount((c) => c + 1);
+    setCart([]);
+    setIsCartOpen(false);
+    setActiveOrderId(created.id);
+    try {
+      localStorage.setItem(`sofra_active_order_${restaurant.slug}`, created.id);
+    } catch {
+      // ignore
+    }
+    if (orderType !== "dine-in" || paymentMethod === "instapay") {
+      setPaymentScreenOrder(created);
+    }
+    setFeedbackDone(false);
+    setRatingValue(0);
+  };
+
   const handlePlaceOrder = () => {
     setSecurityError(null);
     if (cart.length === 0) return;
@@ -556,75 +711,86 @@ function CustomerMenuPage() {
       }
     }
 
-    const orderItems: OrderItem[] = cart.map((l) => ({
-      menuItemId: l.item.id,
-      nameAr: l.item.nameAr,
-      nameEn: l.item.nameEn,
-      unitPrice: l.item.price,
-      quantity: l.quantity,
-      selectedAddons: l.selectedAddons,
-      notes: l.notes || undefined,
-    }));
+    if (isDemoMode) {
+      setDemoConfirmModalOpen(true);
+      return;
+    }
 
-    const created = placeOrder({
-      type: orderType,
-      tableNumber: orderType === "dine-in" ? tableNumber : undefined,
-      status:
-        orderType === "dine-in" && restaurant.autoPrintDineIn ? "accepted" : "pending",
-      items: orderItems,
-      subtotal,
-      discountAmount,
-      promoCode: appliedPromo?.code,
-      vatAmount,
-      serviceAmount,
-      deliveryFee,
-      total: grandTotal,
-      paymentMethod,
-      customerName: customerName || undefined,
-      customerPhone: customerPhone || undefined,
-      deliveryZone:
-        orderType === "delivery"
-          ? isOtherZone
-            ? otherZoneName.trim() || "منطقة أخرى (يُحدد هاتفياً)"
-            : deliveryZoneObj?.nameAr
-          : undefined,
-      deliveryAddress: deliveryAddress || undefined,
-      generalNotes: generalNotes || undefined,
-      securityVerified:
-        orderType === "dine-in"
-          ? { geofencePassed: true, pinPassed: true }
-          : { otpPassed: otpVerified },
-    });
+    executePlaceOrder();
+  };
 
-    if (orderType === "dine-in") setDineInOrderCount((c) => c + 1);
-    setCart([]);
-    setIsCartOpen(false);
-    setActiveOrderId(created.id);
+  const startServiceCooldown = () => {
+    const until = Date.now() + 45_000;
+    setServiceCooldownUntil(until);
     try {
-      localStorage.setItem(`sofra_active_order_${restaurant.slug}`, created.id);
+      sessionStorage.setItem(`sofra_service_cd_${restaurant.slug}_${tableNumber}`, String(until));
     } catch {
       // ignore
     }
-    if (orderType !== "dine-in" || paymentMethod === "instapay") {
-      setPaymentScreenOrder(created);
-    }
-    setFeedbackDone(false);
-    setRatingValue(0);
   };
 
-  const handleWaiterCall = (reason: "waiter" | "bill" | "water") => {
-    triggerWaiterCall(tableNumber, reason);
-    setWaiterSentMsg(
-      reason === "bill"
-        ? "تم إرسال طلب الفاتورة للكاشير بنجاح ✓"
-        : reason === "water"
-        ? "تم إرسال طلب مية ومناديل للويتر ✓"
-        : "تم نداء الويتر لترابيزة " + tableNumber + " ✓"
-    );
+  const handleWaiterCall = (reason: WaiterCallReason) => {
+    if (serviceCooldownLeft > 0) return;
+    triggerWaiterCall(tableNumber, reason, {
+      kind: "service",
+      tableSessionId: openTableSessionId,
+      note: reason === "charcoal" || reason === "general" ? serviceNote.trim() || undefined : undefined,
+    });
+    startServiceCooldown();
+    setServiceNote("");
+    const labels: Partial<Record<WaiterCallReason, string>> = {
+      waiter: `تم نداء الويتر لترابيزة ${tableNumber} ✓`,
+      tissues: `تم إرسال طلب مناديل لترابيزة ${tableNumber} ✓`,
+      cleaning: `تم إرسال طلب تنظيف لترابيزة ${tableNumber} ✓`,
+      cutlery: `تم إرسال طلب أدوات أكل لترابيزة ${tableNumber} ✓`,
+      charcoal: `تم إرسال طلب فحم / خدمة خاصة لترابيزة ${tableNumber} ✓`,
+      water: `تم إرسال طلب مياه لترابيزة ${tableNumber} ✓`,
+    };
+    setWaiterSentMsg(labels[reason] || `تم إرسال الطلب لترابيزة ${tableNumber} ✓`);
     setTimeout(() => {
       setWaiterSentMsg(null);
       setIsWaiterOpen(false);
     }, 1800);
+  };
+
+  const handlePaidAddOnSubmit = () => {
+    const selected = quickAddOnItems
+      .filter((it) => (quickAddOnQty[it.id] || 0) > 0)
+      .map((it) => ({
+        menuItemId: it.id,
+        nameAr: it.nameAr,
+        nameEn: it.nameEn,
+        unitPrice: it.price,
+        quantity: quickAddOnQty[it.id] || 1,
+      }));
+    if (selected.length === 0) return;
+    triggerWaiterCall(tableNumber, "paid_addon", {
+      kind: "paid_addon",
+      tableSessionId: openTableSessionId,
+      addOnItems: selected,
+      addOnTotal: quickAddOnTotal,
+    });
+    setQuickAddOnQty({});
+    setWaiterSentMsg(`تم إرسال الإضافة المدفوعة للكاشير (${quickAddOnTotal} ج.م) للاعتماد على فاتورة ترابيزة ${tableNumber} ✓`);
+    setTimeout(() => {
+      setWaiterSentMsg(null);
+      setIsWaiterOpen(false);
+    }, 2000);
+  };
+
+  const handleCheckRequest = () => {
+    const prefLabel =
+      checkPayPref === "instapay" ? "إنستاباي" : checkPayPref === "card" ? "فيزا" : "كاش";
+    triggerWaiterCall(tableNumber, "check_request", {
+      kind: "check_request",
+      paymentPreference: checkPayPref,
+      tableSessionId: openTableSessionId,
+    });
+    setWaiterSentMsg(`تم إرسال طلب الحساب (${prefLabel}) لترابيزة ${tableNumber} للكاشير ✓`);
+    setTimeout(() => {
+      setWaiterSentMsg(null);
+      setIsWaiterOpen(false);
+    }, 2000);
   };
 
   return (
@@ -724,13 +890,13 @@ function CustomerMenuPage() {
         </div>
       </div>
 
-      {/* Demo Sandbox Slim Top Indicator Chip */}
+      {/* Demo Sandbox Top Banner + Wrong-Place Guard */}
       {isDemoMode && (
-        <div className="mx-auto max-w-3xl px-4 mt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-[11px] font-bold text-amber-200">
+        <div className="mx-auto max-w-3xl px-4 mt-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2.5 text-[11px] font-bold text-amber-100">
             <span className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-              <span>وضع تجربة — طلباتك تجريبية ولا تُرسل لمطعم حقيقي</span>
+              <span>معاينة تجريبية فقط — هذا ليس مطعماً حقيقياً ولن يُرسل أي طلب للمطبخ</span>
             </span>
             <button
               type="button"
@@ -743,6 +909,26 @@ function CustomerMenuPage() {
               إعادة ضبط التجربة
             </button>
           </div>
+          {lastGuestMenu && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-400/50 bg-rose-500/15 px-3.5 py-2.5 text-xs font-bold text-rose-100">
+              <span className="flex items-center gap-1.5">
+                <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                <span>
+                  أنت في المنيو التجريبي (المكان الغلط!) — هل كنت تقصد منيو{" "}
+                  <strong>{lastGuestMenu.name}</strong>؟
+                </span>
+              </span>
+              <Link
+                href={`/m/${encodeURIComponent(lastGuestMenu.slug)}${
+                  lastGuestMenu.tableNumber ? `?table=${lastGuestMenu.tableNumber}` : ""
+                }`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition shrink-0"
+              >
+                <span>العودة إلى منيو {lastGuestMenu.name}</span>
+                <ArrowRight className="h-3.5 w-3.5 rotate-180" />
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -779,6 +965,58 @@ function CustomerMenuPage() {
         </div>
       )}
 
+      {/* Open-Table QR Session Badge */}
+      {orderType === "dine-in" && (hasExplicitTableQr || hasOpenTableSession) && (
+        <div className="mx-auto max-w-3xl px-4 mt-3">
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-bold ${
+              hasOpenTableSession
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                : isLight
+                ? "border-amber-500/40 bg-amber-50 text-amber-900"
+                : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <LivePulseDot size="sm" />
+              <span>
+                {hasOpenTableSession
+                  ? isAr
+                    ? `ترابيزة ${tableNumber} — فاتورة مفتوحة (${openTableOrders.length} دفعة • ${openTableTotal} ج.م)`
+                    : `Table ${tableNumber} — Open Tab (${openTableOrders.length} rounds • ${openTableTotal} EGP)`
+                  : isAr
+                  ? `ترابيزة ${tableNumber} — جلسة طلب جديدة`
+                  : `Table ${tableNumber} — Fresh Session`}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerTab("service");
+                  setIsWaiterOpen(true);
+                }}
+                className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-black hover:bg-white/20 transition"
+              >
+                {isAr ? "خدمة / إضافة" : "Service / Add-on"}
+              </button>
+              {hasOpenTableSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerTab("check");
+                    setIsWaiterOpen(true);
+                  }}
+                  className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  {isAr ? "طلب الحساب" : "Request Check"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Live Order Tracker Banner (if customer placed an order) */}
       {activeOrder && (
         <div className="mx-auto max-w-3xl px-4 mt-4">
@@ -795,6 +1033,11 @@ function CustomerMenuPage() {
                 <span className="text-sm font-extrabold">
                   {isAr ? `طلبك رقم #${activeOrder.orderNumber}` : `Order #${activeOrder.orderNumber}`}
                 </span>
+                {activeOrder.isAddOnRound && (
+                  <span className="rounded-full bg-sky-500/20 border border-sky-400/30 px-2 py-0.5 text-[10px] font-black text-sky-300">
+                    {isAr ? `دفعة إضافية #${activeOrder.roundNumber || 2}` : `Round #${activeOrder.roundNumber || 2}`}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-500">
@@ -832,16 +1075,27 @@ function CustomerMenuPage() {
             </div>
 
             {/* Progress Steps */}
-            <div className="grid grid-cols-4 gap-1.5 text-center text-[10px] font-bold">
+            <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold">
               {[
                 { key: "pending", label: isAr ? "تم الاستلام" : "Received" },
-                { key: "accepted", label: isAr ? "مقبول" : "Accepted" },
-                { key: "preparing", label: isAr ? "في المطبخ" : "Cooking" },
-                { key: "ready", label: isAr ? "جاهز" : "Ready" },
+                { key: "preparing", label: isAr ? "جاري التجهيز" : "Preparing" },
+                {
+                  key: "ready",
+                  label: isAr
+                    ? activeOrder.type === "delivery"
+                      ? "جاهز / في الطريق"
+                      : "جاهز للتقديم"
+                    : "Ready / On the way",
+                },
               ].map((step, idx) => {
-                const orderIdx = ["pending", "accepted", "preparing", "ready", "completed"].indexOf(
-                  activeOrder.status
-                );
+                const orderIdx =
+                  activeOrder.status === "pending"
+                    ? 0
+                    : activeOrder.status === "accepted" || activeOrder.status === "preparing"
+                    ? 1
+                    : activeOrder.status === "ready" || activeOrder.status === "completed"
+                    ? 2
+                    : -1;
                 const done = orderIdx >= idx;
                 return (
                   <div
@@ -860,46 +1114,133 @@ function CustomerMenuPage() {
               })}
             </div>
 
-            {/* 1-Tap Rating when Ready or Completed */}
-            {(activeOrder.status === "ready" || activeOrder.status === "completed") &&
-              !feedbackDone && (
-                <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
-                  <p className="text-xs font-bold">
-                    {isAr ? "قيّم تجربتك في ثانية (بيوصل للمدير):" : "Quick 1-Tap Rating:"}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => setRatingValue(s)}
-                        className="p-1 transition hover:scale-110"
-                      >
-                        <Star
-                          className={`h-6 w-6 ${
-                            s <= ratingValue ? "fill-amber-400 text-amber-400" : "text-zinc-500"
-                          }`}
-                        />
-                      </button>
-                    ))}
-                    {ratingValue > 0 && (
-                      <button
-                        onClick={() => {
-                          rateOrder(activeOrder.id, ratingValue, feedbackInput);
-                          setFeedbackDone(true);
-                        }}
-                        className="mr-auto rounded-lg bg-amber-500 px-3 py-1 text-xs font-bold text-zinc-950"
-                      >
-                        {isAr ? "إرسال التقييم" : "Submit"}
-                      </button>
-                    )}
-                  </div>
+            {/* Internal Rating & Feedback (Saved to Dashboard Reviews) */}
+            {!feedbackDone && activeOrder.status !== "rejected" && (
+              <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
+                <p className="text-xs font-bold">
+                  {isAr ? "قيّم تجربتك (يوصل للمدير مباشرة):" : "Rate your experience:"}
+                </p>
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setRatingValue(s)}
+                      className="p-1 transition hover:scale-110"
+                    >
+                      <Star
+                        className={`h-6 w-6 ${
+                          s <= ratingValue ? "fill-amber-400 text-amber-400" : "text-zinc-500"
+                        }`}
+                      />
+                    </button>
+                  ))}
                 </div>
-              )}
+                {ratingValue > 0 && (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={2}
+                      value={feedbackInput}
+                      onChange={(e) => setFeedbackInput(e.target.value)}
+                      placeholder={
+                        isAr
+                          ? "ملاحظة سريعة للإدارة (اختياري)..."
+                          : "Optional feedback note for the manager..."
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        rateOrder(activeOrder.id, ratingValue, feedbackInput.trim() || undefined);
+                        setFeedbackDone(true);
+                      }}
+                      className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950"
+                    >
+                      {isAr ? "إرسال التقييم" : "Submit Rating"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             {feedbackDone && (
               <p className="mt-2 text-xs font-bold text-emerald-400">
-                شكراً لتقييمك! رأيك يهمنا جداً ❤️
+                {isAr ? "شكراً لتقييمك! رأيك وصل للإدارة ❤️" : "Thank you for your feedback!"}
               </p>
             )}
+
+            {/* Direct Google Maps Review Button (No gating: shown equally to all customers when configured) */}
+            {hasValidGoogleMapsUrl && restaurant.googleMapsReviewUrl && (
+              <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-zinc-400">
+                  {isAr ? "تحب تشاركنا رأيك على خرائط جوجل؟" : "Share your review on Google Maps:"}
+                </span>
+                <a
+                  href={restaurant.googleMapsReviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-black text-zinc-950 hover:bg-zinc-200 transition"
+                >
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                  <span>{isAr ? "قيّمنا على Google Maps" : "Review on Google Maps"}</span>
+                </a>
+              </div>
+            )}
+
+            {/* Follow-up Actions */}
+            <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
+              {activeOrder.type === "dine-in" && hasOpenTableSession ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveOrderId(null);
+                    try {
+                      localStorage.removeItem(`sofra_active_order_${restaurant.slug}`);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  {isAr ? `إضافة أصناف أخرى لترابيزة ${tableNumber}` : `Add more items to Table ${tableNumber}`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveOrderId(null);
+                    try {
+                      localStorage.removeItem(`sofra_active_order_${restaurant.slug}`);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                >
+                  {isAr ? "طلب أوردر جديد" : "Start New Order"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPaymentScreenOrder(activeOrder)}
+                className="rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition inline-flex items-center gap-1"
+              >
+                <Receipt className="h-3.5 w-3.5" />
+                <span>{isAr ? "عرض الإيصال" : "View Receipt"}</span>
+              </button>
+              {activeOrder.type === "dine-in" && hasOpenTableSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerTab("check");
+                    setIsWaiterOpen(true);
+                  }}
+                  className="rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-black text-emerald-300 hover:bg-emerald-500/25 transition"
+                >
+                  {isAr ? "طلب الحساب" : "Request Check"}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1348,7 +1689,7 @@ function CustomerMenuPage() {
         )}
       </AnimatePresence>
 
-      {/* Waiter / Bill Call Modal */}
+      {/* Quick Service, Paid Add-ons & Check Request Drawer */}
       <AnimatePresence>
         {isWaiterOpen && (
           <motion.div
@@ -1360,10 +1701,10 @@ function CustomerMenuPage() {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-3xl bg-[#111115] border border-white/10 p-6 space-y-4 text-zinc-100"
+              className="w-full max-w-md rounded-3xl bg-[#111115] border border-white/10 p-5 space-y-4 text-zinc-100 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-extrabold">نداء الويتر — ترابيزة {tableNumber}</h3>
+                <h3 className="text-lg font-extrabold">خدمة الترابيزة — ترابيزة {tableNumber}</h3>
                 <button onClick={() => setIsWaiterOpen(false)}>
                   <X className="h-5 w-5 text-zinc-400" />
                 </button>
@@ -1375,54 +1716,201 @@ function CustomerMenuPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-300">
-                    <span>الطلب مربوط تلقائياً بـ QR الصالة:</span>
-                    <span className="rounded-md bg-amber-400 px-2 py-0.5 font-black text-zinc-950">
-                      ترابيزة {tableNumber}
-                    </span>
-                  </div>
-                  <div className="grid gap-2.5">
+                  {/* Drawer Mode Tabs */}
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-white/5 p-1 text-xs font-bold">
                     <button
-                      onClick={() => handleWaiterCall("waiter")}
-                      className="flex items-center justify-between rounded-2xl border border-white/20 border-t-white/35 bg-white/[0.06] backdrop-blur-2xl p-4 text-right shadow-[0_10px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] hover:border-amber-400/60 hover:bg-amber-500/10 transition"
+                      type="button"
+                      onClick={() => setDrawerTab("service")}
+                      className={`rounded-lg py-2 transition ${
+                        drawerTab === "service"
+                          ? "bg-amber-500 text-zinc-950 font-black"
+                          : "text-zinc-300 hover:bg-white/5"
+                      }`}
                     >
-                      <div>
-                        <p className="text-sm font-black text-white">🙋‍♂️ نداء الويتر للمساعدة</p>
-                        <p className="text-[11px] text-zinc-400 mt-0.5">يصل تنبيه فوري لترابيزة {tableNumber}</p>
-                      </div>
-                      <span className="h-9 w-9 rounded-xl border border-amber-400/35 bg-amber-500/15 flex items-center justify-center shrink-0">
-                        <Bell className="h-4 w-4 text-amber-400" />
-                      </span>
+                      طلبات مجانية
                     </button>
-
                     <button
-                      onClick={() => handleWaiterCall("bill")}
-                      className="flex items-center justify-between rounded-2xl border border-white/20 border-t-white/35 bg-white/[0.06] backdrop-blur-2xl p-4 text-right shadow-[0_10px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] hover:border-emerald-400/60 hover:bg-emerald-500/10 transition"
+                      type="button"
+                      onClick={() => setDrawerTab("addons")}
+                      className={`rounded-lg py-2 transition ${
+                        drawerTab === "addons"
+                          ? "bg-sky-500 text-zinc-950 font-black"
+                          : "text-zinc-300 hover:bg-white/5"
+                      }`}
                     >
-                      <div>
-                        <p className="text-sm font-black text-white">🧾 طلب الفاتورة (الشيك)</p>
-                        <p className="text-[11px] text-zinc-400 mt-0.5">تجهيز حساب ترابيزة {tableNumber} فوراً</p>
-                      </div>
-                      <span className="h-9 w-9 rounded-xl border border-emerald-400/35 bg-emerald-500/15 flex items-center justify-center shrink-0">
-                        <Receipt className="h-4 w-4 text-emerald-400" />
-                      </span>
+                      إضافات سريعة ({quickAddOnItems.length})
                     </button>
-
                     <button
-                      onClick={() => handleWaiterCall("water")}
-                      className="flex items-center justify-between rounded-2xl border border-white/20 border-t-white/35 bg-white/[0.06] backdrop-blur-2xl p-4 text-right shadow-[0_10px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] hover:border-sky-400/60 hover:bg-sky-500/10 transition"
+                      type="button"
+                      onClick={() => setDrawerTab("check")}
+                      className={`rounded-lg py-2 transition ${
+                        drawerTab === "check"
+                          ? "bg-emerald-500 text-zinc-950 font-black"
+                          : "text-zinc-300 hover:bg-white/5"
+                      }`}
                     >
-                      <div>
-                        <p className="text-sm font-black text-white">💧 مياه إضافية للترابيزة</p>
-                        <p className="text-[11px] text-zinc-400 mt-0.5">
-                          الويتر هيبص على ترابيزة {tableNumber} ويعد الموجودين وينزل المياه فوراً
-                        </p>
-                      </div>
-                      <span className="h-9 w-9 rounded-xl border border-sky-400/35 bg-sky-500/15 flex items-center justify-center shrink-0">
-                        <Sparkles className="h-4 w-4 text-sky-400" />
-                      </span>
+                      طلب الحساب
                     </button>
                   </div>
+
+                  {drawerTab === "service" && (
+                    <div className="space-y-2.5">
+                      {serviceCooldownLeft > 0 && (
+                        <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+                          <span>يمكنك إرسال طلب خدمة جديد بعد {serviceCooldownLeft} ثانية</span>
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            { id: "waiter", label: "🙋‍♂️ نداء ويتر", sub: "مساعدة فورية" },
+                            { id: "tissues", label: "🧻 مناديل", sub: "مناديل للترابيزة" },
+                            { id: "cleaning", label: "✨ تنظيف", sub: "تنظيف الترابيزة" },
+                            { id: "cutlery", label: "🍴 أدوات أكل", sub: "شوك / معالق / سكاكين" },
+                          ] as const
+                        ).map((svc) => (
+                          <button
+                            key={svc.id}
+                            type="button"
+                            disabled={serviceCooldownLeft > 0}
+                            onClick={() => handleWaiterCall(svc.id)}
+                            className="rounded-2xl border border-white/15 bg-white/[0.05] p-3 text-right hover:border-amber-400/60 hover:bg-amber-500/10 transition disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            <p className="text-xs font-black text-white">{svc.label}</p>
+                            <p className="text-[10px] text-zinc-400 mt-0.5">{svc.sub}</p>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-3 space-y-2">
+                        <p className="text-xs font-black text-white">🔥 فحم / طلب خدمة عام</p>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={serviceNote}
+                            onChange={(e) => setServiceNote(e.target.value)}
+                            placeholder="تفاصيل سريعة (اختياري)..."
+                            className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={serviceCooldownLeft > 0}
+                            onClick={() => handleWaiterCall("charcoal")}
+                            className="rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 disabled:opacity-45"
+                          >
+                            إرسال
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {drawerTab === "addons" && (
+                    <div className="space-y-3">
+                      {quickAddOnItems.length === 0 ? (
+                        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-center text-xs text-zinc-400">
+                          لا توجد إضافات سريعة مفعلة حالياً من إدارة المطعم. يمكنك الطلب مباشرة من المنيو.
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-[11px] text-zinc-400">
+                            اختر الإضافات المطلوبة وسيرد الكاشير باعتمادها مباشرة على فاتورة ترابيزة {tableNumber}:
+                          </p>
+                          <div className="space-y-2 max-h-56 overflow-y-auto">
+                            {quickAddOnItems.map((it) => {
+                              const qty = quickAddOnQty[it.id] || 0;
+                              return (
+                                <div
+                                  key={it.id}
+                                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-black text-white truncate">{it.nameAr}</p>
+                                    <p className="text-[11px] font-bold text-amber-400">{it.price} ج.م</p>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setQuickAddOnQty((p) => ({
+                                          ...p,
+                                          [it.id]: Math.max(0, (p[it.id] || 0) - 1),
+                                        }))
+                                      }
+                                      className="h-7 w-7 rounded-lg bg-white/10 flex items-center justify-center text-xs font-bold"
+                                    >
+                                      -
+                                    </button>
+                                    <span className="w-5 text-center text-xs font-black">{qty}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setQuickAddOnQty((p) => ({
+                                          ...p,
+                                          [it.id]: (p[it.id] || 0) + 1,
+                                        }))
+                                      }
+                                      className="h-7 w-7 rounded-lg bg-sky-500 text-zinc-950 flex items-center justify-center text-xs font-black"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={quickAddOnTotal <= 0}
+                            onClick={handlePaidAddOnSubmit}
+                            className="w-full rounded-xl bg-sky-500 py-3 text-xs font-black text-zinc-950 disabled:opacity-45 hover:brightness-110 transition"
+                          >
+                            إرسال الإضافة للفاتورة ({quickAddOnTotal} ج.م)
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {drawerTab === "check" && (
+                    <div className="space-y-3">
+                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-bold text-emerald-200">
+                        {hasOpenTableSession
+                          ? `إجمالي الفاتورة المفتوحة لترابيزة ${tableNumber}: ${openTableTotal} ج.م (${openTableOrders.length} دفعة)`
+                          : `طلب تجهيز الحساب لترابيزة ${tableNumber}`}
+                      </div>
+                      <p className="text-xs font-bold text-zinc-300">اختر وسيلة الدفع المفضلة:</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: "cash", label: "💵 كاش" },
+                            { id: "instapay", label: "📱 إنستاباي" },
+                            { id: "card", label: "💳 فيزا" },
+                          ] as const
+                        ).map((pm) => (
+                          <button
+                            key={pm.id}
+                            type="button"
+                            onClick={() => setCheckPayPref(pm.id)}
+                            className={`rounded-xl border py-2.5 text-xs font-black transition ${
+                              checkPayPref === pm.id
+                                ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                                : "border-white/10 bg-white/5 text-zinc-400"
+                            }`}
+                          >
+                            {pm.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCheckRequest}
+                        className="w-full rounded-xl bg-emerald-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                      >
+                        تأكيد طلب الحساب لترابيزة {tableNumber}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2021,6 +2509,26 @@ function CustomerMenuPage() {
                       </div>
                     </div>
 
+                    {isDemoMode && lastGuestMenu && (
+                      <div className="rounded-xl border border-rose-400/50 bg-rose-500/15 p-3 space-y-2 text-xs font-bold text-rose-100">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                          <span>
+                            أنت في المنيو التجريبي (المكان الغلط!) — هل كنت تقصد منيو{" "}
+                            <strong>{lastGuestMenu.name}</strong>؟
+                          </span>
+                        </div>
+                        <Link
+                          href={`/m/${encodeURIComponent(lastGuestMenu.slug)}${
+                            lastGuestMenu.tableNumber ? `?table=${lastGuestMenu.tableNumber}` : ""
+                          }`}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                        >
+                          <span>العودة إلى منيو {lastGuestMenu.name}</span>
+                        </Link>
+                      </div>
+                    )}
+
                     {securityError && (
                       <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 p-3 text-xs font-bold text-rose-300">
                         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -2039,7 +2547,7 @@ function CustomerMenuPage() {
                       onClick={() => setStoreClosedAck(false)}
                       className="w-full rounded-xl border border-rose-500/40 bg-rose-950/35 py-3.5 text-sm font-extrabold text-rose-300 opacity-85 hover:opacity-100 transition flex items-center justify-center gap-2 cursor-not-allowed"
                     >
-                      <span>🚫 المطعم مغلق مؤقتاً — اضغط للتفاصيل</span>
+                      <span><AlertTriangle className="inline h-4 w-4 ml-1" /> المطعم مغلق مؤقتاً — اضغط للتفاصيل</span>
                     </button>
                   ) : isCashierOffline ? (
                     <div className="space-y-2">
@@ -2070,18 +2578,85 @@ function CustomerMenuPage() {
                       onClick={() => setDeliveryPauseAck(false)}
                       className="w-full rounded-xl border border-rose-500/40 bg-rose-950/35 py-3.5 text-sm font-extrabold text-rose-300 opacity-85 hover:opacity-100 transition flex items-center justify-center gap-2 cursor-not-allowed"
                     >
-                      <span>🚫 التوصيل متوقف مؤقتاً — اضغط للتفاصيل</span>
+                      <span><AlertTriangle className="inline h-4 w-4 ml-1" /> التوصيل متوقف مؤقتاً — اضغط للتفاصيل</span>
                     </button>
                   ) : (
                     <button
                       onClick={handlePlaceOrder}
                       className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-3.5 text-sm font-extrabold text-zinc-950 shadow-lg"
                     >
-                      تأكيد وإرسال الطلب ({grandTotal} ج.م)
+                      {hasOpenTableSession && orderType === "dine-in"
+                        ? `إرسال دفعة إضافية #${nextRoundNumber} لترابيزة ${tableNumber} (${grandTotal} ج.م)`
+                        : `تأكيد وإرسال الطلب (${grandTotal} ج.م)`}
                     </button>
                   )}
                 </div>
               )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Demo Order Non-Real Confirmation Guard Modal */}
+      <AnimatePresence>
+        {demoConfirmModalOpen && isDemoMode && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+            onClick={() => setDemoConfirmModalOpen(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md rounded-3xl border border-amber-400/45 bg-zinc-950 p-6 text-center space-y-4 shadow-2xl overflow-hidden"
+            >
+              <div className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 select-none text-[10px] font-black tracking-widest text-amber-400/35 uppercase">
+                DEMO PREVIEW ONLY — NOT A REAL ORDER
+              </div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15 text-amber-400">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-black text-white">
+                  تنبيه: هذه معاينة تجريبية فقط
+                </h3>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  لم يتم إرسال أو تأكيد أي طلب لمطعم حقيقي. هذا المنيو مخصص لأصحاب المطاعم لتجربة النظام محلياً فقط.
+                </p>
+              </div>
+              <div className="space-y-2.5 pt-1">
+                {lastGuestMenu && (
+                  <Link
+                    href={`/m/${encodeURIComponent(lastGuestMenu.slug)}${
+                      lastGuestMenu.tableNumber ? `?table=${lastGuestMenu.tableNumber}` : ""
+                    }`}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition shadow-lg"
+                  >
+                    <span>العودة إلى منيو {lastGuestMenu.name}</span>
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDemoConfirmModalOpen(false);
+                    executePlaceOrder();
+                  }}
+                  className="w-full rounded-xl border border-dashed border-amber-400/40 bg-amber-500/10 py-2.5 text-xs font-bold text-amber-200 hover:bg-amber-500/20 transition"
+                >
+                  متابعة المعاينة التجريبية (محلياً فقط)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDemoConfirmModalOpen(false)}
+                  className="w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-bold text-zinc-400 hover:text-white transition"
+                >
+                  إغلاق
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

@@ -25,14 +25,14 @@ const PRIVACY_SECTIONS = [
   {
     num: "04",
     icon: MapPin,
-    title: "بيانات الموقع الجغرافي (GPS) وخصوصية الزوار",
-    body: "عند تفعيل المطعم لخاصية التحقق الجغرافي لطلبات الصالة (Geofencing) أو تقدير مسافة التوصيل، تُستخدم إحداثيات الموقع لحظياً داخل المتصفح لحساب المسافة بالمتر أو الكيلومتر فقط، ولا يتم بيعها أو مشاركتها مع أي جهات إعلانية أو أطراف خارجية، كما لا تُطبع الإحداثيات على فواتير الكاشير.",
+    title: "بيانات الموقع الجغرافي (GPS) وإشعار دخول الإدارة",
+    body: "عند تفعيل المطعم لخاصية التحقق الجغرافي لطلبات الصالة (Geofencing) أو تقدير مسافة التوصيل، تُستخدم إحداثيات الموقع لحظياً داخل المتصفح لحساب المسافة بالمتر أو الكيلومتر فقط، ولا يتم بيعها أو مشاركتها مع أي جهات إعلانية، كما لا تُطبع الإحداثيات على فواتير الكاشير. بالنسبة لحسابات الإدارة العليا (/admin)، يتطلب الدخول تفعيل الموقع الجغرافي (GPS) وملفات تعريف ارتباط الجلسة (HttpOnly Cookies) لحماية المنصة ومنع الدخول غير المصرح به.",
   },
   {
     num: "05",
     icon: Mail,
-    title: "الاحتفاظ بالبيانات وحقوقك القانونية",
-    body: "تحتفظ المنصة ببيانات المطعم طوال فترة نشاط الحساب، وتقوم أنظمة التنظيف التلقائي بضغط الأرشيف وحذف السجلات الأمنية المؤقتة بعد 48 ساعة تلقائياً. يحق لصاحب المطعم في أي وقت طلب تصدير بياناته أو حذف حسابه بالكامل من قاعدة البيانات عبر التواصل معنا على البريد الرسمي للمنصة.",
+    title: "الاحتفاظ بإيصالات الدفع وسجلات الـ POS وحقوقك",
+    body: "تحتفظ المنصة ببيانات المطعم وسجلات الكاشير (POS) والورديات طوال فترة نشاط الحساب، بينما تُحذف صور إيصالات التحويل المالي تلقائياً بعد انتهاء مدة الاحتفاظ المحددة من الإدارة (افتراضياً 7 إلى 30 يوماً بعد المراجعة) مع الإبقاء على السجل المحاسبي المرجعي. يحق لصاحب المطعم طلب تصدير بياناته أو حذف حسابه عبر واتساب الدعم 01282892924 أو البريد الرسمي.",
   },
 ];
 
@@ -112,16 +112,31 @@ export default function PrivacyPolicyPage() {
           })}
         </div>
 
-        <footer className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
-          <span>
-            للاستفسار عن الخصوصية أو طلب حذف البيانات:{" "}
-            <a href="mailto:sofraos.support@gmail.com" className="text-emerald-300 font-bold underline" dir="ltr">
-              sofraos.support@gmail.com
-            </a>
-          </span>
-          <Link href="/terms" className="text-amber-300 font-bold hover:underline">
-            الانتقال إلى الشروط والأحكام ←
-          </Link>
+        <footer className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 flex flex-col gap-3 text-xs text-zinc-400">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span>
+              للاستفسار عن الخصوصية أو طلب حذف البيانات — واتساب الدعم:{" "}
+              <a
+                href="https://wa.me/201282892924"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-300 font-bold underline"
+                dir="ltr"
+              >
+                01282892924
+              </a>{" "}
+              •{" "}
+              <a href="mailto:sofraos.support@gmail.com" className="text-emerald-300 font-bold underline" dir="ltr">
+                sofraos.support@gmail.com
+              </a>
+            </span>
+            <Link href="/terms" className="text-amber-300 font-bold hover:underline">
+              الانتقال إلى الشروط والأحكام ←
+            </Link>
+          </div>
+          <p className="text-[11px] text-amber-300/80 border-t border-white/10 pt-2.5">
+            ملاحظة تشغيلية: هذه الوثيقة مخصصة للمراجعة النهائية من المالك والمستشار القانوني قبل التأسيس الرسمي للشركة.
+          </p>
         </footer>
       </main>
     </div>

@@ -13,8 +13,8 @@ const TERMS_SECTIONS = [
   {
     num: "02",
     icon: CreditCard,
-    title: "الباقات، الاشتراكات، والتجديد",
-    body: "تتيح المنصة باقة مجانية (Starter) بحدود تشغيلية معلنة، وباقات مدفوعة (PRO وULTRA) بمزايا متقدمة. يتم تفعيل الاشتراك المدفوع فور تأكيد التحويل المالي للمدة المتفق عليها، ولا تُفرض أي رسوم خفية أو نسب مئوية على الفواتير. يحق للمنصة تعليق الحساب مؤقتاً عند انتهاء مدة الاشتراك أو مخالفة شروط الاستخدام.",
+    title: "الباقات، الاشتراكات، التجديد والإلغاء",
+    body: "تتيح المنصة باقة مجانية (Starter) بحدود تشغيلية معلنة، وباقات مدفوعة (PRO وULTRA) بمزايا متقدمة. يتم تفعيل الاشتراك المدفوع فور تأكيد التحويل المالي للمدة المتفق عليها، ولا تُفرض أي رسوم خفية أو نسب مئوية على الفواتير. يمكن لصاحب المطعم إلغاء التجديد التلقائي في أي وقت قبل نهاية الدورة، وتظل الباقة فعالة حتى نهاية الفترة المدفوعة، ولا تُرد المبالغ بعد التفعيل الفعلي إلا في حال تعذر تقديم الخدمة تقنياً. كما يحق للمنصة تعليق الحساب مؤقتاً عند انتهاء مدة الاشتراك أو مخالفة شروط الاستخدام.",
   },
   {
     num: "03",
@@ -112,16 +112,31 @@ export default function TermsOfServicePage() {
           })}
         </div>
 
-        <footer className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
-          <span>
-            للاستفسارات القانونية أو الدعم التجاري:{" "}
-            <a href="mailto:sofraos.support@gmail.com" className="text-amber-300 font-bold underline" dir="ltr">
-              sofraos.support@gmail.com
-            </a>
-          </span>
-          <Link href="/privacy" className="text-emerald-300 font-bold hover:underline">
-            الانتقال إلى سياسة الخصوصية ←
-          </Link>
+        <footer className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 flex flex-col gap-3 text-xs text-zinc-400">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span>
+              للاستفسارات القانونية أو الدعم التجاري — واتساب الدعم:{" "}
+              <a
+                href="https://wa.me/201282892924"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-300 font-bold underline"
+                dir="ltr"
+              >
+                01282892924
+              </a>{" "}
+              •{" "}
+              <a href="mailto:sofraos.support@gmail.com" className="text-amber-300 font-bold underline" dir="ltr">
+                sofraos.support@gmail.com
+              </a>
+            </span>
+            <Link href="/privacy" className="text-emerald-300 font-bold hover:underline">
+              الانتقال إلى سياسة الخصوصية ←
+            </Link>
+          </div>
+          <p className="text-[11px] text-amber-300/80 border-t border-white/10 pt-2.5">
+            ملاحظة تشغيلية: هذه البنود مخصصة للمراجعة النهائية من المالك والمستشار القانوني قبل التأسيس الرسمي للشركة.
+          </p>
         </footer>
       </main>
     </div>

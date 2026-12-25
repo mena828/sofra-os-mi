@@ -61,6 +61,7 @@ import {
 import { evaluateSubscriptionLifecycle, getQuotaStatus } from "@/lib/planLifecycle";
 import { notifyOwnerError } from "@/lib/errorAlert";
 import { getAiRouterHealth, testAllAiProviders } from "@/lib/aiRouter";
+import { publishRealtimeConfigEvent } from "@/lib/realtimeBus";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
 
@@ -336,12 +337,15 @@ function buildSecurityEmailHtml(opts: {
     <div style="padding:20px 22px;background:linear-gradient(135deg,#18130a 0%,#0b0e15 65%);border-bottom:1px solid #27272a;">
       <table width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
-          <td style="text-align:right;">
+          <td style="text-align:right;vertical-align:middle;">
             <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${escapeHtml(opts.badgeColor)};color:#09090b;font-size:11px;font-weight:900;">
               ${wrapInlineLtrTokens(opts.badge)}
             </span>
             <h1 style="margin:10px 0 4px;font-size:18px;font-weight:900;color:#ffffff;line-height:1.4;">${wrapInlineLtrTokens(opts.title)}</h1>
             <p style="margin:0;font-size:12px;color:#fbbf24;font-weight:700;">${bdiLtr("SofraOS")} • مركز أمان لوحة تحكم المطور</p>
+          </td>
+          <td style="width:56px;text-align:left;vertical-align:top;padding-right:12px;">
+            <img src="https://sofra-os-mi.vercel.app/icons/icon-192.png" alt="SofraOS" width="44" height="44" style="display:block;width:44px;height:44px;border-radius:12px;border:1px solid rgba(251,191,36,0.35);background:#09090b;" />
           </td>
         </tr>
       </table>
@@ -378,13 +382,19 @@ function buildSecurityEmailHtml(opts: {
 
 async function sendSecurityEmail(to: string, subject: string, html: string) {
   try {
-    return await sendSofraEmail({
+    const ok = await sendSofraEmail({
       to,
       subject,
       html,
       senderName: "SofraOS Security | سُفرة",
     });
-  } catch {
+    if (!ok) {
+      const domain = to.includes("@") ? to.split("@")[1] : "unknown";
+      console.error("[AdminSecurityEmail] All email providers failed", { subject, toDomain: domain });
+    }
+    return ok;
+  } catch (err) {
+    console.error("[AdminSecurityEmail] Unexpected throw:", err instanceof Error ? err.message : "unknown");
     return false;
   }
 }
@@ -417,7 +427,12 @@ async function getAdminConfig(): Promise<AdminConfig> {
     password: process.env.ADMIN_DEFAULT_PASS || "Sofa_Mina2026",
     gpsLockEnabled: false,
     recoveryRadiusMeters: 150,
-    alertEmail: process.env.ADMIN_OWNER_EMAIL || "minaemad4p@gmail.com",
+    alertEmail: (
+      process.env.OWNER_ALERT_EMAIL ||
+      process.env.ADMIN_OWNER_EMAIL ||
+      process.env.GMAIL_USER ||
+      ""
+    ).trim(),
     notifyOnLogin: true,
     updatedAt: Date.now(),
   };
@@ -686,12 +701,13 @@ export async function POST(req: Request) {
     const telemetry = extractRequestTelemetry(req, "/api/admin");
     const body = await req.json();
     const cfg = await getAdminConfig();
-    const alertRecipient =
+    const alertRecipient = (
       cfg.alertEmail ||
       process.env.OWNER_ALERT_EMAIL ||
       process.env.ADMIN_OWNER_EMAIL ||
       process.env.GMAIL_USER ||
-      "";
+      ""
+    ).trim();
 
     if (body.action === "logout") {
       const res = NextResponse.json({ ok: true });
@@ -777,18 +793,24 @@ export async function POST(req: Request) {
       if (!userRes.ok) {
         return NextResponse.json({ ok: false, error: "انتهت جلسة Google — أعد المحاولة" }, { status: 401 });
       }
-      const supaUser = (await userRes.json()) as { email?: string };
+      const supaUser = (await userRes.json()) as {
+        email?: string;
+        email_confirmed_at?: string | null;
+        user_metadata?: { email_verified?: boolean };
+      };
       const verifiedEmail = (supaUser.email || "").trim().toLowerCase();
-      const ownerEmails = new Set(
-        [
-          "minaemad4p@gmail.com",
-          "minaemad4b@gmail.com",
-          (process.env.ADMIN_OWNER_EMAIL || "").trim().toLowerCase(),
-          (cfg.alertEmail || "").trim().toLowerCase(),
-        ].filter(Boolean)
-      );
+      const isEmailVerified =
+        supaUser.user_metadata?.email_verified === true ||
+        Boolean(supaUser.email_confirmed_at);
+      const configuredOwnerEmail = (process.env.ADMIN_OWNER_EMAIL || "").trim().toLowerCase();
+      if (!configuredOwnerEmail) {
+        return NextResponse.json(
+          { ok: false, error: "خدمة دخول المالك عبر Google غير مهيأة (ADMIN_OWNER_EMAIL غير مضبوط)" },
+          { status: 503 }
+        );
+      }
 
-      if (!verifiedEmail || !ownerEmails.has(verifiedEmail)) {
+      if (!verifiedEmail || !isEmailVerified || verifiedEmail !== configuredOwnerEmail) {
         const now = Date.now();
         const failState = recordAdminIpFailure(telemetry.ip);
         const shouldEmail = Boolean(alertRecipient) && shouldSendFailedAlertForIp(telemetry.ip, cfg.lastFailedAlertAt);
@@ -863,7 +885,7 @@ export async function POST(req: Request) {
         details: `status=SUCCESS_GOOGLE | email=${verifiedEmail}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
         createdAt: now,
       });
-      if (cfg.notifyOnLogin && alertRecipient) {
+      if (cfg.notifyOnLogin !== false && alertRecipient) {
         await sendSecurityEmail(
           alertRecipient,
           "🔓 تم تسجيل الدخول عبر Google — لوحة تحكم المطور | SofraOS",
@@ -926,7 +948,7 @@ export async function POST(req: Request) {
           details: `status=SUCCESS | username=${cfg.username}${formatGpsAuditText(clientGps)} | ${formatTelemetrySummaryText(telemetry)}`,
           createdAt: now,
         });
-        if (cfg.notifyOnLogin && alertRecipient) {
+        if (cfg.notifyOnLogin !== false && alertRecipient) {
           await sendSecurityEmail(
             alertRecipient,
             "🔔 تنبيه دخول — لوحة تحكم المطور | SofraOS",
@@ -1274,9 +1296,14 @@ export async function POST(req: Request) {
       if (!targetEmail) {
         return NextResponse.json({ ok: false, error: "أدخل الإيميل أولاً" }, { status: 400 });
       }
-      if (!process.env.BREVO_API_KEY && !process.env.RESEND_API_KEY) {
+      const hasProvider = Boolean(
+        (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) ||
+          process.env.BREVO_API_KEY ||
+          process.env.RESEND_API_KEY
+      );
+      if (!hasProvider) {
         return NextResponse.json(
-          { ok: false, error: "أضف BREVO_API_KEY أو RESEND_API_KEY في Vercel أولاً لتفعيل الإرسال الفعلي" },
+          { ok: false, error: "أضف GMAIL_USER/GMAIL_APP_PASSWORD أو BREVO_API_KEY أو RESEND_API_KEY في Vercel أولاً" },
           { status: 400 }
         );
       }
@@ -1372,6 +1399,7 @@ export async function POST(req: Request) {
           auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
           updatedAt: now,
         });
+        await publishRealtimeConfigEvent("broadcasts");
         return NextResponse.json({ ok: true, broadcasts: [], platformAnnouncement: "", announcementType: "feature" });
       }
 
@@ -1406,6 +1434,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: now,
       });
+      await publishRealtimeConfigEvent(nextType === "maintenance" ? "maintenance" : "broadcasts");
       return NextResponse.json({
         ok: true,
         broadcasts: nextBroadcasts,
@@ -1442,6 +1471,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: now,
       });
+      await publishRealtimeConfigEvent("broadcasts");
       return NextResponse.json({ ok: true, broadcasts: remaining });
     }
 
@@ -1608,6 +1638,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
+      await publishRealtimeConfigEvent("billing_decision", target.tenantSlug);
       return NextResponse.json({ ok: true });
     }
 
@@ -1747,6 +1778,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
+      await publishRealtimeConfigEvent("billing_decision", target.tenantSlug);
       return NextResponse.json({ ok: true });
     }
 
@@ -1795,6 +1827,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
+      await publishRealtimeConfigEvent("plans");
       return NextResponse.json({ ok: true });
     }
 
@@ -1813,6 +1846,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
+      await publishRealtimeConfigEvent("kill_switch");
       return NextResponse.json({ ok: true });
     }
 
@@ -1865,6 +1899,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
+      await publishRealtimeConfigEvent("homepage_cms");
       return NextResponse.json({ ok: true, mode: "publish", landingCms: mergedCms });
     }
 
@@ -1889,6 +1924,7 @@ export async function POST(req: Request) {
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
         updatedAt: Date.now(),
       });
+      await publishRealtimeConfigEvent("homepage_cms");
       return NextResponse.json({ ok: true, landingCms: restored });
     }
 
@@ -2000,6 +2036,7 @@ export async function POST(req: Request) {
         ...cfg,
         auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
       });
+      await publishRealtimeConfigEvent("direct_notice", slug);
       return NextResponse.json({ ok: true });
     }
 
@@ -2262,6 +2299,9 @@ export async function PATCH(req: Request) {
       restaurant: nextRestaurant,
     };
     const ok = await upsertTenantState(body.slug, updatedState);
+    if (ok) {
+      await publishRealtimeConfigEvent("billing_decision", body.slug);
+    }
     return NextResponse.json({ ok });
   } catch {
     return NextResponse.json({ error: "Failed to update restaurant" }, { status: 500 });

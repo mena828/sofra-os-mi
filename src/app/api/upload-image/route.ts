@@ -93,9 +93,22 @@ export async function POST(req: Request) {
 
     if (!result.ok) {
       if (result.fallbackRequired) {
-        return NextResponse.json(result, { status: 200 });
+        return NextResponse.json(
+          {
+            ...result,
+            warning:
+              "Cloudinary غير مهيأ على الخادم — يرجى ضبط متغيرات Cloudinary أو استخدام ضغط محلي مؤقت.",
+          },
+          { status: 200 }
+        );
       }
-      return NextResponse.json(result, { status: 502 });
+      return NextResponse.json(
+        {
+          ...result,
+          warning: "فشل رفع الصورة إلى Cloudinary.",
+        },
+        { status: 502 }
+      );
     }
 
     return NextResponse.json(result, { status: 200 });

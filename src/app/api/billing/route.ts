@@ -328,7 +328,35 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, pendingRequest: null });
     }
 
-    // 1. Primary read from sofra_billing_requests table
+    // 1. Read adminState for recent billing decisions (approved/rejected) + legacy fallback
+    const remote = await fetchTenantState<AdminRow>(ADMIN_ROW_SLUG);
+    const adminState: AdminRow = remote?.state || {};
+    const existingReqs = Array.isArray(adminState.billingRequests)
+      ? adminState.billingRequests
+      : [];
+
+    const recentDecisionRow = existingReqs
+      .filter(
+        (r) =>
+          r.tenantSlug?.toLowerCase() === slug &&
+          (r.status === "approved" || r.status === "rejected")
+      )
+      .sort((a, b) => (b.reviewedAt || b.createdAt) - (a.reviewedAt || a.createdAt))[0];
+
+    const recentDecision = recentDecisionRow
+      ? {
+          id: recentDecisionRow.id,
+          targetPlan: normalizePlanTier(recentDecisionRow.targetPlan),
+          billingCycle: recentDecisionRow.billingCycle,
+          amountEgp: recentDecisionRow.amountEgp,
+          txRef: recentDecisionRow.txRef,
+          status: recentDecisionRow.status,
+          adminNote: recentDecisionRow.adminNote || null,
+          decidedAt: recentDecisionRow.reviewedAt || recentDecisionRow.createdAt,
+        }
+      : null;
+
+    // 2. Primary read from sofra_billing_requests table
     const tablePending = await fetchPendingBillingRequestBySlug(slug);
     if (tablePending) {
       return NextResponse.json({
@@ -345,22 +373,17 @@ export async function GET(req: Request) {
           status: tablePending.status,
           createdAt: tablePending.createdAt,
         },
+        recentDecision,
       });
     }
 
-    // 2. Safe read fallback for any legacy rows still sitting inside adminState
-    const remote = await fetchTenantState<AdminRow>(ADMIN_ROW_SLUG);
-    const adminState: AdminRow = remote?.state || {};
-    const existingReqs = Array.isArray(adminState.billingRequests)
-      ? adminState.billingRequests
-      : [];
-
+    // 3. Safe read fallback for any legacy rows still sitting inside adminState
     const legacyPending = existingReqs.find(
       (r) => r.tenantSlug?.toLowerCase() === slug && r.status === "pending"
     );
 
     if (!legacyPending) {
-      return NextResponse.json({ ok: true, pendingRequest: null });
+      return NextResponse.json({ ok: true, pendingRequest: null, recentDecision });
     }
 
     return NextResponse.json({
@@ -378,6 +401,7 @@ export async function GET(req: Request) {
         createdAt: legacyPending.createdAt,
         isLegacy: true,
       },
+      recentDecision,
     });
   } catch {
     return NextResponse.json({ ok: false, pendingRequest: null }, { status: 500 });

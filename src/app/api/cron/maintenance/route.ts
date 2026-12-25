@@ -5,6 +5,7 @@ import {
   fetchTenantState,
   isSupabaseConfigured,
   purgeStaleGpsPairs,
+  purgeStaleSecurityEvents,
   upsertTenantState,
 } from "@/lib/supabaseRest";
 import { deleteCloudinaryAsset, extractCloudinaryPublicId } from "@/lib/cloudinary";
@@ -37,9 +38,11 @@ export async function GET(req: Request) {
   let deletedCorrupt = 0;
   let trimmedTenants = 0;
   let proofsCleaned = 0;
+  let staleAuditCleaned = false;
 
   try {
     await purgeStaleGpsPairs();
+    staleAuditCleaned = await purgeStaleSecurityEvents(7);
     const rows = await fetchAllTenants<{
       restaurant?: unknown;
       orders?: Array<{ status?: string }>;
@@ -115,6 +118,6 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     ok: true,
-    stats: { deletedCorrupt, trimmedTenants, proofsCleaned },
+    stats: { deletedCorrupt, trimmedTenants, proofsCleaned, staleAuditCleaned },
   });
 }

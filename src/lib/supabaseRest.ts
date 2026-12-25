@@ -421,6 +421,23 @@ export interface SofraSecurityEventRow {
   created_at: string;
 }
 
+export async function purgeStaleSecurityEvents(days = 7): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const cutoffIso = new Date(Date.now() - days * 86400000).toISOString();
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_security_events?created_at=lt.${encodeURIComponent(cutoffIso)}`,
+      {
+        method: "DELETE",
+        headers: getHeaders({ Prefer: "return=minimal" }),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function listSecurityEvents(params?: {
   limit?: number;
   eventType?: string;
