@@ -22,10 +22,13 @@ const FOCUS_THROTTLE_MS = 60 * 1000; // 1 minute
 interface VersionPayload {
   version?: string;
   sha?: string;
+  commitCount?: number;
+  firstCommitDate?: string;
+  lastCommitDate?: string;
   builtAt?: string;
 }
 
-const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.0.0";
+const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.7.0";
 const CURRENT_SHA = process.env.NEXT_PUBLIC_BUILD_SHA || "local";
 
 export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {
@@ -44,6 +47,15 @@ export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {
 function VersionBadgeInner({ pathname }: { pathname: string }) {
   const { restaurant } = useSofra();
   const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
+  const [gitMeta, setGitMeta] = useState<{
+    commitCount: number;
+    firstCommitDate: string;
+    lastCommitDate: string;
+  }>({
+    commitCount: 177,
+    firstCommitDate: "2026-12-23",
+    lastCommitDate: "2026-12-25",
+  });
   const [modalOpen, setModalOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [lastCheckMsg, setLastCheckMsg] = useState<string | null>(null);
@@ -75,6 +87,13 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
       const res = await fetch(`/version.json?t=${now}`, { cache: "no-store" });
       if (!res.ok) return;
       const remote = (await res.json().catch(() => null)) as VersionPayload | null;
+      if (remote?.commitCount || remote?.firstCommitDate || remote?.lastCommitDate) {
+        setGitMeta((prev) => ({
+          commitCount: remote.commitCount || prev.commitCount,
+          firstCommitDate: remote.firstCommitDate || prev.firstCommitDate,
+          lastCommitDate: remote.lastCommitDate || prev.lastCommitDate,
+        }));
+      }
       if (remote?.version && remote.version !== CURRENT_VERSION) {
         setUpdateAvailable(remote.version);
       } else {
@@ -150,51 +169,65 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
     modalOpen && typeof document !== "undefined"
       ? createPortal(
           <div
-            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            dir="rtl"
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm"
             onClick={() => setModalOpen(false)}
           >
             <div
-              className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-900 p-5 text-zinc-100 shadow-2xl space-y-4"
+              className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-900 p-4 sm:p-5 text-zinc-100 shadow-2xl space-y-3.5"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-amber-400" />
-                  <h3 className="text-sm font-black">إصدار النظام — SofraOS</h3>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="h-4 w-4 text-amber-400 shrink-0" />
+                  <h3 className="text-sm font-black truncate">سجل تحديثات النظام — سُفرة</h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white shrink-0"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-2.5 text-xs">
-                <div>
-                  <span className="text-zinc-400">الإصدار الحالي: </span>
-                  <strong dir="ltr" className="font-mono text-amber-300">
-                    v{CURRENT_VERSION}
-                  </strong>
+              <div className="rounded-xl border border-white/10 bg-zinc-950/70 p-3 text-xs space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-zinc-400">الإصدار الحالي: </span>
+                    <strong dir="ltr" className="font-mono text-amber-300">
+                      v{CURRENT_VERSION}
+                    </strong>
+                  </div>
+                  <div className="text-[11px] font-bold text-emerald-300">
+                    إجمالي التحديثات البرمجية: {gitMeta.commitCount} تحديث
+                  </div>
                 </div>
-                <div dir="ltr" className="font-mono text-[11px] text-zinc-400">
-                  SHA: {CURRENT_SHA}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                  <span>
+                    فترة البناء والتطوير:{" "}
+                    <span dir="ltr" className="font-mono text-zinc-300">
+                      {gitMeta.firstCommitDate} — {gitMeta.lastCommitDate}
+                    </span>
+                  </span>
                 </div>
               </div>
 
-              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-60 overflow-y-auto pl-1">
                 {APP_CHANGELOG.map((entry) => (
                   <div
                     key={entry.version}
                     className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5"
                   >
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span dir="ltr" className="font-mono font-bold text-amber-300">
                         v{entry.version}
                       </span>
-                      <span className="text-zinc-500">{entry.date}</span>
+                      <span dir="ltr" className="text-zinc-500 font-mono">
+                        {entry.date}
+                      </span>
                     </div>
+                    <p className="text-[11px] font-bold text-white">{entry.title}</p>
                     <ul className="space-y-1 text-[11px] text-zinc-300 leading-relaxed list-disc list-inside">
                       {entry.highlights.map((h, i) => (
                         <li key={i}>{h}</li>

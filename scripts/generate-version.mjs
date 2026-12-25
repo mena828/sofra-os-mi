@@ -5,25 +5,41 @@ import { resolve } from "node:path";
 const root = process.cwd();
 const pkgPath = resolve(root, "package.json");
 const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-const version = pkg.version || "1.0.0";
+const version = pkg.version || "1.7.0";
+
+const runGit = (cmd, fallback) => {
+  try {
+    return (
+      execSync(cmd, {
+        cwd: root,
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+        .toString("utf8")
+        .trim() || fallback
+    );
+  } catch {
+    return fallback;
+  }
+};
 
 let sha = (process.env.VERCEL_GIT_COMMIT_SHA || "").trim().slice(0, 7);
 if (!sha) {
-  try {
-    sha = execSync("git rev-parse --short HEAD", {
-      cwd: root,
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .toString("utf8")
-      .trim();
-  } catch {
-    sha = "local";
-  }
+  sha = runGit("git rev-parse --short HEAD", "local");
 }
+
+const rawCount = Number(runGit("git rev-list --count HEAD", "177"));
+const commitCount = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : 177;
+const firstCommitDate = runGit("git log --reverse --format=%cs", "2026-12-23")
+  .split(/\r?\n/)[0]
+  ?.trim() || "2026-12-23";
+const lastCommitDate = runGit("git log -n 1 --format=%cs", "2026-12-25");
 
 const payload = {
   version,
   sha: sha || "local",
+  commitCount,
+  firstCommitDate,
+  lastCommitDate,
   builtAt: new Date().toISOString(),
 };
 
