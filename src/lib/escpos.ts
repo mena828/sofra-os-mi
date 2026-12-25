@@ -1,110 +1,8 @@
 import { Order, RestaurantConfig } from "./types";
 
-/**
- * Generates raw ESC/POS thermal printer bytes (80mm / 58mm)
- * with TWO separate cut copies:
- * 1) Customer Receipt (with totals & discounts)
- * 2) Kitchen Preparation Ticket (large text, notes, no prices)
- */
-export function buildEscPosReceipt(order: Order, restaurant: RestaurantConfig): Uint8Array {
-  const ESC = 0x1b;
-  const GS = 0x1d;
-  const chunks: number[] = [];
-
-  const is58mm = restaurant.receiptConfig?.paperWidth === "58mm";
-  const lineWidth = is58mm ? 32 : 42;
-  const divider = "-".repeat(lineWidth);
-
-  const pushBytes = (bytes: number[]) => chunks.push(...bytes);
-  const pushText = (text: string) => {
-    const encoded = new TextEncoder().encode(text + "\n");
-    encoded.forEach((b) => chunks.push(b));
-  };
-
-  // ===== COPY 1: CUSTOMER RECEIPT =====
-  pushBytes([ESC, 0x40]); // Initialize printer
-  pushBytes([ESC, 0x61, 0x01]); // Center align
-  pushBytes([GS, 0x21, 0x11]); // Double height/width
-  pushText(`ORDER #${order.orderNumber}`);
-  pushBytes([GS, 0x21, 0x00]); // Normal size
-
-  pushText(restaurant.nameEn || "SofraOS Restaurant");
-  pushText(
-    order.type === "dine-in"
-      ? `DINE-IN - TABLE ${order.tableNumber || "-"}`
-      : `DELIVERY - ${order.customerPhone || ""}`
-  );
-  pushText(divider);
-
-  // Left align items
-  pushBytes([ESC, 0x61, 0x00]);
-  order.items.forEach((item) => {
-    const lineTotal = (
-      (item.unitPrice + item.selectedAddons.reduce((a, b) => a + b.price, 0)) *
-      item.quantity
-    ).toFixed(0);
-    const label = `${item.quantity}x ${item.nameEn}`;
-    const maxLabel = lineWidth - lineTotal.length - 6;
-    const trimmed = label.length > maxLabel ? label.slice(0, Math.max(8, maxLabel - 1)) + "." : label;
-    pushText(`${trimmed}  ${lineTotal} EGP`);
-    if (item.notes) {
-      pushText(`  * ${item.notes}`);
-    }
-  });
-
-  pushText(divider);
-  pushBytes([ESC, 0x61, 0x02]); // Right align totals
-  if (order.discountAmount > 0) {
-    pushText(`DISCOUNT: -${order.discountAmount.toFixed(0)} EGP`);
-  }
-  if (order.deliveryFee > 0) {
-    pushText(`DELIVERY: ${order.deliveryFee.toFixed(0)} EGP`);
-  }
-  pushBytes([GS, 0x21, 0x01]); // Bold/tall total
-  pushText(`TOTAL: ${order.total.toFixed(0)} EGP`);
-  pushBytes([GS, 0x21, 0x00]);
-
-  pushBytes([ESC, 0x61, 0x01]);
-  pushText("CUSTOMER COPY - Thank you!");
-  pushBytes([ESC, 0x64, 0x04]); // Feed
-  pushBytes([GS, 0x56, 0x41, 0x00]); // Partial cut
-
-  // ===== COPY 2: KITCHEN PREPARATION TICKET (printed right below on the same single printer) =====
-  if (restaurant.receiptConfig?.printKitchenCopy !== false) {
-    pushBytes([ESC, 0x40]);
-    pushBytes([ESC, 0x61, 0x01]);
-    pushText(divider);
-    pushBytes([GS, 0x21, 0x11]);
-    pushText(`KITCHEN #${order.orderNumber}`);
-    pushBytes([GS, 0x21, 0x00]);
-    pushText(
-      order.type === "dine-in"
-        ? `TABLE ${order.tableNumber || "-"}`
-        : `DELIVERY ORDER`
-    );
-    pushText(divider);
-
-    pushBytes([ESC, 0x61, 0x00]);
-    order.items.forEach((item) => {
-      pushBytes([GS, 0x21, 0x01]); // Tall text for kitchen readability
-      pushText(`${item.quantity}x ${item.nameEn}`);
-      pushBytes([GS, 0x21, 0x00]);
-      if (item.selectedAddons.length > 0) {
-        pushText(`  + ${item.selectedAddons.map((a) => a.nameAr).join(", ")}`);
-      }
-      if (item.notes) {
-        pushText(`  NOTE: ${item.notes}`);
-      }
-    });
-
-    pushText(divider);
-    pushBytes([ESC, 0x61, 0x01]);
-    pushText("KITCHEN COPY");
-    pushBytes([ESC, 0x64, 0x04]);
-    pushBytes([GS, 0x56, 0x41, 0x00]);
-  }
-
-  return new Uint8Array(chunks);
+export interface ReceiptRenderOptions {
+  isDuplicate?: boolean;
+  paperWidth?: "58mm" | "80mm";
 }
 
 export interface SerialPortLike {
@@ -112,25 +10,503 @@ export interface SerialPortLike {
   writable?: WritableStream<Uint8Array>;
 }
 
+export interface UsbDeviceLike {
+  opened: boolean;
+  open: () => Promise<void>;
+  selectConfiguration: (configurationValue: number) => Promise<void>;
+  claimInterface: (interfaceNumber: number) => Promise<void>;
+  transferOut: (endpointNumber: number, data: BufferSource) => Promise<{ status: string }>;
+  configuration?: {
+    interfaces: Array<{
+      interfaceNumber: number;
+      alternates: Array<{
+        interfaceClass: number;
+        endpoints: Array<{ direction: string; endpointNumber: number }>;
+      }>;
+    }>;
+  };
+  productName?: string;
+}
+
+export interface BluetoothCharacteristicLike {
+  writeValueWithoutResponse?: (value: BufferSource) => Promise<void>;
+  writeValue?: (value: BufferSource) => Promise<void>;
+}
+
+export interface PrinterTelemetryEvent {
+  transport: "serial" | "usb" | "bluetooth" | "rawbt" | "system-print" | "png";
+  message: string;
+  at: number;
+}
+
+let printerFailListener: ((event: PrinterTelemetryEvent) => void) | null = null;
+
+/**
+ * Registers a clean telemetry hook for printer failures (ready for 4B printer_fail).
+ */
+export function setPrinterFailListener(
+  listener: ((event: PrinterTelemetryEvent) => void) | null
+): void {
+  printerFailListener = listener;
+}
+
+export function sanitizePrinterError(
+  transport: PrinterTelemetryEvent["transport"],
+  err: unknown
+): string {
+  const raw = err instanceof Error ? err.message : String(err || "");
+  const lower = raw.toLowerCase();
+  let friendly = "تعذر الاتصال بالطابعة — تأكد من تشغيلها وتوفر الورق.";
+
+  if (lower.includes("unable to claim interface") || lower.includes("claiminterface") || lower.includes("access denied")) {
+    friendly = "منفذ USB محجوز بواسطة تعريف الويندوز — استخدم «طباعة المتصفح / النظام» كبديل فوري.";
+  } else if (lower.includes("notfounderror") || lower.includes("no device selected") || lower.includes("cancelled")) {
+    friendly = "لم يتم اختيار طابعة من القائمة.";
+  } else if (lower.includes("networkerror") || lower.includes("disconnected") || lower.includes("gatt")) {
+    friendly = "انقطع الاتصال بالطابعة — تأكد من القرب وتشغيل البلوتوث/الكابل.";
+  } else if (lower.includes("not supported") || lower.includes("unsupported")) {
+    friendly = "المتصفح الحالي لا يدعم هذا البروتوكول المباشر — استخدم طباعة النظام أو RawBT.";
+  }
+
+  if (printerFailListener) {
+    try {
+      printerFailListener({ transport, message: friendly, at: Date.now() });
+    } catch {
+      // ignore telemetry listener errors
+    }
+  }
+  return friendly;
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const words = text.trim().split(/\s+/);
+  if (words.length === 0) return [""];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+/**
+ * Renders an Arabic RTL thermal receipt onto an HTML5 Canvas (384px for 58mm, 576px for 80mm).
+ * Used for both ESC/POS monochrome raster bitmap printing and PNG backup download/share.
+ */
+export function renderReceiptCanvas(
+  order: Order,
+  restaurant: RestaurantConfig,
+  options: ReceiptRenderOptions = {}
+): HTMLCanvasElement {
+  const widthSpec =
+    options.paperWidth ||
+    (restaurant.receiptConfig?.paperWidth === "58mm" ? "58mm" : "80mm");
+  const width = widthSpec === "58mm" ? 384 : 576;
+  const pad = widthSpec === "58mm" ? 12 : 18;
+  const scale = widthSpec === "58mm" ? 0.85 : 1;
+  const fontStack = '"Cairo", "Tajawal", "Segoe UI", Tahoma, Arial, sans-serif';
+  const rc = restaurant.receiptConfig;
+  const showPrices = rc?.showPricesOnCustomerCopy !== false;
+  const printKitchen = rc?.printKitchenCopy !== false;
+  const isDuplicate = Boolean(options.isDuplicate);
+
+  // Measure height in a first pass using a scratch canvas
+  const scratch = document.createElement("canvas");
+  scratch.width = width;
+  scratch.height = 100;
+  const mctx = scratch.getContext("2d")!;
+
+  type DrawCmd = (ctx: CanvasRenderingContext2D) => void;
+  const cmds: DrawCmd[] = [];
+  let y = 16;
+
+  const addSpace = (px: number) => {
+    y += Math.round(px * scale);
+  };
+
+  const addDivider = (thick = false) => {
+    const lineY = y + 4;
+    cmds.push((ctx) => {
+      ctx.save();
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = thick ? 3 : 1.5;
+      if (!thick) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pad, lineY);
+      ctx.lineTo(width - pad, lineY);
+      ctx.stroke();
+      ctx.restore();
+    });
+    y += 12;
+  };
+
+  const addBanner = (text: string, fontSize = 22) => {
+    const sz = Math.round(fontSize * scale);
+    const boxH = sz + 14;
+    const boxY = y;
+    cmds.push((ctx) => {
+      ctx.save();
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(pad, boxY, width - pad * 2, boxH);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 ${sz}px ${fontStack}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, width / 2, boxY + boxH / 2 + 1);
+      ctx.restore();
+    });
+    y += boxH + 8;
+  };
+
+  const addCentered = (text: string, fontSize = 20, bold = true) => {
+    const sz = Math.round(fontSize * scale);
+    mctx.font = `${bold ? 900 : 600} ${sz}px ${fontStack}`;
+    const lines = wrapCanvasText(mctx, text, width - pad * 2);
+    for (const line of lines) {
+      const drawY = y;
+      cmds.push((ctx) => {
+        ctx.save();
+        ctx.fillStyle = "#000000";
+        ctx.font = `${bold ? 900 : 600} ${sz}px ${fontStack}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.direction = "rtl";
+        ctx.fillText(line, width / 2, drawY);
+        ctx.restore();
+      });
+      y += sz + 6;
+    }
+  };
+
+  const addRow = (rightText: string, leftText: string, fontSize = 18, bold = false) => {
+    const sz = Math.round(fontSize * scale);
+    const drawY = y;
+    cmds.push((ctx) => {
+      ctx.save();
+      ctx.fillStyle = "#000000";
+      ctx.font = `${bold ? 900 : 600} ${sz}px ${fontStack}`;
+      ctx.textBaseline = "top";
+      ctx.direction = "rtl";
+      ctx.textAlign = "right";
+      ctx.fillText(rightText, width - pad, drawY, width - pad * 2 - (leftText ? 110 : 0));
+      if (leftText) {
+        ctx.textAlign = "left";
+        ctx.fillText(leftText, pad, drawY);
+      }
+      ctx.restore();
+    });
+    y += sz + 8;
+  };
+
+  const addRight = (text: string, fontSize = 17, bold = false) => {
+    const sz = Math.round(fontSize * scale);
+    mctx.font = `${bold ? 800 : 600} ${sz}px ${fontStack}`;
+    const lines = wrapCanvasText(mctx, text, width - pad * 2);
+    for (const line of lines) {
+      const drawY = y;
+      cmds.push((ctx) => {
+        ctx.save();
+        ctx.fillStyle = "#000000";
+        ctx.font = `${bold ? 800 : 600} ${sz}px ${fontStack}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.direction = "rtl";
+        ctx.fillText(line, width - pad, drawY);
+        ctx.restore();
+      });
+      y += sz + 6;
+    }
+  };
+
+  const dateStr = new Date(order.createdAt).toLocaleString("ar-EG", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+  });
+
+  const typeLabel =
+    order.type === "dine-in"
+      ? `صالة — ترابيزة ${order.tableNumber || "-"}`
+      : order.type === "takeaway"
+      ? "تيك أواي (استلام)"
+      : `دليفري — ${order.deliveryZone || ""}`;
+
+  // ===== COPY 1: CUSTOMER RECEIPT =====
+  if (isDuplicate) {
+    addBanner("نسخة مكررة — DUPLICATE", 20);
+  }
+  addCentered(restaurant.nameAr || "SofraOS", 26, true);
+  if (rc?.headerNote) {
+    addCentered(rc.headerNote, 16, false);
+  }
+  addCentered(`أوردر #${order.orderNumber}`, 30, true);
+  addCentered(typeLabel, 19, true);
+  addCentered(dateStr, 16, false);
+  addDivider(false);
+
+  if (order.type === "delivery") {
+    if (order.customerName) addRight(`العميل: ${order.customerName}`, 17, true);
+    if (order.customerPhone) addRight(`موبايل: ${order.customerPhone}`, 17, false);
+    if (order.deliveryAddress) addRight(`العنوان: ${order.deliveryAddress}`, 16, false);
+    addDivider(false);
+  }
+
+  addRow("الصنف", showPrices ? "السعر" : "", 17, true);
+  addDivider(true);
+
+  for (const item of order.items) {
+    const unitTotal =
+      item.unitPrice + item.selectedAddons.reduce((a, b) => a + b.price, 0);
+    const priceStr = showPrices ? `${(unitTotal * item.quantity).toFixed(0)} ج.م` : "";
+    addRow(`${item.quantity}× ${item.nameAr}`, priceStr, 18, true);
+    if (item.selectedAddons.length > 0) {
+      addRight(`  + ${item.selectedAddons.map((a) => a.nameAr).join("، ")}`, 15, false);
+    }
+    if (item.notes) {
+      addRight(`  * ${item.notes}`, 15, true);
+    }
+  }
+
+  if (showPrices) {
+    addDivider(false);
+    addRow("المجموع الفرعي", `${order.subtotal.toFixed(0)} ج.م`, 17, false);
+    if (order.discountAmount > 0) {
+      addRow(`خصم (${order.promoCode || ""})`, `-${order.discountAmount.toFixed(0)} ج.م`, 17, true);
+    }
+    if (order.vatAmount > 0) {
+      addRow(`ضريبة (${restaurant.vatRate}%)`, `${order.vatAmount.toFixed(0)} ج.م`, 17, false);
+    }
+    if (order.serviceAmount > 0) {
+      addRow(`خدمة (${restaurant.serviceRate}%)`, `${order.serviceAmount.toFixed(0)} ج.م`, 17, false);
+    }
+    if (order.deliveryFee > 0) {
+      addRow("التوصيل", `${order.deliveryFee.toFixed(0)} ج.م`, 17, false);
+    }
+    addDivider(true);
+    addRow("الإجمالي النهائي", `${order.total.toFixed(0)} ج.م`, 24, true);
+  }
+
+  addSpace(6);
+  const payLabel =
+    order.paymentMethod === "cash"
+      ? "كاش"
+      : order.paymentMethod === "card"
+      ? "فيزا"
+      : "إنستاباي";
+  addCentered(`طريقة الدفع: ${payLabel}`, 16, false);
+  if (rc?.footerNote) addCentered(rc.footerNote, 16, false);
+  if (isDuplicate) addCentered("*** نسخة مكررة ***", 16, true);
+
+  // ===== COPY 2: KITCHEN TICKET =====
+  if (printKitchen) {
+    addSpace(14);
+    addDivider(true);
+    addSpace(6);
+    if (isDuplicate) {
+      addBanner("نسخة مكررة — المطبخ", 18);
+    } else {
+      addBanner("بون المطبخ — KITCHEN", 19);
+    }
+    addCentered(`#${order.orderNumber}`, 36, true);
+    addCentered(typeLabel, 20, true);
+    addCentered(dateStr, 16, false);
+    addDivider(true);
+    for (const item of order.items) {
+      addRight(`${item.quantity} × ${item.nameAr}`, 22, true);
+      if (item.selectedAddons.length > 0) {
+        addRight(`  + ${item.selectedAddons.map((a) => a.nameAr).join("، ")}`, 16, false);
+      }
+      if (item.notes) {
+        addRight(`  ملاحظة: ${item.notes}`, 18, true);
+      }
+    }
+    if (order.generalNotes) {
+      addDivider(false);
+      addRight(`ملاحظة عامة: ${order.generalNotes}`, 18, true);
+    }
+  }
+
+  addSpace(20);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = Math.max(200, y);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (const cmd of cmds) cmd(ctx);
+  return canvas;
+}
+
+/**
+ * Converts an HTML5 Canvas to monochrome ESC/POS GS v 0 raster bitmap bytes
+ * with safe initialize, feed, and partial cut commands.
+ */
+export function canvasToEscPosRaster(canvas: HTMLCanvasElement): Uint8Array {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return new Uint8Array(0);
+  const { width, height } = canvas;
+  const imgData = ctx.getImageData(0, 0, width, height).data;
+  const widthBytes = Math.ceil(width / 8);
+  const raster = new Uint8Array(widthBytes * height);
+
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      const idx = (row * width + col) * 4;
+      const lum = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+      const alpha = imgData[idx + 3];
+      if (alpha > 128 && lum < 165) {
+        raster[row * widthBytes + (col >> 3)] |= 0x80 >> (col & 7);
+      }
+    }
+  }
+
+  const xL = widthBytes & 0xff;
+  const xH = (widthBytes >> 8) & 0xff;
+  const yL = height & 0xff;
+  const yH = (height >> 8) & 0xff;
+
+  const header = new Uint8Array([
+    0x1b, 0x40, // ESC @ initialize
+    0x1d, 0x76, 0x30, 0x00, xL, xH, yL, yH, // GS v 0 m=0
+  ]);
+  const footer = new Uint8Array([
+    0x1b, 0x64, 0x04, // ESC d 4 (feed 4 lines)
+    0x1d, 0x56, 0x41, 0x00, // GS V 65 0 (partial cut)
+  ]);
+
+  const out = new Uint8Array(header.length + raster.length + footer.length);
+  out.set(header, 0);
+  out.set(raster, header.length);
+  out.set(footer, header.length + raster.length);
+  return out;
+}
+
+export async function buildEscPosRasterReceipt(
+  order: Order,
+  restaurant: RestaurantConfig,
+  options: ReceiptRenderOptions = {}
+): Promise<Uint8Array> {
+  const canvas = renderReceiptCanvas(order, restaurant, options);
+  return canvasToEscPosRaster(canvas);
+}
+
+export function renderReceiptPngDataUrl(
+  order: Order,
+  restaurant: RestaurantConfig,
+  options: ReceiptRenderOptions = {}
+): string {
+  const canvas = renderReceiptCanvas(order, restaurant, options);
+  return canvas.toDataURL("image/png");
+}
+
+export async function sendEscPosToSerial(
+  port: SerialPortLike,
+  bytes: Uint8Array
+): Promise<void> {
+  if (!port.writable) {
+    try {
+      await port.open({ baudRate: 9600 });
+    } catch {
+      await port.open({ baudRate: 115200 });
+    }
+  }
+  if (!port.writable) {
+    throw new Error("Serial port not writable");
+  }
+  const writer = port.writable.getWriter();
+  try {
+    const chunkSize = 4096;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      await writer.write(bytes.slice(i, i + chunkSize));
+    }
+  } finally {
+    writer.releaseLock();
+  }
+}
+
+export async function sendEscPosToUsb(
+  device: UsbDeviceLike,
+  bytes: Uint8Array
+): Promise<void> {
+  if (!device.opened) {
+    await device.open();
+  }
+  if (!device.configuration) {
+    await device.selectConfiguration(1);
+  }
+  const iface =
+    device.configuration?.interfaces.find((i) =>
+      i.alternates.some((a) => a.interfaceClass === 7 || a.endpoints.some((e) => e.direction === "out"))
+    ) || device.configuration?.interfaces[0];
+  if (!iface) throw new Error("No USB printer interface found");
+
+  await device.claimInterface(iface.interfaceNumber);
+  const outEp = iface.alternates
+    .flatMap((a) => a.endpoints)
+    .find((e) => e.direction === "out");
+  if (!outEp) throw new Error("No USB OUT endpoint found");
+
+  const chunkSize = 4096;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    await device.transferOut(outEp.endpointNumber, bytes.slice(i, i + chunkSize));
+  }
+}
+
+export async function sendEscPosToBluetooth(
+  characteristic: BluetoothCharacteristicLike,
+  bytes: Uint8Array
+): Promise<void> {
+  const chunkSize = 100;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.slice(i, i + chunkSize);
+    if (characteristic.writeValueWithoutResponse) {
+      await characteristic.writeValueWithoutResponse(slice);
+    } else if (characteristic.writeValue) {
+      await characteristic.writeValue(slice);
+    } else {
+      throw new Error("Bluetooth characteristic not writable");
+    }
+  }
+}
+
+export function buildRawBtUri(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  const b64 = btoa(binary);
+  return `rawbt:base64,${b64}`;
+}
+
+/**
+ * Legacy-compatible helper now backed by Arabic RTL ESC/POS raster bitmap.
+ */
 export async function sendSilentEscPos(
   port: SerialPortLike,
   order: Order,
-  restaurant: RestaurantConfig
+  restaurant: RestaurantConfig,
+  options: ReceiptRenderOptions = {}
 ): Promise<boolean> {
   try {
-    if (!port.writable) {
-      try {
-        await port.open({ baudRate: 9600 });
-      } catch {
-        await port.open({ baudRate: 115200 });
-      }
-    }
-    if (!port.writable) return false;
-    const writer = port.writable.getWriter();
-    await writer.write(buildEscPosReceipt(order, restaurant));
-    writer.releaseLock();
+    const bytes = await buildEscPosRasterReceipt(order, restaurant, options);
+    await sendEscPosToSerial(port, bytes);
     return true;
-  } catch {
+  } catch (err) {
+    sanitizePrinterError("serial", err);
     return false;
   }
 }

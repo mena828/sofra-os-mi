@@ -9,6 +9,7 @@ import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
+import { QrStudioSection } from "@/components/QrStudioSection";
 import { useSofra } from "@/lib/store";
 import {
   DEV_WHATSAPP,
@@ -4348,6 +4349,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </button>
                   </div>
               </div>
+
+              <QrStudioSection restaurant={restaurant} baseUrl={baseUrl} />
 
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
                 {/* General QR */}

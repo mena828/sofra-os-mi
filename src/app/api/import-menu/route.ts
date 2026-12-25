@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGeminiModels } from "@/lib/aiRouter";
 import { trackTenantUsage } from "@/lib/usageTracker";
+import { insertSecurityEvent } from "@/lib/supabaseRest";
 
 interface ParsedDish {
   nameAr: string;
@@ -143,13 +144,16 @@ function localParseMenuText(rawText: string): ParsedDish[] {
 }
 
 export async function POST(req: NextRequest) {
+  let tenantSlugForLog: string | null = null;
   try {
     const body = await req.json();
-    const { rawText = "", imageBase64 = "", mimeType = "image/jpeg" } = body as {
+    const { rawText = "", imageBase64 = "", mimeType = "image/jpeg", tenantSlug } = body as {
       rawText?: string;
       imageBase64?: string;
       mimeType?: string;
+      tenantSlug?: string;
     };
+    tenantSlugForLog = tenantSlug ? String(tenantSlug).trim() : null;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -238,7 +242,23 @@ export async function POST(req: NextRequest) {
       trackTenantUsage(String(body.tenantSlug), "aiImages", 1).catch(() => {});
     }
     return NextResponse.json({ items, source: "gemini" });
-  } catch {
+  } catch (err) {
+    if (tenantSlugForLog !== "nile-grill") {
+      try {
+        await insertSecurityEvent({
+          id: `tel-import_fail-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          tenantSlug: tenantSlugForLog,
+          eventType: "import_fail",
+          details: JSON.stringify({
+            stage: "import-menu",
+            code: err instanceof Error ? err.name : "IMPORT_ERROR",
+            ts: Date.now(),
+          }),
+        });
+      } catch {
+        // non-blocking telemetry
+      }
+    }
     return NextResponse.json({ items: [], source: "error" }, { status: 400 });
   }
 }

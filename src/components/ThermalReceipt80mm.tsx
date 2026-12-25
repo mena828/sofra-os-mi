@@ -6,9 +6,10 @@ import { Order, RestaurantConfig } from "@/lib/types";
 interface Props {
   order: Order | null;
   restaurant: RestaurantConfig;
+  isDuplicate?: boolean;
 }
 
-export function ThermalReceipt80mm({ order, restaurant }: Props) {
+export function ThermalReceipt80mm({ order, restaurant, isDuplicate = false }: Props) {
   if (!order) return null;
 
   const rc = restaurant.receiptConfig || {
@@ -47,6 +48,21 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
     >
       {/* COPY 1: CUSTOMER / CASHIER RECEIPT */}
       <div className={rc.printKitchenCopy ? "print-page-break" : ""}>
+        {isDuplicate && (
+          <div
+            style={{
+              background: "#000",
+              color: "#fff",
+              textAlign: "center",
+              fontWeight: 900,
+              fontSize: "13px",
+              padding: "3px 6px",
+              marginBottom: "6px",
+            }}
+          >
+            *** نسخة مكررة — DUPLICATE ***
+          </div>
+        )}
         <div style={{ textAlign: "center", borderBottom: "1px dashed #000", paddingBottom: "6px" }}>
           {rc.showLogoOnReceipt !== false && restaurant.logoUrl && (
             <img
@@ -186,6 +202,21 @@ export function ThermalReceipt80mm({ order, restaurant }: Props) {
       {/* COPY 2: KITCHEN TICKET (NO PRICES — LARGE ORDER # & BOLD NOTES) */}
       {rc.printKitchenCopy && (
         <div>
+          {isDuplicate && (
+            <div
+              style={{
+                background: "#000",
+                color: "#fff",
+                textAlign: "center",
+                fontWeight: 900,
+                fontSize: "12px",
+                padding: "3px 6px",
+                marginBottom: "4px",
+              }}
+            >
+              *** نسخة مكررة — المطبخ ***
+            </div>
+          )}
           <div style={{ textAlign: "center", borderBottom: "2px solid #000", paddingBottom: "6px" }}>
             <div style={{ fontSize: "12px", fontWeight: 700 }}>*** بون المطبخ (KITCHEN) ***</div>
             <div style={{ fontSize: "28px", fontWeight: 900, lineHeight: 1.1 }}>

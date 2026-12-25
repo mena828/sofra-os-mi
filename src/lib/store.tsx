@@ -8,6 +8,8 @@ import {
   OrderStatus,
   PlanTier,
   RestaurantConfig,
+  ShiftExpense,
+  ShiftHandoverRecord,
   ShiftState,
   StaffAccount,
   WaiterCall,
@@ -169,9 +171,17 @@ function mergeServerAndLocalState(
 
   const localShiftOpened = localState.shift?.openedAt || 0;
   const serverShiftOpened = serverState.shift?.openedAt || 0;
+  const bestHeartbeat = Math.max(
+    serverState.restaurant?.cashierHeartbeatAt || 0,
+    localState.restaurant?.cashierHeartbeatAt || 0
+  );
+  const baseRestaurant = preferServerMenu ? serverState.restaurant : localState.restaurant;
 
   return pruneStateForStorage({
-    restaurant: preferServerMenu ? serverState.restaurant : localState.restaurant,
+    restaurant:
+      bestHeartbeat > 0
+        ? { ...baseRestaurant, cashierHeartbeatAt: bestHeartbeat }
+        : baseRestaurant,
     categories: preferServerMenu ? serverState.categories : localState.categories,
     menuItems: preferServerMenu ? serverState.menuItems : localState.menuItems,
     staffAccounts: preferServerMenu
@@ -223,12 +233,26 @@ interface SofraContextValue extends PersistedState {
   deleteCategory: (id: string) => void;
   reorderCategories: (fromIdx: number, toIdx: number) => void;
   placeOrder: (order: Omit<Order, "id" | "orderNumber" | "createdAt">) => Order;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  updateOrderStatus: (
+    orderId: string,
+    status: OrderStatus,
+    rejectionReason?: string,
+    isComp?: boolean
+  ) => void;
   rateOrder: (orderId: string, rating: number, feedbackText?: string) => void;
-  markOrderPrinted: (orderId: string) => void;
+  markOrderPrinted: (orderId: string, isDuplicate?: boolean) => void;
   triggerWaiterCall: (tableNumber: number, reason: WaiterCall["reason"]) => void;
   resolveWaiterCall: (callId: string) => void;
-  toggleShift: (openingCash?: number, cashierName?: string, forceOpen?: boolean) => void;
+  toggleShift: (
+    openingCash?: number,
+    cashierName?: string,
+    forceOpen?: boolean,
+    handoverSummary?: ShiftHandoverRecord
+  ) => void;
+  addShiftExpense: (
+    expense: Omit<ShiftExpense, "id" | "createdAt"> & { id?: string; createdAt?: number }
+  ) => ShiftExpense;
+  recordPrinterFail: () => void;
   resetDemoData: () => void;
   isOnline: boolean;
   pendingCount: number;
@@ -386,6 +410,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       let sandboxOrders = buildFreshDemoOrders();
       let sandboxWaiterCalls: WaiterCall[] = [];
       let sandboxNextOrder = 108;
+      let sandboxShift: ShiftState = {
+        ...initialPersistedState.shift,
+        isOpen: false,
+      };
       try {
         const rawSandbox = sessionStorage.getItem(DEMO_SANDBOX_KEY);
         if (rawSandbox) {
@@ -393,11 +421,15 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             orders?: Order[];
             waiterCalls?: WaiterCall[];
             nextOrderNumber?: number;
+            shift?: ShiftState;
           };
           if (Array.isArray(parsedSandbox.orders)) sandboxOrders = parsedSandbox.orders;
           if (Array.isArray(parsedSandbox.waiterCalls)) sandboxWaiterCalls = parsedSandbox.waiterCalls;
           if (typeof parsedSandbox.nextOrderNumber === "number") {
             sandboxNextOrder = parsedSandbox.nextOrderNumber;
+          }
+          if (parsedSandbox.shift && typeof parsedSandbox.shift === "object") {
+            sandboxShift = parsedSandbox.shift;
           }
         }
       } catch {
@@ -410,10 +442,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           is_demo: true,
           isOpen: true,
         },
-        shift: {
-          ...initialPersistedState.shift,
-          isOpen: true,
-        },
+        shift: sandboxShift,
         orders: sandboxOrders,
         waiterCalls: sandboxWaiterCalls,
         nextOrderNumber: sandboxNextOrder,
@@ -709,10 +738,6 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 is_demo: true,
                 isOpen: true,
               },
-              shift: {
-                ...nextRaw.shift,
-                isOpen: true,
-              },
             }
           : nextRaw;
         try {
@@ -727,6 +752,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 orders: next.orders,
                 waiterCalls: next.waiterCalls,
                 nextOrderNumber: next.nextOrderNumber,
+                shift: next.shift,
               })
             );
           } else {
@@ -948,11 +974,19 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             : patch.delivery_paused !== undefined
             ? patch.delivery_paused
             : prev.restaurant.deliveryPaused;
+        const prevHb = prev.restaurant.cashierHeartbeatAt || 0;
+        const nextHb =
+          typeof patch.cashierHeartbeatAt === "number" && patch.cashierHeartbeatAt > prevHb
+            ? patch.cashierHeartbeatAt
+            : prevHb > 0
+            ? prevHb
+            : undefined;
         return {
           ...prev,
           restaurant: {
             ...prev.restaurant,
             ...patch,
+            ...(nextHb !== undefined ? { cashierHeartbeatAt: nextHb } : {}),
             deliveryPaused: syncedDeliveryPaused,
             delivery_paused: syncedDeliveryPaused,
           },
@@ -1126,6 +1160,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             client_order_id: clientOrderId,
             orderNumber: nextNum,
             createdAt: nowTs,
+            ...(orderInput.status === "accepted" ? { acceptedAt: nowTs } : {}),
           };
           return {
             ...prev,
@@ -1141,10 +1176,25 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateOrderStatus = useCallback(
-    (orderId: string, status: OrderStatus) => {
+    (orderId: string, status: OrderStatus, rejectionReason?: string, isComp?: boolean) => {
+      const nowTs = Date.now();
       commitState((prev) => ({
         ...prev,
-        orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status } : o)),
+        orders: prev.orders.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status,
+                ...(status === "accepted" || status === "preparing"
+                  ? { acceptedAt: o.acceptedAt ?? nowTs }
+                  : {}),
+                ...(status === "ready" ? { readyAt: o.readyAt ?? nowTs } : {}),
+                ...(status === "completed" ? { completedAt: o.completedAt ?? nowTs } : {}),
+                ...(status === "rejected" && rejectionReason ? { rejectionReason } : {}),
+                ...(isComp ? { isComp: true } : {}),
+              }
+            : o
+        ),
       }));
     },
     [commitState]
@@ -1161,10 +1211,19 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const markOrderPrinted = useCallback(
-    (orderId: string) => {
+    (orderId: string, isDuplicate?: boolean) => {
+      const nowTs = Date.now();
       commitState((prev) => ({
         ...prev,
-        orders: prev.orders.map((o) => (o.id === orderId ? { ...o, printedAt: Date.now() } : o)),
+        orders: prev.orders.map((o) => {
+          if (o.id !== orderId) return o;
+          const wasPrinted = Boolean(o.printedAt);
+          return {
+            ...o,
+            printedAt: o.printedAt ?? nowTs,
+            ...(isDuplicate || wasPrinted ? { reprintCount: (o.reprintCount || 0) + 1 } : {}),
+          };
+        }),
       }));
     },
     [commitState]
@@ -1200,17 +1259,87 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleShift = useCallback(
-    (openingCash = 1000, cashierName = "كريم حسن", forceOpen = false) => {
-      commitState((prev) => ({
-        ...prev,
-        shift:
-          prev.shift.isOpen && !forceOpen
-            ? { ...prev.shift, isOpen: false }
-            : { isOpen: true, openedAt: Date.now(), cashierName, openingCash },
-      }));
+    (
+      openingCash = 1000,
+      cashierName = "كريم حسن",
+      forceOpen = false,
+      handoverSummary?: ShiftHandoverRecord
+    ) => {
+      commitState((prev) => {
+        const nextHistory = handoverSummary
+          ? [handoverSummary, ...(prev.shift.shiftHistory || [])].slice(0, 30)
+          : prev.shift.shiftHistory;
+        return {
+          ...prev,
+          shift:
+            prev.shift.isOpen && !forceOpen
+              ? {
+                  ...prev.shift,
+                  isOpen: false,
+                  expenses: [],
+                  printerFailCount: 0,
+                  lastHandover: handoverSummary || prev.shift.lastHandover,
+                  shiftHistory: nextHistory,
+                }
+              : {
+                  id: `shift-${Date.now()}`,
+                  isOpen: true,
+                  openedAt: Date.now(),
+                  cashierName,
+                  openingCash: Math.max(0, Number(openingCash) || 0),
+                  expenses: [],
+                  printerFailCount: 0,
+                  lastHandover: handoverSummary || prev.shift.lastHandover,
+                  shiftHistory: nextHistory,
+                },
+        };
+      });
     },
     [commitState]
   );
+
+  const addShiftExpense = useCallback(
+    (expense: Omit<ShiftExpense, "id" | "createdAt"> & { id?: string; createdAt?: number }) => {
+      const entry: ShiftExpense = {
+        id: expense.id || `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        shiftId: expense.shiftId || state.shift.id,
+        category: expense.category,
+        amount: Math.max(0, Number(expense.amount) || 0),
+        note: expense.note?.trim() || undefined,
+        cashierName: expense.cashierName || state.shift.cashierName || "كاشير",
+        createdAt: expense.createdAt || Date.now(),
+      };
+      commitState((prev) => {
+        const nextExpenses = [entry, ...(prev.shift.expenses || [])];
+        if (typeof window !== "undefined" && isDemoRestaurant(prev.restaurant)) {
+          try {
+            sessionStorage.setItem("sofra_demo_expenses_v1", JSON.stringify(nextExpenses));
+          } catch {
+            // ignore
+          }
+        }
+        return {
+          ...prev,
+          shift: {
+            ...prev.shift,
+            expenses: nextExpenses,
+          },
+        };
+      });
+      return entry;
+    },
+    [commitState, state.shift.id, state.shift.cashierName]
+  );
+
+  const recordPrinterFail = useCallback(() => {
+    commitState((prev) => ({
+      ...prev,
+      shift: {
+        ...prev.shift,
+        printerFailCount: (prev.shift.printerFailCount || 0) + 1,
+      },
+    }));
+  }, [commitState]);
 
   const createNewRestaurant = useCallback(
     async (patch: {
@@ -1392,6 +1521,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         triggerWaiterCall,
         resolveWaiterCall,
         toggleShift,
+        addShiftExpense,
+        recordPrinterFail,
         resetDemoData,
         isOnline,
         pendingCount,

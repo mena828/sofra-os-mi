@@ -43,10 +43,21 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { slug, state } = body as { slug?: string; state?: unknown };
-    if (!slug || !state) {
-      return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
+    const rawBody = await req.text();
+    let body: unknown = {};
+    try {
+      body = rawBody ? JSON.parse(rawBody) : {};
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+    const { slug, state, action, online } = body as {
+      slug?: string;
+      state?: unknown;
+      action?: string;
+      online?: boolean;
+    };
+    if (!slug) {
+      return NextResponse.json({ error: "Missing slug" }, { status: 400 });
     }
     // Never allow public tenant-sync to overwrite the shared demo or super-admin row
     const incomingDemo = Boolean((state as { restaurant?: { is_demo?: boolean } })?.restaurant?.is_demo);
@@ -57,11 +68,49 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: false, ok: false });
     }
 
+    if (action === "heartbeat") {
+      const existing = await fetchTenantState<Record<string, unknown>>(slug);
+      if (!existing?.state || typeof existing.state !== "object") {
+        return NextResponse.json({ configured: true, ok: false });
+      }
+      const existingRest =
+        existing.state.restaurant && typeof existing.state.restaurant === "object"
+          ? (existing.state.restaurant as Record<string, unknown>)
+          : {};
+      const now = Date.now();
+      const nextRest: Record<string, unknown> = {
+        ...existingRest,
+        ...(online === false
+          ? { cashierOfflineAt: now }
+          : { cashierHeartbeatAt: now, cashierOfflineAt: undefined }),
+      };
+      if (online !== false) {
+        delete nextRest.cashierOfflineAt;
+      }
+      const nextState = {
+        ...existing.state,
+        restaurant: nextRest,
+      };
+      const ok = await upsertTenantState(slug, nextState, existing.updatedAt);
+      return NextResponse.json({ configured: true, ok, ts: now });
+    }
+
+    if (!state) {
+      return NextResponse.json({ error: "Missing slug or state" }, { status: 400 });
+    }
+
     // Server-side guard: if incoming state has a brand-new pending order, validate against live restaurant flags
     const incoming = state as {
-      restaurant?: { isOpen?: boolean; deliveryPaused?: boolean };
+      restaurant?: {
+        isOpen?: boolean;
+        deliveryPaused?: boolean;
+        cashierHeartbeatAt?: number;
+        cashierOfflineAt?: number;
+        [key: string]: unknown;
+      };
       orders?: Array<{ id?: string; status?: string; type?: string; items?: Array<{ menuItemId?: string }> }>;
       menuItems?: Array<{ id?: string; available?: boolean }>;
+      [key: string]: unknown;
     };
     const existing = await fetchTenantState<typeof incoming>(slug);
     if (existing?.state?.restaurant && Array.isArray(incoming.orders) && incoming.orders.length > 0) {
@@ -86,7 +135,26 @@ export async function POST(req: Request) {
       }
     }
 
-    const ok = await upsertTenantState(slug, state, existing?.updatedAt);
+    // Preserve fresher cashierHeartbeatAt / cashierOfflineAt from existing state so ordinary syncs never clobber heartbeat
+    let stateToSave = state;
+    if (existing?.state?.restaurant && typeof state === "object" && state !== null && incoming.restaurant) {
+      const existingHb = Number(existing.state.restaurant.cashierHeartbeatAt) || 0;
+      const incomingHb = Number(incoming.restaurant.cashierHeartbeatAt) || 0;
+      const existingOff = Number(existing.state.restaurant.cashierOfflineAt) || 0;
+      const incomingOff = Number(incoming.restaurant.cashierOfflineAt) || 0;
+      const bestHb = Math.max(existingHb, incomingHb);
+      const bestOff = Math.max(existingOff, incomingOff);
+      stateToSave = {
+        ...incoming,
+        restaurant: {
+          ...incoming.restaurant,
+          ...(bestHb > 0 ? { cashierHeartbeatAt: bestHb } : {}),
+          ...(bestOff > bestHb ? { cashierOfflineAt: bestOff } : {}),
+        },
+      };
+    }
+
+    const ok = await upsertTenantState(slug, stateToSave, existing?.updatedAt);
     if (ok && typeof state === "object" && state !== null && Array.isArray((state as { orders?: unknown[] }).orders)) {
       const orders = (state as { orders: Parameters<typeof upsertOrdersBatch>[1] }).orders;
       upsertOrdersBatch(slug, orders).catch(() => {});

@@ -36,6 +36,7 @@ import {
   Check,
   Navigation,
   MessageCircle,
+  Phone,
 } from "lucide-react";
 
 function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -430,6 +431,29 @@ function CustomerMenuPage() {
     (!restaurant.isOpen || (restaurant.autoCloseWhenShiftClosed !== false && !shift.isOpen));
   const isRestaurantClosedNow = !isDemoMode && (isManuallyClosed || isOutsideWorkingHours);
 
+  const [heartbeatNow, setHeartbeatNow] = useState(() => Date.now());
+  React.useEffect(() => {
+    const t = setInterval(() => setHeartbeatNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  const cashierHeartbeatAt = restaurant.cashierHeartbeatAt;
+  const cashierOfflineAt = restaurant.cashierOfflineAt;
+  const isCashierOffline =
+    !isDemoMode &&
+    !isRestaurantClosedNow &&
+    shift.isOpen &&
+    typeof cashierHeartbeatAt === "number" &&
+    (heartbeatNow - cashierHeartbeatAt > 180000 ||
+      (typeof cashierOfflineAt === "number" && cashierOfflineAt >= cashierHeartbeatAt));
+
+  const restaurantCallPhone =
+    restaurant.publicPhone ||
+    restaurant.paymentWhatsapp ||
+    restaurant.branches?.find((b) => b.active !== false && b.phone)?.phone ||
+    restaurant.ownerPhone ||
+    "";
+
   React.useEffect(() => {
     if (isRestaurantClosedNow) {
       setStoreClosedAck(false);
@@ -454,6 +478,13 @@ function CustomerMenuPage() {
           : isAr
             ? `⏰ عذراً، المطعم خارج ساعات العمل الرسمية حالياً (من ${restaurant.openTime || "10:00"} إلى ${restaurant.closeTime || "02:00"}).`
             : `Sorry, we are currently closed (Hours: ${restaurant.openTime || "10:00"} - ${restaurant.closeTime || "02:00"}).`
+      );
+      return;
+    }
+
+    if (isCashierOffline) {
+      setSecurityError(
+        "الطلب الأونلاين متوقف مؤقتاً لأن الكاشير غير متصل حالياً — تقدر تتصفح المنيو وتطلب بالتليفون"
       );
       return;
     }
@@ -711,6 +742,29 @@ function CustomerMenuPage() {
             >
               إعادة ضبط التجربة
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cashier Offline Heartbeat Notice with tel: fallback */}
+      {isCashierOffline && (
+        <div className="mx-auto max-w-3xl px-4 mt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-100">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>
+                الطلب الأونلاين متوقف مؤقتاً لأن الكاشير غير متصل حالياً — تقدر تتصفح المنيو وتطلب بالتليفون
+              </span>
+            </div>
+            {restaurantCallPhone && (
+              <a
+                href={`tel:${restaurantCallPhone.replace(/\s+/g, "")}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition shrink-0"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span>اتصل بالمطعم ({restaurantCallPhone})</span>
+              </a>
+            )}
           </div>
         </div>
       )}
@@ -978,7 +1032,7 @@ function CustomerMenuPage() {
                   {!item.available && (
                     <div className="absolute inset-0 bg-black/65 flex items-center justify-center">
                       <span className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white">
-                        {isAr ? "نفذت الكمية" : "Sold Out"}
+                        {isAr ? "نفد اليوم" : "Sold Out"}
                       </span>
                     </div>
                   )}
@@ -1987,6 +2041,29 @@ function CustomerMenuPage() {
                     >
                       <span>🚫 المطعم مغلق مؤقتاً — اضغط للتفاصيل</span>
                     </button>
+                  ) : isCashierOffline ? (
+                    <div className="space-y-2">
+                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-200 text-center">
+                        الطلب الأونلاين متوقف مؤقتاً لأن الكاشير غير متصل حالياً — تقدر تتصفح المنيو وتطلب بالتليفون
+                      </div>
+                      {restaurantCallPhone ? (
+                        <a
+                          href={`tel:${restaurantCallPhone.replace(/\s+/g, "")}`}
+                          className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-black text-zinc-950 flex items-center justify-center gap-2 hover:brightness-110 transition"
+                        >
+                          <Phone className="h-4 w-4" />
+                          <span>اطلب بالتليفون الآن ({restaurantCallPhone})</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="w-full rounded-xl border border-amber-500/30 bg-amber-950/30 py-3 text-xs font-extrabold text-amber-300 opacity-70 cursor-not-allowed"
+                        >
+                          الطلب الأونلاين متوقف مؤقتاً (الكاشير غير متصل)
+                        </button>
+                      )}
+                    </div>
                   ) : restaurant.deliveryPaused && orderType === "delivery" ? (
                     <button
                       type="button"

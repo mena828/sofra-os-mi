@@ -64,7 +64,8 @@ function KDSInner() {
     prevCountRef.current = kitchenOrders.length;
   }, [kitchenOrders.length, soundOn]);
 
-  const delayLimitMins = restaurant.orderDelayAlertMinutes ?? 20;
+  const delayLimitMins = restaurant.prepSlaMinutes ?? restaurant.orderDelayAlertMinutes ?? 15;
+  const warnThresholdMins = Math.max(1, Math.ceil(delayLimitMins * 0.8));
 
   const filteredKitchenOrders = useMemo(() => {
     return kitchenOrders.filter((o) => {
@@ -73,7 +74,7 @@ function KDSInner() {
       if (kdsFilter === "takeaway") return o.type === "takeaway";
       if (kdsFilter === "late") {
         const mins = now > 0 ? Math.floor((now - o.createdAt) / 60000) : 0;
-        return mins >= delayLimitMins;
+        return mins > delayLimitMins;
       }
       return true;
     });
@@ -91,12 +92,20 @@ function KDSInner() {
   }, [kitchenOrders]);
 
   const lateCount = kitchenOrders.filter(
-    (o) => now > 0 && Math.floor((now - o.createdAt) / 60000) >= delayLimitMins
+    (o) => now > 0 && Math.floor((now - o.createdAt) / 60000) > delayLimitMins
   ).length;
 
   const completedToday = orders.filter(
     (o) => o.status === "ready" || o.status === "completed"
   ).length;
+
+  const prepSamples = orders
+    .filter((o) => o.readyAt && (o.acceptedAt || o.createdAt))
+    .map((o) => Math.max(1, Math.round(((o.readyAt as number) - (o.acceptedAt || o.createdAt)) / 60000)));
+  const avgPrepMins =
+    prepSamples.length > 0
+      ? Math.round(prepSamples.reduce((a, b) => a + b, 0) / prepSamples.length)
+      : null;
 
   const toggleItemCheck = (orderId: string, idx: number) => {
     const key = `${orderId}_${idx}`;
@@ -256,15 +265,17 @@ function KDSInner() {
             <div className="inline-flex items-center gap-4 rounded-2xl border border-white/10 bg-[#0B0F14] px-5 py-2.5 text-xs font-bold text-zinc-300 tabular-nums">
               <span>تم تجهيز {completedToday} أوردر اليوم</span>
               <span>•</span>
-              <span className="text-emerald-400">متوسط SLA: {delayLimitMins} د</span>
+              <span className="text-emerald-400">
+                هدف SLA: {delayLimitMins} د{avgPrepMins !== null ? ` (المتوسط الفعلي: ${avgPrepMins} د)` : ""}
+              </span>
             </div>
           </div>
         ) : (
           <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredKitchenOrders.map((order) => {
               const mins = now > 0 ? Math.max(0, Math.floor((now - order.createdAt) / 60000)) : 0;
-              const isLate = mins >= delayLimitMins;
-              const isWarn = mins >= 10 && mins < delayLimitMins;
+              const isLate = mins > delayLimitMins;
+              const isWarn = mins >= warnThresholdMins && mins <= delayLimitMins;
 
               const headerBg = isLate
                 ? "bg-rose-600 text-white"

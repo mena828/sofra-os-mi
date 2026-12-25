@@ -161,8 +161,12 @@ export interface RestaurantConfig {
   delivery_paused?: boolean;
   allowCashierDeliveryToggle?: boolean;
   orderDelayAlertMinutes?: number;
+  prepSlaMinutes?: number;
   autoCloseWhenShiftClosed?: boolean;
   managerPasscode?: string;
+  cashierHeartbeatAt?: number;
+  cashierOfflineAt?: number;
+  publicPhone?: string;
   vatRate: number; // e.g., 14
   vatEnabled?: boolean;
   serviceRate: number; // e.g., 12
@@ -263,6 +267,65 @@ export interface Order {
   rating?: number;
   feedbackText?: string;
   printedAt?: number;
+  reprintCount?: number;
+  acceptedAt?: number;
+  readyAt?: number;
+  completedAt?: number;
+  isComp?: boolean;
+  rejectionReason?: string;
+}
+
+export type ExpenseCategory =
+  | "مشتريات"
+  | "غاز / مرافق"
+  | "نقل / توصيل"
+  | "سلفة"
+  | "نثريات"
+  | "أخرى";
+
+export interface ShiftExpense {
+  id: string;
+  shiftId?: string;
+  category: ExpenseCategory;
+  amount: number;
+  note?: string;
+  cashierName: string;
+  createdAt: number;
+}
+
+export interface ShiftAnomalyFlag {
+  code:
+    | "void_spike"
+    | "reprint_spike"
+    | "cash_shortage"
+    | "comp_spike"
+    | "printer_fail_spike";
+  label: string;
+  detail: string;
+  severity: "warning" | "high";
+}
+
+export interface ShiftHandoverRecord {
+  id: string;
+  fromCashier: string;
+  toCashier: string;
+  openedAt?: number;
+  closedAt: number;
+  shiftRevenue: number;
+  cashSales: number;
+  instapaySales: number;
+  cardSales?: number;
+  ordersCount: number;
+  openingCash: number;
+  totalExpenses: number;
+  expectedCash: number;
+  countedCash: number;
+  cashVariance: number;
+  voidsCount: number;
+  compsCount: number;
+  reprintsCount: number;
+  printerFailCount: number;
+  anomalies: ShiftAnomalyFlag[];
 }
 
 export interface WaiterCall {
@@ -274,8 +337,13 @@ export interface WaiterCall {
 }
 
 export interface ShiftState {
+  id?: string;
   isOpen: boolean;
   openedAt?: number;
   cashierName: string;
   openingCash: number;
+  expenses?: ShiftExpense[];
+  printerFailCount?: number;
+  lastHandover?: ShiftHandoverRecord;
+  shiftHistory?: ShiftHandoverRecord[];
 }

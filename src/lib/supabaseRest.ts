@@ -413,6 +413,78 @@ export async function insertSecurityEvent(params: {
   }
 }
 
+export interface SofraExpenseRow {
+  id: string;
+  tenant_slug: string;
+  shift_id: string | null;
+  amount_egp: number | string;
+  category: string;
+  note: string | null;
+  recorded_by: string;
+  created_at: string;
+}
+
+export async function insertExpenseInTable(params: {
+  id: string;
+  tenantSlug: string;
+  shiftId?: string | null;
+  amountEgp: number;
+  category: string;
+  note?: string | null;
+  recordedBy: string;
+  createdAt?: number;
+}): Promise<boolean> {
+  if (!isSupabaseConfigured() || !params.id || !params.tenantSlug) return false;
+  const payload = {
+    id: params.id,
+    tenant_slug: params.tenantSlug,
+    shift_id: params.shiftId ?? null,
+    amount_egp: Math.max(0, Number(params.amountEgp) || 0),
+    category: params.category || "أخرى",
+    note: params.note ? params.note.slice(0, 500) : null,
+    recorded_by: params.recordedBy || "كاشير",
+    created_at: new Date(params.createdAt || Date.now()).toISOString(),
+  };
+  try {
+    let res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_expenses`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "return=minimal" }),
+      body: JSON.stringify(payload),
+    });
+    // If shift_id isn't registered in sofra_shifts yet, retry cleanly with shift_id: null
+    if (!res.ok && payload.shift_id) {
+      res = await fetch(`${SUPABASE_URL}/rest/v1/sofra_expenses`, {
+        method: "POST",
+        headers: getHeaders({ Prefer: "return=minimal" }),
+        body: JSON.stringify({ ...payload, shift_id: null }),
+      });
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function listExpensesFromTable(
+  tenantSlug: string,
+  limit = 100
+): Promise<SofraExpenseRow[]> {
+  if (!isSupabaseConfigured() || !tenantSlug) return [];
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_expenses?tenant_slug=eq.${encodeURIComponent(
+        tenantSlug
+      )}&select=*&order=created_at.desc&limit=${Math.max(1, Math.min(200, limit))}`,
+      { headers: getHeaders(), cache: "no-store" }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as SofraExpenseRow[];
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
 // ============================================================================
 // Billing Requests Table CRUD (public.sofra_billing_requests)
 // ============================================================================

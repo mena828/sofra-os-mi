@@ -36,6 +36,8 @@ interface PosQuickOrderModalProps {
   menuItems: MenuItem[];
   isOnline: boolean;
   isPrinterReady: boolean;
+  printerStatusLabel?: string;
+  isDemoMode?: boolean;
   onOpenPrinterModal: () => void;
   onSubmitOrder: (
     orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">,
@@ -51,6 +53,8 @@ export function PosQuickOrderModal({
   menuItems,
   isOnline,
   isPrinterReady,
+  printerStatusLabel,
+  isDemoMode = false,
   onOpenPrinterModal,
   onSubmitOrder,
 }: PosQuickOrderModalProps) {
@@ -119,6 +123,15 @@ export function PosQuickOrderModal({
 
   const grandTotal = subtotal + vatAmount + serviceAmount + deliveryFee;
 
+  const unavailableCartIds = useMemo(
+    () => new Set(menuItems.filter((m) => m.available === false).map((m) => m.id)),
+    [menuItems]
+  );
+  const hasUnavailableInCart = useMemo(
+    () => cart.some((c) => unavailableCartIds.has(c.menuItemId)),
+    [cart, unavailableCartIds]
+  );
+
   if (!open) return null;
 
   const addItem = (item: MenuItem) => {
@@ -163,7 +176,7 @@ export function PosQuickOrderModal({
   };
 
   const handleConfirm = async (shouldPrint: boolean) => {
-    if (cart.length === 0 || submitting) return;
+    if (cart.length === 0 || submitting || hasUnavailableInCart) return;
     setSubmitting(true);
     try {
       await onSubmitOrder(
@@ -215,12 +228,13 @@ export function PosQuickOrderModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+      dir="rtl"
+      className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="fixed inset-2.5 sm:inset-4 md:inset-6 rounded-3xl border border-white/20 border-t-white/35 bg-[#0C0E15]/95 backdrop-blur-2xl shadow-[0_32px_100px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.2)] flex flex-col overflow-hidden"
+        className="fixed inset-x-2.5 top-2.5 bottom-24 sm:inset-x-4 sm:top-4 sm:bottom-20 md:inset-x-6 md:top-5 md:bottom-20 rounded-3xl border border-white/20 border-t-white/35 bg-[#0C0E15] shadow-[0_32px_100px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.2)] flex flex-col overflow-hidden"
       >
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03]">
@@ -248,14 +262,16 @@ export function PosQuickOrderModal({
             <button
               type="button"
               onClick={onOpenPrinterModal}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                isPrinterReady
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-rose-500/40 bg-rose-500/15 text-rose-200"
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                isDemoMode
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                  : isPrinterReady
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                  : "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
               }`}
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>{isPrinterReady ? "الطابعة جاهزة ✓" : "ربط الطابعة"}</span>
+              <span>{printerStatusLabel || (isPrinterReady ? "الطابعة جاهزة ✓" : "ربط الطابعة")}</span>
             </button>
 
             <button
@@ -305,7 +321,7 @@ export function PosQuickOrderModal({
             dir="rtl"
             className={`${
               mobilePane === "menu" ? "flex" : "hidden lg:flex"
-            } lg:col-span-2 border-b lg:border-b-0 lg:border-r border-white/10 bg-black/25 p-2.5 flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto shrink-0`}
+            } lg:col-span-2 border-b lg:border-b-0 lg:border-r border-white/10 bg-black/25 p-2.5 flex-row lg:flex-col gap-1.5 overflow-x-auto flex-nowrap touch-pan-x lg:overflow-y-auto shrink-0`}
           >
             <button
               type="button"
@@ -410,13 +426,13 @@ export function PosQuickOrderModal({
                           {item.nameAr}
                         </div>
                         {disabled && (
-                          <span className="text-[10px] font-bold text-rose-400">
-                            غير متاح
+                          <span className="inline-block mt-0.5 rounded bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+                            نفد اليوم
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-white/5">
+                    <div className="flex items-center justify-between pt-1 border-t border-white/5 tabular-nums">
                       <span className="text-xs font-black text-amber-400">
                         {item.price} ج.م
                       </span>
@@ -652,7 +668,7 @@ export function PosQuickOrderModal({
                 </button>
               </div>
 
-              <div className="space-y-1 text-xs border-t border-white/10 pt-2">
+              <div className="space-y-1 text-xs border-t border-white/10 pt-2 tabular-nums">
                 <div className="flex justify-between text-zinc-400">
                   <span>المجموع الفرعي</span>
                   <span>{subtotal} ج.م</span>
@@ -681,15 +697,35 @@ export function PosQuickOrderModal({
                 </div>
               </div>
 
+              {hasUnavailableInCart && (
+                <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 p-2.5 text-[11px] text-rose-200 flex items-center justify-between gap-2">
+                  <span>يوجد صنف في السلة نفد اليوم</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCart((prev) => prev.filter((c) => !unavailableCartIds.has(c.menuItemId)))
+                    }
+                    className="rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-black text-white shrink-0"
+                  >
+                    إزالة النافد
+                  </button>
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <button
                   type="button"
-                  disabled={cart.length === 0 || submitting}
+                  disabled={cart.length === 0 || submitting || isDemoMode || hasUnavailableInCart}
+                  title={isDemoMode ? "الطباعة الفعلية متاحة عند تفعيل حساب مطعمك" : undefined}
                   onClick={() => handleConfirm(true)}
-                  className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99]"
+                  className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] tabular-nums"
                 >
                   <Printer className="h-4 w-4" />
-                  <span>تأكيد وطباعة فورية ({grandTotal} ج.م)</span>
+                  <span>
+                    {isDemoMode
+                      ? `تأكيد (الطباعة مقفلة بالديمو)`
+                      : `تأكيد وطباعة فورية (${grandTotal} ج.م)`}
+                  </span>
                 </button>
                 {cart.length > 0 && (
                   <button
@@ -705,7 +741,7 @@ export function PosQuickOrderModal({
 
               <button
                 type="button"
-                disabled={cart.length === 0 || submitting}
+                disabled={cart.length === 0 || submitting || hasUnavailableInCart}
                 onClick={() => handleConfirm(false)}
                 className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
               >
