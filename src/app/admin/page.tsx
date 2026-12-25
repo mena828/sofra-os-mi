@@ -3705,7 +3705,7 @@ export default function SuperAdminPage() {
                             onChange={(e) =>
                               setVersionControl((prev) => ({ ...prev, versionOverride: e.target.value }))
                             }
-                            placeholder="1.7.0 (تلقائي عند الترك فارغاً)"
+                            placeholder="1.8.0 (تلقائي عند الترك فارغاً)"
                             className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300"
                           />
                         </label>

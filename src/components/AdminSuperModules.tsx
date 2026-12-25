@@ -2177,7 +2177,9 @@ export function AdminSupportGrowthTab({
           <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.02] p-3">
             <p className="text-[11px] font-bold text-zinc-300">ترتيب وإظهار أقسام الصفحة الرئيسية</p>
             <div className="space-y-1.5">
-              {(cmsDraft.sectionOrder || ["demo", "features", "comparison", "pricing", "faq"]).map(
+              {(cmsDraft.sectionOrder || ["demo", "features", "comparison", "pricing"])
+                .filter((secId) => secId !== "faq")
+                .map(
                 (secId, idx, arr) => {
                   const isHidden =
                     secId === "demo"

@@ -325,18 +325,18 @@ export default function LandingPage() {
       )}
       <header className="sticky top-3 z-50 mx-auto max-w-6xl px-3 sm:px-6">
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
-          <div className="flex items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
-            <div className="flex items-center gap-2.5 -mr-1 sm:mr-0">
+            <div className="flex items-center gap-2.5">
               {isAr ? (
-                <SofraWordmark className="text-[24px] sm:text-[26px] -translate-y-[0.02em] sm:-translate-y-[0.06em]" />
+                <SofraWordmark className="text-[24px] sm:text-[26px]" />
               ) : (
-                <span className="font-agoka text-xl sm:text-2xl leading-none tracking-wide bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
+                <span className="font-agoka text-xl sm:text-2xl leading-none tracking-wide [text-box:trim-both_cap_alphabetic] bg-gradient-to-l from-[#FFF1BD] via-[#E5B85B] to-[#B87D24] bg-clip-text text-transparent">
                   Sofra
                 </span>
               )}
               {isAr && (
-                <span className="hidden sm:inline font-agoka text-lg sm:text-[20px] leading-none translate-y-[0.08em] tracking-wide text-[#E5B85B]">
+                <span className="hidden sm:inline-flex items-center font-agoka text-lg sm:text-[20px] leading-none [text-box:trim-both_cap_alphabetic] tracking-wide text-[#E5B85B]">
                   Sofra
                 </span>
               )}
@@ -424,7 +424,7 @@ export default function LandingPage() {
                   !isAr
                     ? "font-agoka text-3xl sm:text-5xl lg:text-[52px] leading-[1.22]"
                     : HERO_STYLE_PRESET === 2
-                    ? "font-hamdy text-[clamp(1.18rem,5.2vw,1.5rem)] sm:text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.75] sm:leading-[1.92] mt-1 sm:mt-2"
+                    ? "font-hamdy text-[clamp(1.18rem,5.2vw,1.5rem)] sm:text-[clamp(1.55rem,2.65vw,2.4rem)] leading-[1.8] sm:leading-[1.95] mt-1 sm:mt-2"
                     : "text-3xl sm:text-5xl lg:text-[54px] leading-[1.35] mt-1 sm:mt-2"
                 }`}
               >
@@ -433,8 +433,12 @@ export default function LandingPage() {
                     <span className="block whitespace-nowrap">النظام السحابي المتكامل</span>
                     <span className="block whitespace-nowrap overflow-visible px-1">
                       لإدارة{" "}
-                      <span className="inline-block py-0.5 sm:py-1.5 px-2 bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
-                        مطعمك أو كافيهك
+                      <span className="inline-block py-1.5 px-3 sm:px-4 overflow-visible bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+                        مطعمك
+                        <span className="inline-block w-2 sm:w-3" aria-hidden="true" />
+                        أو
+                        <span className="inline-block w-2.5 sm:w-3.5" aria-hidden="true" />
+                        كافيهك
                       </span>
                     </span>
                     <span className="block whitespace-nowrap">ومضاعفة مبيعاتك</span>

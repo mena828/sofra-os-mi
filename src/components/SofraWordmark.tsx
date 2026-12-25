@@ -322,15 +322,15 @@ export function SofraWordmark({
       {/* Integrated "أسوان": balanced baseline below "س" with full unclipped hamza */}
       <span
         aria-hidden="true"
-        style={{ right: "2%", width: "54%", bottom: "0.01em" }}
-        className="pointer-events-none absolute flex items-end justify-start leading-none"
+        style={{ right: "0%", width: "56%", bottom: "0.02em" }}
+        className="pointer-events-none absolute flex items-end justify-start leading-none overflow-visible"
       >
         <span
           style={{ fontSize: "0.235em", lineHeight: 1.6 }}
           className={
             isDesign2
-              ? "inline-block pt-[0.18em] pb-[0.1em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pt-[0.18em] pb-[0.1em] font-black text-white whitespace-nowrap tracking-normal"
+              ? "inline-block px-[0.14em] pt-[0.2em] pb-[0.12em] font-black whitespace-nowrap tracking-normal bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent overflow-visible"
+              : "inline-block px-[0.14em] pt-[0.2em] pb-[0.12em] font-black text-white whitespace-nowrap tracking-normal overflow-visible"
           }
         >
           أســـوان
@@ -340,15 +340,15 @@ export function SofraWordmark({
       {/* Integrated "من": balanced baseline aligned with "أسوان" */}
       <span
         aria-hidden="true"
-        style={{ left: "0%", width: "21%", bottom: "0.04em" }}
-        className="pointer-events-none absolute flex items-end justify-center leading-none"
+        style={{ left: "0%", width: "22%", bottom: "0.02em" }}
+        className="pointer-events-none absolute flex items-end justify-center leading-none overflow-visible"
       >
         <span
           style={{ fontSize: "0.235em", lineHeight: 1.6 }}
           className={
             isDesign2
-              ? "inline-block pt-[0.12em] pb-[0.1em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent"
-              : "inline-block pt-[0.12em] pb-[0.1em] font-black text-amber-200 whitespace-nowrap"
+              ? "inline-block px-[0.1em] pt-[0.2em] pb-[0.12em] font-black whitespace-nowrap bg-gradient-to-b from-[#FFF1BD] via-[#E2B252] to-[#A36D18] bg-clip-text text-transparent overflow-visible"
+              : "inline-block px-[0.1em] pt-[0.2em] pb-[0.12em] font-black text-amber-200 whitespace-nowrap overflow-visible"
           }
         >
           مــن

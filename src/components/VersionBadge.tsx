@@ -29,7 +29,7 @@ interface VersionPayload {
   builtAt?: string;
 }
 
-const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.7.0";
+const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.8.0";
 const CURRENT_SHA = process.env.NEXT_PUBLIC_BUILD_SHA || "local";
 
 export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {

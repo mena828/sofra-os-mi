@@ -416,7 +416,7 @@ export const DEFAULT_LANDING_CMS: LandingCmsConfig = {
   showcaseSlugs: ["nile-grill"],
   demoLinksEnabled: true,
   hiddenSections: [],
-  sectionOrder: ["demo", "features", "comparison", "pricing", "faq"],
+  sectionOrder: ["demo", "features", "comparison", "pricing"],
   seoTitle: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
   seoDescription: "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
   ogImageUrl: "",
