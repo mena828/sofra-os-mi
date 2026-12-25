@@ -377,5 +377,5 @@ export function SofraWordmark({
 
   const isDesign2 = variant === 2 || variant === 3;
 
-  return <SofraArabicLockup isDesign2={isDesign2} className={`-translate-y-[0.05em] ${className}`} />;
+  return <SofraArabicLockup isDesign2={isDesign2} className={`-translate-y-[0.21em] sm:-translate-y-[0.05em] ${className}`} />;
 }
