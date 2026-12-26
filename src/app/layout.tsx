@@ -31,11 +31,59 @@ const readex = Readex_Pro({
   weight: ["400", "500", "600", "700"],
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://sofra-os-mi.vercel.app"),
-  title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://sofra-os-mi.vercel.app").replace(/\/+$/, "");
+
+const SOFRA_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "سُفرة | SofraOS",
+  alternateName: [
+    "سفرة",
+    "سُفرة",
+    "سفرة أو إس",
+    "سوفرا او اس",
+    "سفرة أو إس مي",
+    "سوفرا او اس مي",
+    "SofraOS",
+    "SofraOS MI",
+    "سُفرة من أسوان",
+  ],
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  url: SITE_URL,
   description:
-    "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
+    "منصة سُفرة (SofraOS / سفرة أو إس مي / سوفرا او اس) — نظام تشغيل المطاعم والكافيهات: منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية.",
+};
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: "سُفرة | SofraOS (سفرة أو إس مي) — نظام تشغيل المطاعم والكافيهات",
+  description:
+    "منصة سُفرة (SofraOS / سفرة أو إس مي / سوفرا او اس) — نظام تشغيل المطاعم والكافيهات: منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
+  keywords: [
+    "سفرة",
+    "سُفرة",
+    "سفرة أو إس",
+    "سوفرا او اس",
+    "سفرة أو إس مي",
+    "سوفرا او اس مي",
+    "SofraOS",
+    "SofraOS MI",
+    "سُفرة من أسوان",
+    "نظام تشغيل المطاعم والكافيهات",
+    "منيو QR",
+    "كاشير مطاعم",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? {
+        verification: {
+          google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+        },
+      }
+    : {}),
   manifest: "/manifest.json?v=2",
   appleWebApp: {
     capable: true,
@@ -50,11 +98,11 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
-    title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
+    title: "سُفرة | SofraOS (سفرة أو إس مي) — نظام تشغيل المطاعم والكافيهات",
     description:
-      "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
-    url: "https://sofra-os-mi.vercel.app",
-    siteName: "سُفرة من أسوان",
+      "منصة سُفرة (SofraOS / سفرة أو إس مي / سوفرا او اس) — نظام تشغيل المطاعم والكافيهات: منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
+    url: SITE_URL,
+    siteName: "سُفرة | SofraOS",
     locale: "ar_EG",
     type: "website",
     images: [
@@ -63,15 +111,15 @@ export const metadata: Metadata = {
         width: 1200,
         height: 630,
         type: "image/jpeg",
-        alt: "سُفرة من أسوان — نظام مطعمك أو كافيهك كامل في شاشة واحدة",
+        alt: "سُفرة | SofraOS — نظام مطعمك أو كافيهك كامل في شاشة واحدة",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "سُفرة من أسوان | نظام تشغيل المطاعم والكافيهات",
+    title: "سُفرة | SofraOS (سفرة أو إس مي) — نظام تشغيل المطاعم والكافيهات",
     description:
-      "نظام تشغيل المطاعم والكافيهات — منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
+      "منصة سُفرة (SofraOS / سفرة أو إس مي / سوفرا او اس) — نظام تشغيل المطاعم والكافيهات: منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
     images: ["/og-image.jpg?v=4"],
   },
 };
@@ -88,6 +136,10 @@ export default function RootLayout({
       className={`${cairo.variable} ${tajawal.variable} ${ibmPlex.variable} ${readex.variable} dark`}
     >
       <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(SOFRA_JSON_LD) }}
+        />
         <Script id="pwa-prompt-capture" strategy="beforeInteractive">
           {process.env.NODE_ENV === "production"
             ? `window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); window.__sofraDeferredPrompt = e; window.dispatchEvent(new Event('sofra-pwa-prompt-ready')); }); if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('/sw.js').catch(function(){}); }); }`
