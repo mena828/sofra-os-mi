@@ -29,7 +29,8 @@ interface VersionPayload {
   builtAt?: string;
 }
 
-const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.8.0";
+export const PROJECT_START_DATE = "2026-12-23";
+const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.9.0";
 const CURRENT_SHA = process.env.NEXT_PUBLIC_BUILD_SHA || "local";
 
 export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {
@@ -53,9 +54,9 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
     firstCommitDate: string;
     lastCommitDate: string;
   }>({
-    commitCount: 177,
-    firstCommitDate: "2026-12-23",
-    lastCommitDate: "2026-12-25",
+    commitCount: 208,
+    firstCommitDate: PROJECT_START_DATE,
+    lastCommitDate: "2026-12-26",
   });
   const [adminVc, setAdminVc] = useState<VersionControlConfig | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -100,11 +101,14 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
       }
       if (!verRes.ok) return;
       const remote = (await verRes.json().catch(() => null)) as VersionPayload | null;
-      if (remote?.commitCount || remote?.firstCommitDate || remote?.lastCommitDate) {
+      if (remote?.commitCount || remote?.builtAt || remote?.lastCommitDate) {
         setGitMeta((prev) => ({
           commitCount: remote.commitCount || prev.commitCount,
-          firstCommitDate: remote.firstCommitDate || prev.firstCommitDate,
-          lastCommitDate: remote.lastCommitDate || prev.lastCommitDate,
+          firstCommitDate: PROJECT_START_DATE,
+          lastCommitDate:
+            remote.builtAt?.slice(0, 10) ||
+            remote.lastCommitDate ||
+            new Date().toISOString().slice(0, 10),
         }));
       }
       if (remote?.version && remote.version !== CURRENT_VERSION) {

@@ -792,6 +792,12 @@ export function OwnerAccountSecurityCard({
           )}
         </form>
       )}
+      {!changePwOpen && pwMsg?.type === "ok" && (
+        <p className="text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+          <span>{pwMsg.text}</span>
+        </p>
+      )}
     </div>
   );
 }

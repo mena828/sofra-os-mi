@@ -4,7 +4,12 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
-import { PwaInstallButton } from "@/components/PwaInstallButton";
+import {
+  PostLoginInstallBanner,
+  PwaInstallButton,
+  buildLockedStaffPath,
+  readStaffLock,
+} from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { VersionBadge } from "@/components/VersionBadge";
 import { LivePulseDot } from "@/components/LivePulseDot";
@@ -234,9 +239,14 @@ export default function OwnerDashboardPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [globalDeliveryPhoneOtp, setGlobalDeliveryPhoneOtp] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     setHydrated(true);
+    const lock = readStaffLock();
+    if (lock && typeof window !== "undefined") {
+      window.location.replace(buildLockedStaffPath(lock));
+    }
   }, []);
 
   // Per-Device Web Push & Browser Notification State
@@ -868,6 +878,9 @@ export default function OwnerDashboardPage() {
         if (!disposed && typeof d?.platformAnnouncement === "string") {
           setPlatformAnnouncement(d.platformAnnouncement);
         }
+        if (!disposed && d?.killSwitches) {
+          setGlobalDeliveryPhoneOtp(Boolean(d.killSwitches.deliveryPhoneOtp));
+        }
         if (!disposed && d?.platformPlans) {
           setPlatformPlans({
             free: { ...DEFAULT_PLATFORM_PLANS.free, ...(d.platformPlans.free || {}) },
@@ -1453,7 +1466,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <span>معاينة المنيو</span>
             </Link>
             <Link
-              href="/pos"
+              href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
               className="shrink-0 snap-start rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition whitespace-nowrap"
             >
               الكاشير POS
@@ -2466,7 +2479,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         لا توجد أوردرات مسجلة بعد — ابدأ باستقبال أول طلب من الكاشير أو رابط المنيو.
                       </p>
                       <Link
-                        href="/pos"
+                        href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
                       >
                         فتح شاشة الكاشير POS
@@ -2557,7 +2570,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       لم يتم إغلاق أي وردية بعد — ستظهر هنا تفاصيل الجرد الأعمى والعجز والزيادة فور إغلاق أول وردية من الكاشير.
                     </p>
                     <Link
-                      href="/pos"
+                      href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
                     >
                       فتح شاشة الكاشير POS
@@ -4722,22 +4735,30 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     label: "تأكيد رقم الموبايل (OTP) لأوردرات الدليفري",
                     hint: "يبعت كود تأكيد لموبايل العميل في أول طلب دليفري أونلاين.",
                     proOnly: true,
+                    comingSoonDisabled: !globalDeliveryPhoneOtp,
                   },
                   {
                     key: "wifiWhitelistEnabled",
                     label: "قصر أوردرات الصالة على واي فاي المطعم (اختياري)",
                     hint: "اختياري: لو فعلته، مش هيطلب صالة غير اللي شابك على واي فاي المكان (غير مفضل لو العملاء فاتحين باقة 4G).",
                     proOnly: true,
+                    comingSoonDisabled: false,
                   },
                 ].map((toggle) => {
-                  const val = restaurant[toggle.key as keyof typeof restaurant] as boolean;
-                  const isLockedToggle = isStarterPlan && toggle.proOnly;
+                  const isComingSoon = Boolean(toggle.comingSoonDisabled);
+                  const val = isComingSoon
+                    ? false
+                    : (restaurant[toggle.key as keyof typeof restaurant] as boolean);
+                  const isLockedToggle = isComingSoon || (isStarterPlan && toggle.proOnly);
                   return (
                     <button
                       key={toggle.key}
                       type="button"
                       disabled={isLockedToggle}
-                      onClick={() => updateRestaurant({ [toggle.key]: !val })}
+                      onClick={() => {
+                        if (isLockedToggle) return;
+                        updateRestaurant({ [toggle.key]: !val });
+                      }}
                       className={`w-full flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-right transition ${
                         isLockedToggle
                           ? "border-white/10 bg-white/[0.02] opacity-60 cursor-not-allowed"
@@ -4747,13 +4768,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       }`}
                     >
                       <div>
-                        <span className="block text-xs font-bold text-zinc-100 flex items-center gap-2">
+                        <span className="block text-xs font-bold text-zinc-100 flex items-center flex-wrap gap-2">
                           <span>{toggle.label}</span>
-                          {isLockedToggle && (
+                          {isComingSoon ? (
+                            <span className="rounded-full border border-zinc-500/35 bg-zinc-800/80 px-2 py-0.5 text-[10px] font-bold text-zinc-300">
+                              قريباً — غير مفعّل حالياً (يتطلب ربط خدمة SMS/OTP)
+                            </span>
+                          ) : isLockedToggle ? (
                             <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
                               PRO 🔒
                             </span>
-                          )}
+                          ) : null}
                         </span>
                         <span className="block text-[10px] text-zinc-400 mt-0.5">{toggle.hint}</span>
                       </div>
@@ -4779,15 +4804,34 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               <div className="rounded-3xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-black text-white">الأجهزة والجلسات المتصلة</h3>
-                    <p className="text-[11px] text-zinc-400">
-                      متابعة شاشات الكاشير والمطبخ المتصلة وإنهاء أي جلسة فوراً (إصدار الجلسة الحالي: v{restaurant.sessionVersion || 1})
+                    <h3 className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
+                      <span>الأجهزة والجلسات المتصلة</span>
+                      <span className="text-[10px] font-normal text-zinc-500" dir="ltr">
+                        v{restaurant.sessionVersion || 1}
+                      </span>
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      متابعة شاشات الكاشير والمطبخ المتصلة وإنهاء أي جلسة فوراً لحماية حساب مطعمك.
                     </p>
                     <p className="text-[10px] text-emerald-300/90 mt-1">
-                      ملاحظة: عند إنهاء جلسة أي جهاز، يُخرج فوراً ويحتاج فقط إلى إعادة تسجيل الدخول على نفس الشاشة للعمل مجدداً.
+                      لماذا يلزم الدخول مجدداً؟ بعد إنهاء الجلسة يتم إبطال رمز المتصفح أمنياً فوراً، ولا يمكن إعادة تفعيله تلقائياً بدون تسجيل دخول جديد أو إدخال PIN الشاشة.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {deviceSessions.some((d) => d.revoked) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await revokeDeviceSession({ deleteAllRevoked: true });
+                          setExportStatus(ok ? "✓ تم حذف كل الجلسات المنتهية" : "تعذر الحذف");
+                          setTimeout(() => setExportStatus(null), 3000);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10 transition"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
+                        <span>حذف كل الجلسات المنتهية</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -4846,9 +4890,45 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           </div>
                         </div>
                         {dev.revoked ? (
-                          <span className="rounded-lg bg-rose-500/20 px-2 py-1 text-[10px] font-black text-rose-300 shrink-0">
-                            منتهية
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            <span className="rounded-lg bg-rose-500/20 px-2 py-1 text-[10px] font-black text-rose-300">
+                              منتهية
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const scrKey =
+                                  dev.role === "kitchen"
+                                    ? "kds"
+                                    : dev.role === "queue"
+                                    ? "queue"
+                                    : "pos";
+                                const scrPin =
+                                  restaurant.screenPins?.[scrKey] ||
+                                  (isDemoMode
+                                    ? scrKey === "kds"
+                                      ? "3344"
+                                      : scrKey === "queue"
+                                      ? "5566"
+                                      : "1122"
+                                    : "غير محدد");
+                                const link = `${baseUrl}/${scrKey}?access=pin`;
+                                navigator.clipboard?.writeText(`${link} | PIN: ${scrPin}`);
+                                setExportStatus(`✓ تم نسخ رابط الشاشة (PIN: ${scrPin}) — أعد الدخول لتفعيل الجهاز`);
+                                setTimeout(() => setExportStatus(null), 4000);
+                              }}
+                              className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition"
+                            >
+                              إعادة التفعيل عبر دخول جديد
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void revokeDeviceSession({ deleteSessionId: dev.sessionId })}
+                              className="rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-bold text-zinc-300 hover:bg-rose-500/15 hover:text-rose-300 transition"
+                            >
+                              حذف
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -4943,36 +5023,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             </button>
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1">
-                              <label className="block text-[10px] text-zinc-400 mb-0.5">
-                                كود PIN للشاشة
-                              </label>
-                              <input
-                                type="text"
-                                maxLength={6}
-                                dir="ltr"
-                                placeholder="4-6 أرقام"
-                                value={scrPin}
-                                onChange={(e) => {
-                                  const nextPin = e.target.value;
-                                  if (!isDemoMode && nextPin.trim() === "202600") return;
-                                  updateRestaurant({
-                                    screenPins: {
-                                      pos: restaurant.screenPins?.pos || (isDemoMode ? "1122" : ""),
-                                      kds: restaurant.screenPins?.kds || (isDemoMode ? "3344" : ""),
-                                      queue: restaurant.screenPins?.queue || (isDemoMode ? "5566" : ""),
-                                      [scr.key]: nextPin,
-                                    },
-                                  });
-                                }}
-                                className="w-full rounded-lg border border-white/10 bg-zinc-950 px-2 py-1 font-mono text-xs font-black text-amber-300 text-center"
-                              />
-                            </div>
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <span className="text-[10px] text-zinc-400">
+                              إدارة رمز PIN وحسابات الموظفين من تبويب واحد موحّد
+                            </span>
                             <button
                               type="button"
                               onClick={() => setActiveTab("staff")}
-                              className="mt-4 shrink-0 inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                              className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[10px] font-bold text-zinc-200 hover:bg-white/10 transition"
                             >
                               <Users className="h-3 w-3 text-emerald-300" />
                               <span>حسابات الموظفين</span>
@@ -5465,7 +5523,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
                 <div className="w-full rounded-2xl border border-white/10 bg-[#0E1117] px-4 py-3 text-[11px] text-zinc-400 flex items-center justify-between gap-2">
                   <span>💡 ربط الطابعة الحرارية (USB / بلوتوث / Wi-Fi) بيتم مباشرة من شاشة <strong className="text-white">الكاشير (POS)</strong> عبر زرار «ربط الطابعة».</span>
-                  <Link href="/pos" className="shrink-0 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 font-bold text-amber-300 hover:bg-amber-500/25">
+                  <Link href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`} className="shrink-0 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 font-bold text-amber-300 hover:bg-amber-500/25">
                     فتح الكاشير
                   </Link>
                 </div>
@@ -6037,13 +6095,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       السيستم بيولّد كود QR فوري لكل ترابيزة — أي عميل يمسحه بيفتح منيو مطعمك برقم الترابيزة تلقائياً
                     </p>
                   </div>
-                  <button
-                    onClick={() => window.print()}
-                    className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                  >
-                    <Printer className="h-4 w-4" />
-                    طباعة جميع البطاقات
-                  </button>
+                  <span className="rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 text-[11px] font-black text-amber-300">
+                    {tableCount + 1} كود نشط (1 عام + {tableCount} ترابيزة)
+                  </span>
                 </div>
 
                 {/* Add / Remove Tables Controls with Tier Limits (Starter: 3, PRO: 12, ULTRA: Unlimited) */}
@@ -6182,43 +6236,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
               </div>
 
-              <QrStudioSection restaurant={restaurant} baseUrl={baseUrl} />
-
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {/* General QR */}
-                <div className="rounded-2xl border-2 border-amber-500/60 bg-white text-zinc-950 p-5 text-center space-y-3 shadow-xl">
-                  <span className="inline-block rounded-full bg-amber-500 px-3 py-0.5 text-[11px] font-extrabold">
-                    QR عام (دليفري وتيك أواي)
-                  </span>
-                  <div className="flex justify-center py-2">
-                    <QRCodeSVG value={`${baseUrl}/m/${restaurant.slug}`} size={130} />
-                  </div>
-                  <p className="font-extrabold text-sm">{restaurant.nameAr}</p>
-                  <p className="text-[11px] text-zinc-600">امسح الكود لتصفح المنيو والطلب</p>
-                </div>
-
-                {/* Dynamic Per-Table QRs */}
-                {Array.from({ length: tableCount }, (_, i) => i + 1).map((tbl) => (
-                  <div
-                    key={tbl}
-                    className="rounded-2xl border border-zinc-300 bg-white text-zinc-950 p-5 text-center space-y-3 shadow-lg"
-                  >
-                    <span className="inline-block rounded-full bg-zinc-900 text-white px-3 py-0.5 text-[11px] font-extrabold">
-                      ترابيزة رقم {tbl}
-                    </span>
-                    <div className="flex justify-center py-2">
-                      <QRCodeSVG
-                        value={`${baseUrl}/m/${restaurant.slug}?table=${tbl}`}
-                        size={130}
-                      />
-                    </div>
-                    <p className="font-extrabold text-sm">{restaurant.nameAr}</p>
-                    <p className="text-[11px] text-emerald-600 font-bold">
-                      محمية بالـ GPS التلقائي
-                    </p>
-                  </div>
-                ))}
-              </div>
+              <QrStudioSection restaurant={restaurant} baseUrl={baseUrl} tableCount={tableCount} />
             </div>
           )}
 
@@ -8442,7 +8460,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </button>
                 <div className="grid grid-cols-2 gap-1.5">
                   <Link
-                    href="/pos"
+                    href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
                     onClick={() => setMobileDrawerOpen(false)}
                     className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition"
                   >
@@ -8450,7 +8468,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <span>الكاشير POS</span>
                   </Link>
                   <Link
-                    href="/kds"
+                    href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
                     onClick={() => setMobileDrawerOpen(false)}
                     className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition"
                   >
@@ -8458,6 +8476,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <span>شاشة المطبخ KDS</span>
                   </Link>
                 </div>
+                <PostLoginInstallBanner />
 
                 <button
                   type="button"

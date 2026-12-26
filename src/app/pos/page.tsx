@@ -15,8 +15,8 @@ import {
   VOID_COMP_REASONS,
 } from "@/lib/shiftAnalytics";
 import { ThermalReceipt80mm } from "@/components/ThermalReceipt80mm";
-import { ScreenPinGate } from "@/components/ScreenPinGate";
-import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { ScreenPinGate, StaffLogoutButton } from "@/components/ScreenPinGate";
+import { PwaInstallButton, readStaffLock, writeStaffLock } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
 import { CashierDirectMessagesBanner } from "@/components/CashierDirectMessagesBanner";
@@ -1493,14 +1493,17 @@ function CloudPOSInner() {
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
-                <Link
-                  href="/kds"
-                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
-                  title="فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً"
-                >
-                  <ChefHat className="h-3.5 w-3.5 text-rose-400" />
-                  <span>شاشة المطبخ</span>
-                </Link>
+                {!readStaffLock() && (
+                  <Link
+                    href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
+                    title="فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً"
+                  >
+                    <ChefHat className="h-3.5 w-3.5 text-rose-400" />
+                    <span>شاشة المطبخ</span>
+                  </Link>
+                )}
+                <StaffLogoutButton isDemoMode={isDemoMode} />
 
                 <button
                   type="button"
@@ -4612,8 +4615,9 @@ function CloudPOSInner() {
                   ? managerPassInput.trim() === "202600"
                   : false;
               if (ok) {
+                writeStaffLock(null);
                 setManagerGateOpen(false);
-                router.push("/dashboard");
+                router.push(`/dashboard${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`);
               } else {
                 setManagerPassError("باسورد المدير غير صحيح");
               }

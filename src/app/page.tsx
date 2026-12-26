@@ -66,6 +66,7 @@ export default function LandingPage() {
     mode: "login" | "register";
     plan: PlanTier;
   }>({ open: false, mode: "register", plan: "growth" });
+  const [standaloneLoggedOut, setStandaloneLoggedOut] = useState(false);
 
   useEffect(() => {
     try {
@@ -234,9 +235,71 @@ export default function LandingPage() {
     }
   };
 
+  if (standaloneLoggedOut) {
+    return (
+      <div
+        dir={isAr ? "rtl" : "ltr"}
+        className="min-h-screen w-full bg-[#070709] text-zinc-100 flex flex-col items-center justify-center p-5 relative overflow-hidden"
+      >
+        <PwaEntryRedirect onLoggedOutStandalone={() => setStandaloneLoggedOut(true)} />
+        <div className="pointer-events-none fixed inset-0">
+          <div className="absolute -top-40 right-1/4 h-[420px] w-[420px] rounded-full bg-amber-500/12 blur-[140px]" />
+        </div>
+        <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/15 bg-[#0C0E14]/90 p-6 sm:p-8 text-center space-y-6 shadow-2xl backdrop-blur-xl">
+          <div className="flex flex-col items-center gap-3">
+            <SofraBrandLogo className="h-16 w-16" />
+            <SofraWordmark className="text-3xl" />
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              {isAr
+                ? "سجّل الدخول بحساب المدير أو حساب الموظف للوصول إلى شاشتك مباشرة"
+                : "Sign in with your manager or staff account to open your screen"}
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setAuthModal({ open: true, mode: "login", plan: "growth" })}
+              className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3.5 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
+            >
+              {isAr ? "تسجيل الدخول" : "Sign In"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
+              className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-xs font-bold text-zinc-200 hover:bg-white/10 transition cursor-pointer"
+            >
+              {isAr ? "إنشاء حساب مطعم جديد" : "Create New Restaurant"}
+            </button>
+          </div>
+
+          <div className="pt-2 border-t border-white/10">
+            <a
+              href="https://sofra-os-mi.vercel.app/?browser=1"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400 hover:text-amber-300 transition"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>{isAr ? "فتح الموقع التعريفي في المتصفح" : "Open public website in browser"}</span>
+              <ArrowUpLeft className="h-3 w-3" />
+            </a>
+          </div>
+        </div>
+
+        <AuthSubscriptionModal
+          isOpen={authModal.open}
+          onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))}
+          initialMode={authModal.mode}
+          initialPlan={authModal.plan}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen w-full max-w-full bg-[#070709] text-zinc-100 overflow-x-clip">
-      <PwaEntryRedirect />
+      <PwaEntryRedirect onLoggedOutStandalone={() => setStandaloneLoggedOut(true)} />
       {/* Executive Subtle Ambient Grid & Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
@@ -334,7 +397,9 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <PwaInstallButton label={isAr ? "تثبيت التطبيق" : "Install App"} />
+            {activeSessionLink && (
+              <PwaInstallButton label={isAr ? "تثبيت التطبيق" : "Install App"} />
+            )}
             <button
               onClick={toggleLang}
               className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-[11px] font-bold text-zinc-300 hover:bg-white/10 transition"
@@ -1397,18 +1462,20 @@ export default function LandingPage() {
                 <span className="relative z-10">{isAr ? "سجل الآن وابدأ مجاناً" : "Register Now"}</span>
               </button>
 
-              <div className="w-full lg:w-64 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 flex flex-col items-center gap-1.5 text-center">
-                <PwaInstallButton
-                  alwaysShowLabel
-                  label={isAr ? "تثبيت التطبيق على جهازك" : "Install App"}
-                  className="w-full justify-center !py-2"
-                />
-                <span className="text-[10px] font-semibold text-zinc-400 leading-snug">
-                  {isAr
-                    ? "فتح أسهل بضغطة واحدة بدل المتصفح كل يوم"
-                    : "One-click app launch every day"}
-                </span>
-              </div>
+              {activeSessionLink && (
+                <div className="w-full lg:w-64 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 flex flex-col items-center gap-1.5 text-center">
+                  <PwaInstallButton
+                    alwaysShowLabel
+                    label={isAr ? "تثبيت التطبيق على جهازك" : "Install App"}
+                    className="w-full justify-center !py-2"
+                  />
+                  <span className="text-[10px] font-semibold text-zinc-400 leading-snug">
+                    {isAr
+                      ? "فتح أسهل بضغطة واحدة بدل المتصفح كل يوم"
+                      : "One-click app launch every day"}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>

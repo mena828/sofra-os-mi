@@ -2008,10 +2008,11 @@ export default function SuperAdminPage() {
                       مباشر
                     </span>
                   </div>
-                  <div className="flex items-center gap-2.5 flex-nowrap pt-0.5">
-                    <span className="font-agoka text-xs sm:text-sm leading-normal overflow-visible py-0.5 text-amber-300 drop-shadow-[0_1px_6px_rgba(245,158,11,0.22)] font-bold tracking-wide whitespace-nowrap">
+                  <div className="flex items-center gap-2.5 flex-nowrap pt-0.5 overflow-visible">
+                    <span className="font-agoka text-xs sm:text-sm leading-[1.6] overflow-visible py-1 text-amber-300 drop-shadow-[0_1px_6px_rgba(245,158,11,0.22)] font-bold tracking-wide whitespace-nowrap">
                       Mina Emad
                     </span>
+                    <span className="h-3.5 w-px bg-amber-400/25 shrink-0" aria-hidden="true" />
                     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
                       <span>مدير المنصة</span>
                       <BadgeCheck className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
@@ -2071,15 +2072,16 @@ export default function SuperAdminPage() {
 
           {/* Row 2 (Mobile < md slim sub-strip) */}
           <div className="md:hidden flex items-center justify-between gap-2 pt-2 mt-2 border-t border-white/10">
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0 overflow-visible">
               <LivePulseDot size="sm" />
               <span className="text-[11px] font-black text-white whitespace-nowrap">
                 لوحة تحكم المطور
               </span>
-              <span className="text-zinc-500 text-[10px]">•</span>
-              <span className="font-agoka text-[11px] leading-normal overflow-visible py-0.5 font-bold text-amber-300 truncate min-w-0">
+              <span className="h-3 w-px bg-white/15 shrink-0" aria-hidden="true" />
+              <span className="font-agoka text-[11px] leading-[1.6] overflow-visible py-0.5 font-bold text-amber-300 truncate min-w-0">
                 Mina Emad
               </span>
+              <span className="h-3 w-px bg-white/15 shrink-0" aria-hidden="true" />
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-300 whitespace-nowrap shrink-0">
                 <span>مدير المنصة</span>
                 <BadgeCheck className="h-3 w-3 text-emerald-400 shrink-0" />

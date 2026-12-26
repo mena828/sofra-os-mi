@@ -643,22 +643,22 @@ export async function POST(req: Request) {
     // 7. Change password (via currentPassword OR Email OTP)
     if (body.action === "change-password") {
       const newPassword = body.newPassword || "";
-      if (!isStrongPassword(newPassword)) {
+      const storedPass = rest.ownerPassword || "";
+      if (storedPass && newPassword && verifyPassword(newPassword, storedPass)) {
         return NextResponse.json(
           {
             ok: false,
-            error: "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل (حرف كبير + صغير + رقم)",
+            error: "كلمة السر الجديدة هي نفس كلمة السر الحالية — أدخل كلمة سر جديدة",
           },
           { status: 400 }
         );
       }
 
-      const storedPass = rest.ownerPassword || "";
-      if (storedPass && verifyPassword(newPassword, storedPass)) {
+      if (!isStrongPassword(newPassword)) {
         return NextResponse.json(
           {
             ok: false,
-            error: "كلمة السر الجديدة هي نفس كلمة السر الحالية — أدخل كلمة سر جديدة",
+            error: "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل (حرف كبير + صغير + رقم)",
           },
           { status: 400 }
         );

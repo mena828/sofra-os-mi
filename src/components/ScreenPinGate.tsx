@@ -2,10 +2,17 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSofra } from "@/lib/store";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
-import { Lock, ShieldCheck } from "lucide-react";
+import {
+  JUST_LOGGED_IN_KEY,
+  PostLoginInstallBanner,
+  buildLockedStaffPath,
+  readStaffLock,
+  writeStaffLock,
+} from "@/components/PwaInstallButton";
+import { Lock, LogOut, ShieldCheck } from "lucide-react";
 
 interface Props {
   screenKey: "pos" | "kds" | "queue";
@@ -15,6 +22,7 @@ interface Props {
 
 function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const pathname = usePathname() || `/${screenKey}`;
+  const router = useRouter();
   const searchParams = useSearchParams();
   const requiresPin = searchParams.get("access") === "pin";
   const { restaurant, remoteSynced, isAuthenticated } = useSofra();
@@ -22,6 +30,14 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  // Strict Staff Lock-In: prevent switching to another screen if locked as staff
+  useEffect(() => {
+    const lock = readStaffLock();
+    if (lock && lock.screen !== screenKey) {
+      router.replace(buildLockedStaffPath(lock));
+    }
+  }, [screenKey, router]);
 
   const demoFallbackPin = screenKey === "kds" ? "3344" : screenKey === "queue" ? "5566" : "1122";
   const rawPin = (restaurant.screenPins?.[screenKey] || "").trim();
@@ -45,6 +61,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
       const parsed = JSON.parse(raw) as { slug?: string; pin?: string };
       if (parsed.slug === restaurant.slug && parsed.pin === expectedPin) {
         setUnlocked(true);
+        writeStaffLock({ screen: screenKey, slug: restaurant.slug, isDemo: isDemoMode });
       } else {
         localStorage.removeItem(storageKey);
         setUnlocked(false);
@@ -85,7 +102,12 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   }
 
   if (!requiresPin || unlocked) {
-    return <>{children}</>;
+    return (
+      <>
+        {children}
+        <PostLoginInstallBanner />
+      </>
+    );
   }
 
   const handleUnlock = (e: React.FormEvent) => {
@@ -107,6 +129,8 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
           storageKey,
           JSON.stringify({ slug: restaurant.slug, pin: expectedPin })
         );
+        writeStaffLock({ screen: screenKey, slug: restaurant.slug, isDemo: isDemoMode });
+        sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
       } catch {
         // ignore
       }
@@ -159,6 +183,52 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+export function StaffLogoutButton({
+  className = "",
+  isDemoMode = false,
+}: {
+  className?: string;
+  isDemoMode?: boolean;
+}) {
+  const router = useRouter();
+  const [locked, setLocked] = useState(false);
+
+  useEffect(() => {
+    setLocked(Boolean(readStaffLock()));
+  }, []);
+
+  if (!locked) return null;
+
+  const handleLogout = () => {
+    writeStaffLock(null);
+    try {
+      localStorage.removeItem("sofra_pin_session_pos");
+      localStorage.removeItem("sofra_pin_session_kds");
+      localStorage.removeItem("sofra_pin_session_queue");
+      localStorage.removeItem("sofra_session_role");
+      sessionStorage.removeItem(JUST_LOGGED_IN_KEY);
+      if (!isDemoMode) {
+        window.dispatchEvent(new Event("sofra:google-logout"));
+      }
+    } catch {
+      // ignore
+    }
+    router.replace("/");
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleLogout}
+      title="تسجيل خروج الموظف وإلغاء قفل الشاشة"
+      className={`inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-black text-rose-300 hover:bg-rose-500/25 transition shrink-0 ${className}`}
+    >
+      <LogOut className="h-3.5 w-3.5" />
+      <span>تسجيل خروج</span>
+    </button>
   );
 }
 

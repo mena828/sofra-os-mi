@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSofra, playNotificationChime } from "@/lib/store";
-import { ScreenPinGate } from "@/components/ScreenPinGate";
+import { ScreenPinGate, StaffLogoutButton } from "@/components/ScreenPinGate";
+import { PwaInstallButton, readStaffLock } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { VersionBadge } from "@/components/VersionBadge";
 import { LivePulseDot } from "@/components/LivePulseDot";
@@ -50,6 +51,12 @@ function KDSInner() {
   }, []);
 
   const kdsAllowed = isPlanFeatureEnabled(restaurant, "kds", platformPlans);
+  const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+  const demoQuery = isDemoMode ? "?slug=nile-grill&demo=1" : "";
+  const [staffLocked, setStaffLocked] = useState(false);
+  useEffect(() => {
+    setStaffLocked(Boolean(readStaffLock()));
+  }, []);
   const [kdsFilter, setKdsFilter] = useState<
     "all" | "dine-in" | "delivery" | "takeaway" | "late"
   >("all");
@@ -158,10 +165,12 @@ function KDSInner() {
             هذه الميزة مفعّلة في باقة سُفرة ULTRA (أو عند تفعيلها من إدارة المنصة). قم بالترقية من لوحة التحكم لتشغيل شاشة المطبخ التفاعلية.
           </p>
           <div className="flex gap-2 justify-center">
-            <Link href="/dashboard" className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-zinc-950">
-              الترقية من لوحة التحكم
-            </Link>
-            <Link href="/pos" className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
+            {!staffLocked && (
+              <Link href={`/dashboard${demoQuery}`} className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-zinc-950">
+                الترقية من لوحة التحكم
+              </Link>
+            )}
+            <Link href={`/pos${demoQuery}`} className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
               العودة للكاشير
             </Link>
           </div>
@@ -176,12 +185,14 @@ function KDSInner() {
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#131922]/95 backdrop-blur-xl px-3 sm:px-5 py-3">
         <div className="mx-auto max-w-[1560px] flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <Link
-              href="/pos"
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white shrink-0 transition"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            {!staffLocked && (
+              <Link
+                href={`/pos${demoQuery}`}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white shrink-0 transition"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
             <SofraBrandLogo className="h-10 w-10 shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-black flex items-center gap-1.5 truncate">
@@ -257,6 +268,9 @@ function KDSInner() {
             >
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
+
+            <PwaInstallButton label="تثبيت المطبخ" />
+            <StaffLogoutButton isDemoMode={isDemoMode} />
 
             {lateCount > 0 && (
               <div className="flex items-center gap-1 rounded-xl bg-rose-500/20 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-black text-rose-300 tabular-nums">

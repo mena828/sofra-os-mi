@@ -254,6 +254,7 @@ export interface KillSwitches {
   emailOtp: boolean;
   newRegistrations: boolean;
   onlineOrdering: boolean;
+  deliveryPhoneOtp?: boolean;
   maintenanceMode?: boolean;
   billingPaused?: boolean;
 }
@@ -264,6 +265,7 @@ export const DEFAULT_KILL_SWITCHES: KillSwitches = {
   emailOtp: true,
   newRegistrations: true,
   onlineOrdering: true,
+  deliveryPhoneOtp: false,
   maintenanceMode: false,
   billingPaused: false,
 };

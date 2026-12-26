@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSofra, playNotificationChime } from "@/lib/store";
-import { ScreenPinGate } from "@/components/ScreenPinGate";
+import { ScreenPinGate, StaffLogoutButton } from "@/components/ScreenPinGate";
+import { PwaInstallButton, readStaffLock } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { LivePulseDot } from "@/components/LivePulseDot";
 import { VersionBadge } from "@/components/VersionBadge";
@@ -46,6 +47,12 @@ function QueueInner() {
   }, []);
 
   const queueAllowed = isPlanFeatureEnabled(restaurant, "queueScreen", platformPlans);
+  const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+  const demoQuery = isDemoMode ? "?slug=nile-grill&demo=1" : "";
+  const [staffLocked, setStaffLocked] = useState(false);
+  useEffect(() => {
+    setStaffLocked(Boolean(readStaffLock()));
+  }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [clockText, setClockText] = useState("");
   const [spotlightOrder, setSpotlightOrder] = useState<number | null>(null);
@@ -160,10 +167,12 @@ function QueueInner() {
             هذه الميزة مفعّلة في باقة سُفرة ULTRA (أو عند تفعيلها من إدارة المنصة). قم بالترقية من لوحة التحكم لتشغيل شاشة النداء الصوتي.
           </p>
           <div className="flex gap-2 justify-center">
-            <Link href="/dashboard" className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-zinc-950">
-              الترقية من لوحة التحكم
-            </Link>
-            <Link href="/pos" className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
+            {!staffLocked && (
+              <Link href={`/dashboard${demoQuery}`} className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-zinc-950">
+                الترقية من لوحة التحكم
+              </Link>
+            )}
+            <Link href={`/pos${demoQuery}`} className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
               العودة للكاشير
             </Link>
           </div>
@@ -178,13 +187,15 @@ function QueueInner() {
         {/* Clean TV Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131922] px-4 py-3 shadow-xl">
           <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/pos"
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white shrink-0 transition"
-              title="العودة للكاشير"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            {!staffLocked && (
+              <Link
+                href={`/pos${demoQuery}`}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white shrink-0 transition"
+                title="العودة للكاشير"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
             <SofraBrandLogo className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm sm:text-xl font-black text-white truncate">
@@ -238,6 +249,8 @@ function QueueInner() {
               <LivePulseDot size="sm" />
               <span>مباشر</span>
             </div>
+            <PwaInstallButton label="تثبيت الشاشة" />
+            <StaffLogoutButton isDemoMode={isDemoMode} />
           </div>
         </header>
 

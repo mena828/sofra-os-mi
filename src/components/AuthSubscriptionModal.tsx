@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
+import { JUST_LOGGED_IN_KEY, writeStaffLock } from "@/components/PwaInstallButton";
 import { DEFAULT_STAFF } from "@/lib/seed";
 import { clearLastGuestMenu } from "@/lib/guestMenuGuard";
 import { uploadCompressedImage } from "@/lib/imageCompress";
@@ -273,8 +274,10 @@ export function AuthSubscriptionModal({
           clearLastGuestMenu();
           switchRestaurantState(data.state);
           try {
+            writeStaffLock(null);
             localStorage.setItem("sofra_session_role", "owner");
             sessionStorage.setItem("sofra_welcome_intro", "1");
+            sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
             if (data.mustChangePassword) {
               sessionStorage.setItem("sofra_must_change_password", "1");
             } else {
@@ -618,8 +621,10 @@ export function AuthSubscriptionModal({
         }
         switchRestaurantState(data.state);
         try {
+          writeStaffLock(null);
           localStorage.setItem("sofra_session_role", "owner");
           sessionStorage.setItem("sofra_welcome_intro", "1");
+          sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
           if (data.mustChangePassword) {
             sessionStorage.setItem("sofra_must_change_password", "1");
           } else {
@@ -676,6 +681,20 @@ export function AuthSubscriptionModal({
         } catch {
           // ignore
         }
+      }
+      try {
+        sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
+      } catch {
+        // ignore
+      }
+      if (found.role === "kitchen" || found.role === "cashier") {
+        writeStaffLock({
+          screen: found.role === "kitchen" ? "kds" : "pos",
+          slug: isDemoStaffContext ? "nile-grill" : restaurant.slug,
+          isDemo: isDemoStaffContext,
+        });
+      } else {
+        writeStaffLock(null);
       }
       onClose();
       const targetQuery = isDemoStaffContext
@@ -1112,8 +1131,10 @@ export function AuthSubscriptionModal({
       }) بمبلغ ${discountedAmountDue.toLocaleString()} ج.م عبر ${methodLabel}.\n\nاسم المطعم: ${restName}\nالرابط: /m/${targetSlug}\nرقم الموبايل: ${cleanPhone || phone.trim()}\nرقم المرجع/التحويل: ${txRef.trim()}\n\nتم رفع الطلب بالموقع ومرفق السكرين لتفعيل الباقة.`;
       window.open(`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(waText)}`, "_blank");
       try {
+        writeStaffLock(null);
         localStorage.setItem("sofra_session_role", "owner");
         sessionStorage.setItem("sofra_welcome_intro", "1");
+        sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
       } catch {
         // ignore
       }

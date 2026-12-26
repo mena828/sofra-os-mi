@@ -43,7 +43,7 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   rateLimitMaxOrders: 2,
   wifiWhitelistEnabled: false,
   autoPrintDineIn: true,
-  deliveryOtpRequired: true,
+  deliveryOtpRequired: false,
   instapayHandle: "nilegrill.aswan@instapay",
   cashWalletNumber: "01012345678",
   cashAccountName: "نيل جريل — أسوان",

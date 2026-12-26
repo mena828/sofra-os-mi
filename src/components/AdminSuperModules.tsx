@@ -1434,6 +1434,12 @@ export function AdminPlansTab({
                 inverted: false,
               },
               {
+                key: "deliveryPhoneOtp",
+                label: "تأكيد موبايل العميل (SMS OTP للدليفري)",
+                hint: "مغلق عالمياً لحين ربط مزود SMS — تفعيله يفتح الميزة لجميع المطاعم",
+                inverted: false,
+              },
+              {
                 key: "billingPaused",
                 label: "إيقاف طلبات الترقية والدفع",
                 hint: "يمنع إرسال طلبات تحويل جديدة من /dashboard مؤقتاً",

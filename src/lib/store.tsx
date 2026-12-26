@@ -343,6 +343,8 @@ interface SofraContextValue extends PersistedState {
   revokeDeviceSession: (params: {
     sessionId?: string;
     revokeAll?: boolean;
+    deleteSessionId?: string;
+    deleteAllRevoked?: boolean;
   }) => Promise<boolean>;
 }
 
@@ -2372,7 +2374,12 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   );
 
   const revokeDeviceSession = useCallback(
-    async (params: { sessionId?: string; revokeAll?: boolean }) => {
+    async (params: {
+      sessionId?: string;
+      revokeAll?: boolean;
+      deleteSessionId?: string;
+      deleteAllRevoked?: boolean;
+    }) => {
       if (isDemoRestaurant(state.restaurant)) return true;
       try {
         const res = await fetch("/api/tenant-sync", {
@@ -2383,6 +2390,8 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             action: "revoke_session",
             revokeSessionId: params.sessionId,
             revokeAll: params.revokeAll,
+            deleteSessionId: params.deleteSessionId,
+            deleteAllRevoked: params.deleteAllRevoked,
           }),
         });
         if (res.ok) {

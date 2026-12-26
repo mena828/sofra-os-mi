@@ -486,6 +486,8 @@ export async function POST(req: Request) {
       readBy,
       revokeSessionId,
       revokeAll,
+      deleteSessionId,
+      deleteAllRevoked,
     } = body as {
       slug?: string;
       state?: unknown;
@@ -502,6 +504,8 @@ export async function POST(req: Request) {
       readBy?: string;
       revokeSessionId?: string;
       revokeAll?: boolean;
+      deleteSessionId?: string;
+      deleteAllRevoked?: boolean;
     };
     if (!slug) {
       return NextResponse.json({ error: "Missing slug" }, { status: 400 });
@@ -598,7 +602,11 @@ export async function POST(req: Request) {
       const now = Date.now();
       let nextVer = curVer;
       let nextSessions = sessions;
-      if (revokeAll) {
+      if (deleteAllRevoked) {
+        nextSessions = sessions.filter((s) => !s.revoked);
+      } else if (deleteSessionId) {
+        nextSessions = sessions.filter((s) => !(s.sessionId === deleteSessionId && s.revoked));
+      } else if (revokeAll) {
         nextVer = curVer + 1;
         nextSessions = sessions.map((s) => ({ ...s, revoked: true, revokedAt: now }));
       } else if (revokeSessionId) {
