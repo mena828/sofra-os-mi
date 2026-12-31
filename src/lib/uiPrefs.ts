@@ -35,9 +35,11 @@ function applyPrefsToDom(theme: SofraUiTheme, lang: SofraUiLang) {
   if (theme === "light") {
     root.classList.add("sofra-light");
     root.classList.remove("dark");
+    root.style.colorScheme = "light";
   } else {
     root.classList.remove("sofra-light");
     root.classList.add("dark");
+    root.style.colorScheme = "only dark";
   }
   root.dir = lang === "en" ? "ltr" : "rtl";
   root.lang = lang;
@@ -73,6 +75,7 @@ export function useUiPrefs() {
       if (typeof document !== "undefined") {
         document.documentElement.classList.remove("sofra-light");
         document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = "only dark";
       }
     };
   }, []);

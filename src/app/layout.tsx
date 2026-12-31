@@ -56,7 +56,6 @@ const SOFRA_JSON_LD = {
 };
 
 export const viewport: Viewport = {
-  colorScheme: "dark",
   themeColor: "#09090B",
 };
 
@@ -127,6 +126,10 @@ export const metadata: Metadata = {
       "منصة سُفرة (SofraOS / سفرة أو إس مي / سوفرا او اس) — نظام تشغيل المطاعم والكافيهات: منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية",
     images: ["/og-image.jpg?v=4"],
   },
+  other: {
+    "color-scheme": "only dark",
+    "supported-color-schemes": "dark",
+  },
 };
 
 export default function RootLayout({
@@ -138,7 +141,7 @@ export default function RootLayout({
     <html
       lang="ar"
       dir="rtl"
-      style={{ colorScheme: "dark" }}
+      style={{ colorScheme: "only dark" }}
       className={`${cairo.variable} ${tajawal.variable} ${ibmPlex.variable} ${readex.variable} dark`}
     >
       <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">

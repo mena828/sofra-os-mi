@@ -166,6 +166,53 @@ function sanitizeMobileRedirect(raw?: string | null): string | null {
   }
 }
 
+const MOBILE_REDIRECT_KEY = "sofra_mobile_redirect_v1";
+const MOBILE_REDIRECT_TTL_MS = 15 * 60 * 1000;
+
+function readPersistedMobileRedirect(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw =
+      localStorage.getItem(MOBILE_REDIRECT_KEY) ||
+      sessionStorage.getItem(MOBILE_REDIRECT_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { url?: string; exp?: number };
+      if (parsed?.exp && Date.now() > parsed.exp) {
+        localStorage.removeItem(MOBILE_REDIRECT_KEY);
+        sessionStorage.removeItem(MOBILE_REDIRECT_KEY);
+        return null;
+      }
+      return sanitizeMobileRedirect(parsed?.url);
+    } catch {
+      return sanitizeMobileRedirect(raw);
+    }
+  } catch {
+    return null;
+  }
+}
+
+function persistMobileRedirect(uri: string | null) {
+  if (typeof window === "undefined" || !uri) return;
+  try {
+    const payload = JSON.stringify({ url: uri, exp: Date.now() + MOBILE_REDIRECT_TTL_MS });
+    localStorage.setItem(MOBILE_REDIRECT_KEY, payload);
+    sessionStorage.setItem(MOBILE_REDIRECT_KEY, payload);
+  } catch {
+    // ignore
+  }
+}
+
+function clearPersistedMobileRedirect() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(MOBILE_REDIRECT_KEY);
+    sessionStorage.removeItem(MOBILE_REDIRECT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function buildMobileRedirectUrl(
   baseUri: string,
   params: { token: string; slug: string; name?: string; email?: string }
@@ -203,39 +250,73 @@ export function AuthSubscriptionModal({
   const { restaurant, isAuthenticated, remoteSynced, createNewRestaurant, switchRestaurantState } = useSofra();
   const [storedMobileRedirect, setStoredMobileRedirect] = useState<string | null>(() => {
     const fromProp = sanitizeMobileRedirect(mobileRedirectProp);
-    if (fromProp) return fromProp;
+    if (fromProp) {
+      persistMobileRedirect(fromProp);
+      return fromProp;
+    }
     if (typeof window === "undefined") return null;
     try {
       const qs = new URLSearchParams(window.location.search).get("mobile_redirect");
-      return sanitizeMobileRedirect(qs);
+      const fromQs = sanitizeMobileRedirect(qs);
+      if (fromQs) {
+        persistMobileRedirect(fromQs);
+        return fromQs;
+      }
     } catch {
-      return null;
+      // ignore
     }
+    return readPersistedMobileRedirect();
   });
-  const safeMobileRedirect = useMemo(
-    () => sanitizeMobileRedirect(mobileRedirectProp) || storedMobileRedirect,
-    [mobileRedirectProp, storedMobileRedirect]
-  );
+  const safeMobileRedirect = useMemo(() => {
+    const resolved =
+      sanitizeMobileRedirect(mobileRedirectProp) ||
+      storedMobileRedirect ||
+      readPersistedMobileRedirect();
+    return resolved;
+  }, [mobileRedirectProp, storedMobileRedirect]);
   const safeMobileRedirectRef = React.useRef<string | null>(safeMobileRedirect);
   safeMobileRedirectRef.current = safeMobileRedirect;
+
+  React.useEffect(() => {
+    if (safeMobileRedirect) {
+      persistMobileRedirect(safeMobileRedirect);
+    }
+  }, [safeMobileRedirect]);
+
   const [mobileUnregisteredEmail, setMobileUnregisteredEmail] = useState<string | null>(null);
   const [mobileHandingOffUrl, setMobileHandingOffUrl] = useState<string | null>(null);
   const [mobileHandoffBusy, setMobileHandoffBusy] = useState(false);
 
   const performMobileHandoff = React.useCallback(
     (payload: { token: string; slug: string; name?: string; email?: string }) => {
-      const targetBase = safeMobileRedirectRef.current || safeMobileRedirect;
+      const targetBase =
+        safeMobileRedirectRef.current ||
+        safeMobileRedirect ||
+        readPersistedMobileRedirect();
       if (!targetBase) return false;
       try {
         sessionStorage.removeItem("sofra_auth_draft");
         sessionStorage.removeItem("sofra_switching_account");
+        clearPersistedMobileRedirect();
       } catch {
         // ignore
       }
       const targetUrl = buildMobileRedirectUrl(targetBase, payload);
       setMobileHandingOffUrl(targetUrl);
       if (typeof window !== "undefined") {
-        window.location.href = targetUrl;
+        // Immediately return to the native app without stalling on the fallback button
+        try {
+          window.location.replace(targetUrl);
+        } catch {
+          window.location.href = targetUrl;
+        }
+        window.setTimeout(() => {
+          try {
+            window.location.href = targetUrl;
+          } catch {
+            // ignore
+          }
+        }, 250);
       }
       return true;
     },
@@ -466,6 +547,11 @@ export function AuthSubscriptionModal({
           setFormError("خدمة Google OAuth غير مهيأة حالياً");
           return;
         }
+        const activeMobileTarget =
+          safeMobileRedirectRef.current || safeMobileRedirect || readPersistedMobileRedirect();
+        if (activeMobileTarget) {
+          persistMobileRedirect(activeMobileTarget);
+        }
         try {
           sessionStorage.setItem(
             "sofra_auth_draft",
@@ -474,13 +560,20 @@ export function AuthSubscriptionModal({
               plan,
               billing,
               autoGoogleLogin: true,
-              ...(safeMobileRedirect ? { mobileRedirect: safeMobileRedirect } : {}),
+              ...(activeMobileTarget ? { mobileRedirect: activeMobileTarget } : {}),
             })
           );
         } catch {
           // ignore
         }
-        const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+        const redirectUrlObj = new URL(window.location.pathname, window.location.origin);
+        if (window.location.search) {
+          redirectUrlObj.search = window.location.search;
+        }
+        if (activeMobileTarget && !redirectUrlObj.searchParams.get("mobile_redirect")) {
+          redirectUrlObj.searchParams.set("mobile_redirect", activeMobileTarget);
+        }
+        const redirectTo = redirectUrlObj.toString();
         window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
           redirectTo
         )}`;
@@ -498,7 +591,11 @@ export function AuthSubscriptionModal({
         });
         const data = await res.json();
         if (res.ok && data.ok && data.state) {
-          if (safeMobileRedirectRef.current && data.sessionToken && data.slug) {
+          if (
+            (safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
+            data.sessionToken &&
+            data.slug
+          ) {
             performMobileHandoff({
               token: String(data.sessionToken),
               slug: String(data.slug),
@@ -537,6 +634,11 @@ export function AuthSubscriptionModal({
           setGoogleSession((prev) => (prev ? { email: prev.email, name: prev.name } : null));
           const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
           if (supaUrl && !tokenOverride) {
+            const activeMobileTarget =
+              safeMobileRedirectRef.current || safeMobileRedirect || readPersistedMobileRedirect();
+            if (activeMobileTarget) {
+              persistMobileRedirect(activeMobileTarget);
+            }
             try {
               sessionStorage.setItem(
                 "sofra_auth_draft",
@@ -545,13 +647,20 @@ export function AuthSubscriptionModal({
                   plan,
                   billing,
                   autoGoogleLogin: true,
-                  ...(safeMobileRedirect ? { mobileRedirect: safeMobileRedirect } : {}),
+                  ...(activeMobileTarget ? { mobileRedirect: activeMobileTarget } : {}),
                 })
               );
             } catch {
               // ignore
             }
-            const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+            const redirectUrlObj = new URL(window.location.pathname, window.location.origin);
+            if (window.location.search) {
+              redirectUrlObj.search = window.location.search;
+            }
+            if (activeMobileTarget && !redirectUrlObj.searchParams.get("mobile_redirect")) {
+              redirectUrlObj.searchParams.set("mobile_redirect", activeMobileTarget);
+            }
+            const redirectTo = redirectUrlObj.toString();
             window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
               redirectTo
             )}`;
@@ -679,16 +788,26 @@ export function AuthSubscriptionModal({
           if (draft.city) setCity(draft.city);
           if (draft.phone) setPhone(draft.phone);
           if (draft.password) setPassword(draft.password);
-          const restoredMobile = sanitizeMobileRedirect(draft.mobileRedirect);
+          const restoredMobile =
+            sanitizeMobileRedirect(draft.mobileRedirect) || readPersistedMobileRedirect();
           if (restoredMobile) {
             safeMobileRedirectRef.current = restoredMobile;
             setStoredMobileRedirect(restoredMobile);
+            persistMobileRedirect(restoredMobile);
           }
           autoLoginAfterRestore = Boolean(draft.autoGoogleLogin);
           sessionStorage.removeItem("sofra_auth_draft");
         }
       } catch {
         // ignore
+      }
+
+      // Check URL / localStorage fallback even if sessionStorage was wiped during OAuth redirect
+      const fallbackMobile =
+        safeMobileRedirectRef.current || readPersistedMobileRedirect();
+      if (fallbackMobile && !safeMobileRedirectRef.current) {
+        safeMobileRedirectRef.current = fallbackMobile;
+        setStoredMobileRedirect(fallbackMobile);
       }
 
       // Check OAuth hash token only when actively returning from Google Sign-In in this session
@@ -699,6 +818,12 @@ export function AuthSubscriptionModal({
           setEmail(gEmail.toLowerCase());
         }
         if (autoLoginAfterRestore && gToken) {
+          handleGoogleLoginRef.current(gToken);
+        } else if (
+          (safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
+          gToken &&
+          effectiveMode === "login"
+        ) {
           handleGoogleLoginRef.current(gToken);
         }
       };
@@ -868,7 +993,11 @@ export function AuthSubscriptionModal({
           setFormError(data.error || "البريد الإلكتروني أو كلمة المرور غير صحيحة");
           return;
         }
-        if (safeMobileRedirect && data.sessionToken && data.slug) {
+        if (
+          (safeMobileRedirect || safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
+          data.sessionToken &&
+          data.slug
+        ) {
           performMobileHandoff({
             token: String(data.sessionToken),
             slug: String(data.slug),

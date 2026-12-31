@@ -48,6 +48,7 @@ export function MelorAiWidget({
   lang = "ar",
   activeSection,
   tenantSlug,
+  authenticatedOwner,
   restaurantSnapshot,
 }: {
   orbBottomClass?: string;
@@ -56,6 +57,11 @@ export function MelorAiWidget({
   lang?: "ar" | "en";
   activeSection?: string;
   tenantSlug?: string;
+  authenticatedOwner?: {
+    email: string;
+    name: string;
+    avatar?: string;
+  } | null;
   restaurantSnapshot?: {
     name?: string;
     plan?: string;
@@ -79,6 +85,10 @@ export function MelorAiWidget({
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const isDashboard = context === "dashboard";
+  const effectiveUser: GoogleUser | null =
+    isDashboard && authenticatedOwner?.email
+      ? authenticatedOwner
+      : googleUser;
   const getWelcomeText = (arabic: boolean) =>
     isDashboard
       ? arabic
@@ -187,16 +197,34 @@ export function MelorAiWidget({
     return () => window.removeEventListener("sofra:google-logout", handleSyncLogout);
   }, []);
 
+  // Auto-hydrate saved chat when authenticatedOwner is provided inside /dashboard
   useEffect(() => {
-    if (!googleUser?.email) return;
+    if (!isDashboard || !authenticatedOwner?.email) return;
+    if (typeof window === "undefined") return;
     try {
-      localStorage.setItem(`sofra_melor_chat_${googleUser.email}`, JSON.stringify(messages.slice(-30)));
+      const savedChat = localStorage.getItem(`sofra_melor_chat_${authenticatedOwner.email}`);
+      if (savedChat) {
+        const parsedChat = JSON.parse(savedChat);
+        if (Array.isArray(parsedChat) && parsedChat.length > 0) {
+          setMessages(parsedChat);
+        }
+      }
     } catch {
       // ignore
     }
-  }, [messages, googleUser]);
+  }, [isDashboard, authenticatedOwner?.email]);
+
+  useEffect(() => {
+    if (!effectiveUser?.email) return;
+    try {
+      localStorage.setItem(`sofra_melor_chat_${effectiveUser.email}`, JSON.stringify(messages.slice(-30)));
+    } catch {
+      // ignore
+    }
+  }, [messages, effectiveUser]);
 
   const handleGoogleLogin = () => {
+    if (isDashboard && authenticatedOwner?.email) return;
     setAuthError(null);
     if (!SUPABASE_URL) {
       setAuthError(
@@ -349,7 +377,7 @@ export function MelorAiWidget({
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                {googleUser && (
+                {googleUser && !(isDashboard && authenticatedOwner?.email) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -373,7 +401,7 @@ export function MelorAiWidget({
               </div>
             </div>
 
-            {!googleUser ? (
+            {!effectiveUser ? (
               <div className="flex-1 flex flex-col items-center justify-center p-5 text-center space-y-4 bg-gradient-to-b from-amber-500/[0.04] via-transparent to-emerald-500/[0.04]">
                 <div className="relative">
                   <div className="absolute -inset-3 rounded-full bg-amber-400/20 blur-xl" />

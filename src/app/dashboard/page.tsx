@@ -367,8 +367,9 @@ export default function OwnerDashboardPage() {
     (isAuthenticated && !pairedTerminalOnDevice);
 
   const postToNativeShell = (payload: {
-    type: "SOFRA_LOGOUT" | "SOFRA_SWITCH_ACCOUNT" | "SOFRA_OPEN_APP_SETTINGS";
+    type: "SOFRA_LOGOUT" | "SOFRA_SWITCH_ACCOUNT" | "SOFRA_OPEN_APP_SETTINGS" | "SOFRA_OPEN_EXTERNAL";
     reason?: string;
+    url?: string;
   }): boolean => {
     if (typeof window === "undefined") return false;
     const rn = (window as unknown as {
@@ -383,6 +384,27 @@ export default function OwnerDashboardPage() {
       }
     }
     return false;
+  };
+
+  const openExternalInNativeIfNeeded = (
+    e: React.MouseEvent<HTMLElement>,
+    pathOrUrl: string,
+    afterAction?: () => void
+  ): boolean => {
+    if (!inNativeApp && !isMobileAppShell()) {
+      afterAction?.();
+      return false;
+    }
+    e.preventDefault();
+    afterAction?.();
+    const origin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "https://sofra-os-mi.vercel.app";
+    const fullUrl = /^https?:\/\//i.test(pathOrUrl)
+      ? pathOrUrl
+      : `${origin}${pathOrUrl.startsWith("/") ? "" : "/"}${pathOrUrl}`;
+    return postToNativeShell({ type: "SOFRA_OPEN_EXTERNAL", url: fullUrl });
   };
 
   const isMobileAppShell = (): boolean => {
@@ -1555,7 +1577,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       )}
       {/* Executive Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/95 md:bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2 md:py-2.5 sm:px-5 no-print shadow-[0_6px_24px_rgba(0,0,0,0.45)] md:shadow-none">
+      <header className="sticky top-0 z-30 rounded-b-3xl md:rounded-none border-b border-amber-500/20 md:border-white/10 bg-[#0B0C11]/85 md:bg-[#0B0D13]/90 backdrop-blur-xl md:backdrop-blur-2xl px-3.5 py-2 md:py-2.5 sm:px-5 no-print shadow-[0_8px_30px_rgba(0,0,0,0.6)] md:shadow-none">
         {/* Mobile Single-Row Glass Top Bar (< 768px) */}
         <div className="flex md:hidden items-center justify-between gap-2 h-11">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1771,6 +1793,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             <Link
               href={`/m/${restaurant.slug}?table=4`}
               target="_blank"
+              onClick={(e) => {
+                openExternalInNativeIfNeeded(e, `/m/${restaurant.slug}?table=4`);
+              }}
               className="shrink-0 snap-start flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-[11px] font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition whitespace-nowrap"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -1778,6 +1803,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             </Link>
             <Link
               href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+              onClick={(e) => {
+                openExternalInNativeIfNeeded(e, `/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`);
+              }}
               className="shrink-0 snap-start rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition whitespace-nowrap"
             >
               الكاشير POS
@@ -2434,9 +2462,263 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             };
 
             return (
-            <div className="space-y-6">
+            <div className="space-y-5 md:space-y-6">
+              {/* 1. Live Business KPIs FIRST at the very top */}
+              <div className="space-y-2.5 md:space-y-4">
+                <div
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${
+                    isDemoMode
+                      ? "border-amber-500/35 bg-amber-500/10 text-amber-300"
+                      : "border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-300"
+                  }`}
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span
+                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                        isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                      }`}
+                    />
+                    <span
+                      className={`relative inline-flex rounded-full h-2 w-2 ${
+                        isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                    />
+                  </span>
+                  <span>
+                    {isDemoMode
+                      ? "وضع تجريبي (Demo) — بيانات نيل جريل للعرض فقط"
+                      : "تحديثات لحظية مباشر مع المنيو والكاشير"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 md:gap-4 lg:grid-cols-4">
+                  <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-3.5 sm:p-5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] sm:text-xs text-zinc-400 truncate">إجمالي المبيعات</p>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                          isDemoMode
+                            ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                            : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                        }`}
+                      >
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span
+                            className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                              isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                            }`}
+                          />
+                          <span
+                            className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                              isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                            }`}
+                          />
+                        </span>
+                        {isDemoMode ? "تجريبي" : "مباشر"}
+                      </span>
+                    </div>
+                    <p className="text-lg sm:text-2xl font-black text-amber-400 mt-1.5 tabular-nums truncate">
+                      {totalRevenue.toFixed(0)} ج.م
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-3.5 sm:p-5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] sm:text-xs text-zinc-400 truncate">عدد الأوردرات</p>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                          isDemoMode
+                            ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                            : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                        }`}
+                      >
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span
+                            className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                              isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                            }`}
+                          />
+                          <span
+                            className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                              isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                            }`}
+                          />
+                        </span>
+                        {isDemoMode ? "تجريبي" : "مباشر"}
+                      </span>
+                    </div>
+                    <p className="text-lg sm:text-2xl font-black text-white mt-1.5 tabular-nums">{validOrders.length}</p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-3.5 sm:p-5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] sm:text-xs text-zinc-400 truncate">متوسط الفاتورة</p>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                          isDemoMode
+                            ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                            : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                        }`}
+                      >
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span
+                            className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                              isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                            }`}
+                          />
+                          <span
+                            className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                              isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                            }`}
+                          />
+                        </span>
+                        {isDemoMode ? "تجريبي" : "مباشر"}
+                      </span>
+                    </div>
+                    <p className="text-lg sm:text-2xl font-black text-emerald-400 mt-1.5 tabular-nums truncate">
+                      {avgOrder.toFixed(0)} ج.م
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-3.5 sm:p-5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] sm:text-xs text-zinc-400 truncate">تقييم العملاء</p>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                          isDemoMode
+                            ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                            : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                        }`}
+                      >
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span
+                            className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                              isDemoMode ? "bg-amber-400" : "bg-emerald-400"
+                            }`}
+                          />
+                          <span
+                            className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
+                              isDemoMode ? "bg-amber-500" : "bg-emerald-500"
+                            }`}
+                          />
+                        </span>
+                        {isDemoMode ? "تجريبي" : "مباشر"}
+                      </span>
+                    </div>
+                    {avgRating ? (
+                      <p className="text-lg sm:text-2xl font-black text-amber-400 mt-1.5 flex items-center gap-1 tabular-nums">
+                        {avgRating} <Star className="h-4 w-4 sm:h-5 sm:w-5 fill-amber-400" />
+                      </p>
+                    ) : (
+                      <div className="mt-1.5 space-y-1">
+                        <p className="text-[11px] sm:text-xs font-bold text-zinc-400 truncate">لا توجد تقييمات</p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("qr")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[9.5px] sm:text-[10px] font-black text-amber-300 hover:bg-amber-500/20 transition"
+                        >
+                          مشاركة المنيو ←
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Peak Hours & Shift Z-Report */}
+              <div className="grid gap-4 md:gap-6 md:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        توضيح أكتر الأوقات اللي بيكون فيها ضغط أوردرات في مطعمك
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                      </span>
+                      مباشر
+                    </span>
+                  </div>
+                  <div className="flex items-end justify-between gap-2 h-40 pt-4">
+                    {peakHours.map((p) => (
+                      <div key={p.hour} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
+                        <div
+                          style={{ height: `${p.pct}%` }}
+                          className="w-full max-w-[34px] rounded-t-lg bg-gradient-to-t from-amber-600 to-amber-400"
+                        />
+                        <span className="text-[11px] text-zinc-400 font-semibold">{p.hour}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        ملخص مبيعات الكاش وإنستاباي • اليوم التشغيلي:{" "}
+                        <span className="text-amber-300 font-bold">
+                          {formatBusinessDayWindow(restaurant.businessDayCutoffHour ?? 5)}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                        </span>
+                        مباشر
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          shift.isOpen
+                            ? "bg-emerald-500/20 text-emerald-400"
+                            : "bg-zinc-700 text-zinc-300"
+                        }`}
+                      >
+                        {shift.isOpen ? "وردية مفتوحة" : "وردية مغلقة"}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-2 text-xs pt-2">
+                    <div className="flex justify-between text-zinc-300">
+                      <span>الكاشير المسؤول:</span>
+                      <span className="font-bold text-white">{shift.cashierName}</span>
+                    </div>
+                    <div className="flex justify-between text-zinc-300">
+                      <span>رصيد بداية الوردية:</span>
+                      <span className="font-bold">{shift.openingCash} ج.م</span>
+                    </div>
+                    <div className="flex justify-between text-zinc-300">
+                      <span>مبيعات الكاش:</span>
+                      <span className="font-bold text-emerald-400">
+                        {validOrders
+                          .filter((o) => o.paymentMethod === "cash")
+                          .reduce((s, o) => s + o.total, 0)
+                          .toFixed(0)}{" "}
+                        ج.م
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-zinc-300">
+                      <span>إنستاباي (InstaPay):</span>
+                      <span className="font-bold text-sky-400">
+                        {validOrders
+                          .filter((o) => o.paymentMethod !== "cash")
+                          .reduce((s, o) => s + o.total, 0)
+                          .toFixed(0)}{" "}
+                        ج.م
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Governance (Cancellation Approval & Review Indicators) moved BELOW KPIs/Peak Hours */}
               {governancePanel}
-              {/* Corporate PDF Report Export & Retention Window Notice */}
+
+              {/* 4. Corporate PDF Report Export & Retention Window Notice */}
               <div className="rounded-2xl border border-amber-400/30 bg-gradient-to-l from-amber-500/10 via-[#0E1117] to-emerald-500/5 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -2549,253 +2831,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
                 </div>
               )}
-              <div
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${
-                  isDemoMode
-                    ? "border-amber-500/35 bg-amber-500/10 text-amber-300"
-                    : "border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-300"
-                }`}
-              >
-                <span className="relative flex h-2 w-2">
-                  <span
-                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                      isDemoMode ? "bg-amber-400" : "bg-emerald-400"
-                    }`}
-                  />
-                  <span
-                    className={`relative inline-flex rounded-full h-2 w-2 ${
-                      isDemoMode ? "bg-amber-500" : "bg-emerald-500"
-                    }`}
-                  />
-                </span>
-                <span>
-                  {isDemoMode
-                    ? "وضع تجريبي (Demo) — بيانات نيل جريل للعرض فقط"
-                    : "تحديثات لحظية مباشر مع المنيو والكاشير"}
-                </span>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-zinc-400">إجمالي المبيعات</p>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                        isDemoMode
-                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                      }`}
-                    >
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span
-                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
-                          }`}
-                        />
-                        <span
-                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
-                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                        />
-                      </span>
-                      {isDemoMode ? "تجريبي" : "مباشر"}
-                    </span>
-                  </div>
-                  <p className="text-2xl font-black text-amber-400 mt-1.5 tabular-nums">
-                    {totalRevenue.toFixed(0)} ج.م
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-zinc-400">عدد الأوردرات</p>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                        isDemoMode
-                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                      }`}
-                    >
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span
-                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
-                          }`}
-                        />
-                        <span
-                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
-                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                        />
-                      </span>
-                      {isDemoMode ? "تجريبي" : "مباشر"}
-                    </span>
-                  </div>
-                  <p className="text-2xl font-black text-white mt-1.5 tabular-nums">{validOrders.length}</p>
-                </div>
-                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-zinc-400">متوسط الفاتورة</p>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                        isDemoMode
-                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                      }`}
-                    >
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span
-                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
-                          }`}
-                        />
-                        <span
-                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
-                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                        />
-                      </span>
-                      {isDemoMode ? "تجريبي" : "مباشر"}
-                    </span>
-                  </div>
-                  <p className="text-2xl font-black text-emerald-400 mt-1.5 tabular-nums">
-                    {avgOrder.toFixed(0)} ج.م
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-zinc-400">تقييم العملاء</p>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                        isDemoMode
-                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                      }`}
-                    >
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span
-                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                            isDemoMode ? "bg-amber-400" : "bg-emerald-400"
-                          }`}
-                        />
-                        <span
-                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
-                            isDemoMode ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                        />
-                      </span>
-                      {isDemoMode ? "تجريبي" : "مباشر"}
-                    </span>
-                  </div>
-                  {avgRating ? (
-                    <p className="text-2xl font-black text-amber-400 mt-1.5 flex items-center gap-1 tabular-nums">
-                      {avgRating} <Star className="h-5 w-5 fill-amber-400" />
-                    </p>
-                  ) : (
-                    <div className="mt-2 space-y-1.5">
-                      <p className="text-xs font-bold text-zinc-400">لا توجد تقييمات بعد</p>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("qr")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-black text-amber-300 hover:bg-amber-500/20 transition"
-                      >
-                        مشاركة لينك المنيو ←
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid gap-6 md:grid-cols-2">
-                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-white">ساعات الذروة (Peak Hours)</h3>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
-                        توضيح أكتر الأوقات اللي بيكون فيها ضغط أوردرات في مطعمك
-                      </p>
-                    </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-                      </span>
-                      مباشر
-                    </span>
-                  </div>
-                  <div className="flex items-end justify-between gap-2 h-40 pt-4">
-                    {peakHours.map((p) => (
-                      <div key={p.hour} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-                        <div
-                          style={{ height: `${p.pct}%` }}
-                          className="w-full max-w-[34px] rounded-t-lg bg-gradient-to-t from-amber-600 to-amber-400"
-                        />
-                        <span className="text-[11px] text-zinc-400 font-semibold">{p.hour}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
-                        ملخص مبيعات الكاش وإنستاباي • اليوم التشغيلي:{" "}
-                        <span className="text-amber-300 font-bold">
-                          {formatBusinessDayWindow(restaurant.businessDayCutoffHour ?? 5)}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                        <span className="relative flex h-1.5 w-1.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-                        </span>
-                        مباشر
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          shift.isOpen
-                            ? "bg-emerald-500/20 text-emerald-400"
-                            : "bg-zinc-700 text-zinc-300"
-                        }`}
-                      >
-                        {shift.isOpen ? "وردية مفتوحة" : "وردية مغلقة"}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="space-y-2 text-xs pt-2">
-                    <div className="flex justify-between text-zinc-300">
-                      <span>الكاشير المسؤول:</span>
-                      <span className="font-bold text-white">{shift.cashierName}</span>
-                    </div>
-                    <div className="flex justify-between text-zinc-300">
-                      <span>رصيد بداية الوردية:</span>
-                      <span className="font-bold">{shift.openingCash} ج.م</span>
-                    </div>
-                    <div className="flex justify-between text-zinc-300">
-                      <span>مبيعات الكاش:</span>
-                      <span className="font-bold text-emerald-400">
-                        {validOrders
-                          .filter((o) => o.paymentMethod === "cash")
-                          .reduce((s, o) => s + o.total, 0)
-                          .toFixed(0)}{" "}
-                        ج.م
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-zinc-300">
-                      <span>إنستاباي (InstaPay):</span>
-                      <span className="font-bold text-sky-400">
-                        {validOrders
-                          .filter((o) => o.paymentMethod !== "cash")
-                          .reduce((s, o) => s + o.total, 0)
-                          .toFixed(0)}{" "}
-                        ج.م
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
 
               {/* Customer Reviews Card */}
               <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-5 space-y-3">
@@ -2919,6 +2954,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </p>
                       <Link
                         href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                        onClick={(e) => {
+                          openExternalInNativeIfNeeded(e, `/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`);
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
                       >
                         فتح شاشة الكاشير POS
@@ -3010,6 +3048,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </p>
                     <Link
                       href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                      onClick={(e) => {
+                        openExternalInNativeIfNeeded(e, `/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`);
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
                     >
                       فتح شاشة الكاشير POS
@@ -6019,7 +6060,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
                 <div className="w-full rounded-2xl border border-white/10 bg-[#0E1117] px-4 py-3 text-[11px] text-zinc-400 flex items-center justify-between gap-2">
                   <span>💡 ربط الطابعة الحرارية (USB / بلوتوث / Wi-Fi) بيتم مباشرة من شاشة <strong className="text-white">الكاشير (POS)</strong> عبر زرار «ربط الطابعة».</span>
-                  <Link href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`} className="shrink-0 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 font-bold text-amber-300 hover:bg-amber-500/25">
+                  <Link
+                    href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                    onClick={(e) => {
+                      openExternalInNativeIfNeeded(e, `/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`);
+                    }}
+                    className="shrink-0 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 font-bold text-amber-300 hover:bg-amber-500/25"
+                  >
                     فتح الكاشير
                   </Link>
                 </div>
@@ -6273,6 +6320,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                               <Link
                                 href={scr.path}
                                 target="_blank"
+                                onClick={(e) => {
+                                  openExternalInNativeIfNeeded(e, scr.path);
+                                }}
                                 className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
@@ -9044,9 +9094,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
-              className="fixed top-0 right-0 bottom-0 z-[101] w-[82vw] max-w-[320px] bg-slate-950/95 backdrop-blur-xl border-l border-white/15 flex flex-col shadow-2xl"
+              className="fixed top-0 right-0 bottom-0 z-[101] w-[82vw] max-w-[320px] rounded-l-3xl bg-[#0B0C11]/92 backdrop-blur-2xl border-l border-t border-b border-white/10 flex flex-col shadow-2xl overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-white/10">
+              <div className="flex items-center justify-between gap-2 px-4 py-4 border-b border-white/10 bg-gradient-to-l from-amber-500/[0.06] to-transparent">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SofraBrandLogo className="h-9 w-9 shrink-0" />
                   <div className="min-w-0">
@@ -9159,91 +9209,125 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
 
                   {/* Quick Actions Grid */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <Link
-                      href={`/m/${restaurant.slug}?table=4`}
-                      target="_blank"
-                      onClick={() => setMobileDrawerOpen(false)}
-                      className="flex flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 px-1.5 py-2 text-[10px] font-black text-zinc-950 shadow-md"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>معاينة</span>
-                    </Link>
-                    <Link
-                      href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
-                      onClick={() => setMobileDrawerOpen(false)}
-                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-white"
-                    >
-                      <Monitor className="h-3.5 w-3.5 text-amber-400" />
-                      <span>الكاشير</span>
-                    </Link>
-                    <Link
-                      href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
-                      onClick={() => setMobileDrawerOpen(false)}
-                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-white"
-                    >
-                      <ChefHat className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>المطبخ</span>
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(`${baseUrl}/m/${restaurant.slug}?mode=delivery`);
-                        setCopiedOnlineLink(true);
-                        setOnboardingQrDone(true);
-                        try {
-                          localStorage.setItem(`sofra_onboarding_qr_${restaurant.slug}`, "1");
-                        } catch {
-                          // ignore
-                        }
-                        showFloatingToast("تم نسخ لينك المنيو ✓");
-                        setTimeout(() => setCopiedOnlineLink(false), 2000);
-                      }}
-                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-2 text-[10px] font-bold text-emerald-300"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>{copiedOnlineLink ? "تم النسخ" : "لينك المنيو"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileDrawerOpen(false);
-                        setSupportOpen(true);
-                      }}
-                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-400/35 bg-sky-500/12 px-1.5 py-2 text-[10px] font-bold text-sky-200"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5 text-sky-300" />
-                      <span>الدعم</span>
-                    </button>
-                    {isDemoMode ? (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <Link
+                        href={`/m/${restaurant.slug}?table=4`}
+                        target="_blank"
+                        onClick={(e) => {
+                          openExternalInNativeIfNeeded(e, `/m/${restaurant.slug}?table=4`, () =>
+                            setMobileDrawerOpen(false)
+                          );
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 px-1 py-2 text-[9.5px] font-black text-zinc-950 shadow-md"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>معاينة</span>
+                      </Link>
+                      <Link
+                        href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                        onClick={(e) => {
+                          openExternalInNativeIfNeeded(
+                            e,
+                            `/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`,
+                            () => setMobileDrawerOpen(false)
+                          );
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.06] px-1 py-2 text-[9.5px] font-bold text-white"
+                      >
+                        <Monitor className="h-3.5 w-3.5 text-amber-400" />
+                        <span>الكاشير</span>
+                      </Link>
+                      <Link
+                        href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                        onClick={(e) => {
+                          openExternalInNativeIfNeeded(
+                            e,
+                            `/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`,
+                            () => setMobileDrawerOpen(false)
+                          );
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.06] px-1 py-2 text-[9.5px] font-bold text-white"
+                      >
+                        <ChefHat className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>المطبخ</span>
+                      </Link>
+                      <Link
+                        href={`/queue${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                        onClick={(e) => {
+                          openExternalInNativeIfNeeded(
+                            e,
+                            `/queue${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`,
+                            () => setMobileDrawerOpen(false)
+                          );
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.06] px-1 py-2 text-[9.5px] font-bold text-white"
+                      >
+                        <Tv className="h-3.5 w-3.5 text-sky-400" />
+                        <span>النداء</span>
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm("تحذير: ده هيرجع كل البيانات والتعديلات للإعدادات الافتراضية (الديمو). متأكد؟")) {
-                            setMobileDrawerOpen(false);
-                            resetDemoData();
+                          navigator.clipboard?.writeText(`${baseUrl}/m/${restaurant.slug}?mode=delivery`);
+                          setCopiedOnlineLink(true);
+                          setOnboardingQrDone(true);
+                          try {
+                            localStorage.setItem(`sofra_onboarding_qr_${restaurant.slug}`, "1");
+                          } catch {
+                            // ignore
                           }
+                          showFloatingToast("تم نسخ لينك المنيو ✓");
+                          setTimeout(() => setCopiedOnlineLink(false), 2000);
                         }}
-                        className="flex flex-col items-center justify-center gap-1 rounded-xl border border-rose-400/30 bg-rose-500/10 px-1.5 py-2 text-[10px] font-bold text-rose-200"
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-2 text-[10px] font-bold text-emerald-300"
                       >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>ضبط الديمو</span>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>{copiedOnlineLink ? "تم النسخ" : "لينك المنيو"}</span>
                       </button>
-                    ) : (
                       <button
                         type="button"
-                        onClick={async () => {
+                        onClick={() => {
                           setMobileDrawerOpen(false);
-                          await refreshRemoteNow();
-                          setFloatingToast("✓ تم تحديث البيانات من السحابة");
-                          setTimeout(() => setFloatingToast(null), 2500);
+                          setSupportOpen(true);
                         }}
-                        className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-zinc-200"
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-sky-400/35 bg-sky-500/12 px-1.5 py-2 text-[10px] font-bold text-sky-200"
                       >
-                        <RotateCcw className="h-3.5 w-3.5 text-emerald-400" />
-                        <span>تحديث</span>
+                        <MessageCircle className="h-3.5 w-3.5 text-sky-300" />
+                        <span>الدعم</span>
                       </button>
-                    )}
+                      {isDemoMode ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm("تحذير: ده هيرجع كل البيانات والتعديلات للإعدادات الافتراضية (الديمو). متأكد؟")) {
+                              setMobileDrawerOpen(false);
+                              resetDemoData();
+                            }
+                          }}
+                          className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-1.5 py-2 text-[10px] font-bold text-rose-200"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>ضبط الديمو</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setMobileDrawerOpen(false);
+                            await refreshRemoteNow();
+                            setFloatingToast("✓ تم تحديث البيانات من السحابة");
+                            setTimeout(() => setFloatingToast(null), 2500);
+                          }}
+                          className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-zinc-200"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5 text-emerald-400" />
+                          <span>تحديث</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -9347,6 +9431,15 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         context="dashboard"
         activeSection={activeTab}
         tenantSlug={restaurant.slug}
+        authenticatedOwner={
+          isAuthorizedDashboard
+            ? {
+                email: restaurant.ownerEmail || `${restaurant.slug}@sofraos.local`,
+                name: restaurant.ownerName || restaurant.nameAr || "مالك المطعم",
+                avatar: restaurant.logoUrl || undefined,
+              }
+            : null
+        }
         restaurantSnapshot={{
           name: restaurant.nameAr,
           plan: restaurant.plan,

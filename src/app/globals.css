@@ -21,7 +21,7 @@
   }
 
   html {
-    color-scheme: dark;
+    color-scheme: only dark;
   }
 
   input:-webkit-autofill,
@@ -228,7 +228,7 @@ input[type="number"] {
    Warm low-glare paper surface (#F3F5F8) preserving amber/emerald brand identity
    ============================================================ */
 html.sofra-light {
-  color-scheme: light;
+  color-scheme: light !important;
   --background: #f3f5f8;
   --foreground: #111827;
   --card: #ffffff;
