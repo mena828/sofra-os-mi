@@ -142,7 +142,7 @@ export function PosOrderHistoryPanel({
                       <td className="py-3 px-3 font-bold text-zinc-200 whitespace-nowrap">
                         {typeLabel}
                       </td>
-                      <td className="py-3 px-3 text-zinc-300 max-w-[320px]">
+                      <td className="py-3 px-2.5 text-zinc-300 max-w-[200px] lg:max-w-[240px]">
                         <p className="truncate">
                           {o.items.map((it) => `${it.quantity}× ${it.nameAr}`).join(" • ")}
                         </p>
@@ -186,7 +186,10 @@ export function PosOrderHistoryPanel({
                           </button>
                           <button
                             type="button"
-                            disabled={isDemoMode}
+                            disabled={
+                              isDemoMode &&
+                              Boolean(o.printedAt || (o.printCount || 0) >= 1)
+                            }
                             onClick={() => onReprint(o)}
                             className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition"
                           >
@@ -266,7 +269,10 @@ export function PosOrderHistoryPanel({
                       </button>
                       <button
                         type="button"
-                        disabled={isDemoMode}
+                        disabled={
+                          isDemoMode &&
+                          Boolean(o.printedAt || (o.printCount || 0) >= 1)
+                        }
                         onClick={() => onReprint(o)}
                         className="min-h-[34px] flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 disabled:opacity-40"
                       >

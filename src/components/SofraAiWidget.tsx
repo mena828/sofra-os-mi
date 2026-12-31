@@ -315,29 +315,30 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
       {/* 3D Concave Rotating Glass Orb Button for Sofra AI */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-16 left-4 z-40 group flex flex-col items-center gap-1.5 focus:outline-none"
+        aria-label="اسأل سُفرة"
+        className="fixed bottom-[62px] left-2.5 sm:bottom-16 sm:left-4 z-40 group flex flex-col items-center gap-1 focus:outline-none"
       >
         <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:scale-105 group-active:scale-95">
           {/* Ambient Back Glow */}
           <span
             style={{ backgroundColor: primaryColor }}
-            className="pointer-events-none absolute -inset-2.5 rounded-full opacity-40 blur-lg group-hover:opacity-75 transition duration-300 animate-pulse"
+            className="pointer-events-none absolute -inset-2 rounded-full opacity-35 blur-lg group-hover:opacity-75 transition duration-300 animate-pulse"
           />
           {/* Rotating Conic Halo Ring */}
           <span className="pointer-events-none absolute -inset-[2px] rounded-full bg-[conic-gradient(from_0deg,rgba(251,191,36,0.9),rgba(16,185,129,0.75),transparent_50%,rgba(251,191,36,0.9))] animate-[spin_5s_linear_infinite] opacity-85" />
           {/* Concave 3D Glass Sphere Body */}
-          <div className="relative h-14 w-14 rounded-full bg-gradient-to-b from-[#06080C] via-[#10141F] to-[#1A2030] backdrop-blur-2xl border border-white/20 border-b-white/40 p-2 shadow-[inset_0_7px_14px_rgba(0,0,0,0.92),inset_0_-3px_8px_rgba(251,191,36,0.28),0_12px_28px_rgba(0,0,0,0.88)] flex items-center justify-center overflow-hidden">
-            <span className="pointer-events-none absolute inset-x-2 top-1 h-4 rounded-full bg-gradient-to-b from-white/25 to-transparent blur-[1px]" />
-            <SofraBrandLogo className="relative h-9 w-9" />
+          <div className="relative h-11 w-11 sm:h-14 sm:w-14 rounded-full bg-gradient-to-b from-[#06080C] via-[#10141F] to-[#1A2030] backdrop-blur-2xl border border-white/20 border-b-white/40 p-1.5 sm:p-2 shadow-[inset_0_7px_14px_rgba(0,0,0,0.92),inset_0_-3px_8px_rgba(251,191,36,0.28),0_12px_28px_rgba(0,0,0,0.88)] flex items-center justify-center overflow-hidden">
+            <span className="pointer-events-none absolute inset-x-2 top-1 h-3 sm:h-4 rounded-full bg-gradient-to-b from-white/25 to-transparent blur-[1px]" />
+            <SofraBrandLogo className="relative h-7 w-7 sm:h-9 sm:w-9" />
           </div>
           <span
             style={{ backgroundColor: primaryColor }}
-            className="absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full text-zinc-950 shadow-md ring-2 ring-zinc-950"
+            className="absolute -top-0.5 -right-0.5 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-zinc-950 shadow-md ring-2 ring-zinc-950"
           >
-            <Sparkles className="h-3 w-3" />
+            <Sparkles className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
           </span>
         </div>
-        <span className="rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
+        <span className="hidden sm:inline-block rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
           اسأل سُفرة
         </span>
       </button>

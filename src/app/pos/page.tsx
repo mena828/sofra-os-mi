@@ -1641,7 +1641,7 @@ function CloudPOSInner() {
                       <h1 className="text-[13px] sm:text-sm lg:text-base font-extrabold text-white truncate max-w-[140px] sm:max-w-[200px] lg:max-w-none">
                         {restaurant.nameAr}
                       </h1>
-                      <span className="hidden sm:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
+                      <span className="hidden 2xl:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
                         POS TERMINAL
                       </span>
                     </div>
