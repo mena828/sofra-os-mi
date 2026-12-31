@@ -1497,7 +1497,7 @@ function CloudPOSInner() {
                         aria-hidden="true"
                       />
                       <div
-                        className="absolute left-0 top-full mt-2 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                        className="fixed left-3 top-14 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
                         onClick={() => setMobileToolsOpen(false)}
                       >
                       <button
