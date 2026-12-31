@@ -1,5 +1,5 @@
 import React, { Suspense } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Cairo, Tajawal, IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
 import "./globals.css";
@@ -53,6 +53,11 @@ const SOFRA_JSON_LD = {
   url: SITE_URL,
   description:
     "منصة سُفرة (SofraOS / سفرة أو إس مي / سوفرا او اس) — نظام تشغيل المطاعم والكافيهات: منيو QR، كاشير، شاشة مطبخ / بار، طابور انتظار، وتنبيهات لحظية.",
+};
+
+export const viewport: Viewport = {
+  colorScheme: "dark",
+  themeColor: "#09090B",
 };
 
 export const metadata: Metadata = {
@@ -133,6 +138,7 @@ export default function RootLayout({
     <html
       lang="ar"
       dir="rtl"
+      style={{ colorScheme: "dark" }}
       className={`${cairo.variable} ${tajawal.variable} ${ibmPlex.variable} ${readex.variable} dark`}
     >
       <body className="font-cairo antialiased bg-[#09090B] text-zinc-100 min-h-screen selection:bg-amber-500/30 selection:text-amber-200">

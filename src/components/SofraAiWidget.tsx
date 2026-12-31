@@ -151,7 +151,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className="fixed bottom-36 left-4 z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] max-h-[72dvh] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden"
+            className="fixed bottom-[148px] left-3 md:bottom-24 md:left-6 z-[85] w-[calc(100vw-1.5rem)] max-w-[370px] h-[440px] max-h-[68dvh] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden"
           >
             {/* Header with 3D Glowing Glass Logo (Unified with Melor AI) */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
@@ -316,7 +316,7 @@ export function SofraAiWidget({ restaurantName, menuItems, primaryColor, onAddTo
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="اسأل سُفرة"
-        className="fixed bottom-[62px] left-2.5 sm:bottom-16 sm:left-4 z-40 group flex flex-col items-center gap-1 focus:outline-none"
+        className="fixed bottom-[88px] left-3 md:bottom-6 md:left-6 z-40 group flex flex-col items-center gap-1 focus:outline-none"
       >
         <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:scale-105 group-active:scale-95">
           {/* Ambient Back Glow */}

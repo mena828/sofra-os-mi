@@ -111,6 +111,7 @@ import {
   AlertTriangle,
   MoreHorizontal,
   BellRing,
+  Settings,
 } from "lucide-react";
 
 type TabId =
@@ -366,7 +367,7 @@ export default function OwnerDashboardPage() {
     (isAuthenticated && !pairedTerminalOnDevice);
 
   const postToNativeShell = (payload: {
-    type: "SOFRA_LOGOUT" | "SOFRA_SWITCH_ACCOUNT";
+    type: "SOFRA_LOGOUT" | "SOFRA_SWITCH_ACCOUNT" | "SOFRA_OPEN_APP_SETTINGS";
     reason?: string;
   }): boolean => {
     if (typeof window === "undefined") return false;
@@ -453,6 +454,7 @@ export default function OwnerDashboardPage() {
   >("default");
   const [devicePushSubscribed, setDevicePushSubscribed] = useState(false);
   const [deviceNotifDismissed, setDeviceNotifDismissed] = useState(false);
+  const [inNativeApp, setInNativeApp] = useState(false);
   const [deviceIsIosNeedsInstall, setDeviceIsIosNeedsInstall] = useState(false);
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
   const [enablingNotif, setEnablingNotif] = useState(false);
@@ -470,7 +472,14 @@ export default function OwnerDashboardPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const nativeShell = isMobileAppShell();
+    setInNativeApp(nativeShell);
     const ua = navigator.userAgent || "";
+    if (nativeShell || /SofraOwnerApp/i.test(ua)) {
+      setDeviceNotifPerm("unsupported");
+      setDeviceNotifDismissed(true);
+      return;
+    }
     const isIos = /iphone|ipad|ipod/i.test(ua);
     const isStandalone =
       Boolean((navigator as { standalone?: boolean }).standalone) ||
@@ -480,6 +489,7 @@ export default function OwnerDashboardPage() {
     }
     if (typeof Notification === "undefined") {
       setDeviceNotifPerm("unsupported");
+      setDeviceNotifDismissed(true);
       return;
     }
     setDeviceNotifPerm(Notification.permission);
@@ -1489,6 +1499,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
   ];
 
   const tableCount = Math.max(1, restaurant.tableCount || 5);
+  const unreadInboxCount =
+    platformBroadcasts.filter(
+      (b) =>
+        (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick) &&
+        (b.audience === "all" || b.audience === "managers")
+    ).length +
+    (restaurant.directNotice?.message ? 1 : 0) +
+    (pendingUpgrade ? 1 : 0) +
+    (recentBillingDecision ? 1 : 0) +
+    supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length;
 
   if (!hydrated || !remoteSynced || !isAuthorizedDashboard) {
     return (
@@ -1535,8 +1555,61 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         </div>
       )}
       {/* Executive Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-5 no-print">
-        <div className="mx-auto max-w-[1600px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/95 md:bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2 md:py-2.5 sm:px-5 no-print shadow-[0_6px_24px_rgba(0,0,0,0.45)] md:shadow-none">
+        {/* Mobile Single-Row Glass Top Bar (< 768px) */}
+        <div className="flex md:hidden items-center justify-between gap-2 h-11">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="أقسام لوحة التحكم"
+              className="h-9 w-9 shrink-0 rounded-xl border border-white/10 bg-white/[0.06] flex items-center justify-center text-zinc-100 hover:bg-white/10 active:scale-95 transition"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <SofraBrandLogo className="h-8 w-8 shrink-0" />
+            <div className="min-w-0 flex-1 flex flex-col justify-center">
+              <span className="text-[13px] font-black text-white truncate leading-tight">
+                {restaurant.nameAr}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-400 leading-tight mt-0.5">
+                <LivePulseDot size="sm" />
+                <span>مباشر</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                updateRestaurant({});
+                setSaveToast(true);
+                setTimeout(() => setSaveToast(false), 2500);
+              }}
+              className="h-9 inline-flex items-center gap-1 rounded-xl bg-gradient-to-l from-emerald-400 to-emerald-500 px-3 text-[11px] font-black text-zinc-950 shadow-[0_0_16px_rgba(16,185,129,0.38)] hover:brightness-110 active:scale-95 transition whitespace-nowrap"
+            >
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              <span>{saveToast ? "تم ✓" : "حفظ"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setInboxOpen(true)}
+              aria-label="الرسائل والإشعارات"
+              className="relative h-9 w-9 shrink-0 rounded-xl border border-amber-400/35 bg-amber-500/12 flex items-center justify-center text-amber-300 hover:bg-amber-500/20 active:scale-95 transition"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadInboxCount > 0 && (
+                <span className="absolute -top-1 -left-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black text-zinc-950 ring-2 ring-[#0B0D13]">
+                  {unreadInboxCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop & Tablet Header (md+) — Unchanged */}
+        <div className="hidden md:flex mx-auto max-w-[1600px] flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0 w-full xl:w-auto">
             <button
               type="button"
@@ -1963,8 +2036,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
         {/* Main Content Area */}
         <main className="lg:col-span-9 space-y-6 min-w-0 pb-28 lg:pb-24">
-          {/* Per-Device Notification Status Banner */}
-          {!deviceNotifDismissed && (
+          {/* Per-Device Notification Status Banner (hidden in native shell / unsupported WebView) */}
+          {!deviceNotifDismissed && !inNativeApp && deviceNotifPerm !== "unsupported" && (
             <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 via-[#111622] to-[#0E1117] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <BellRing className="h-5 w-5 text-amber-400 shrink-0" />
@@ -1986,8 +2059,6 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           : "مفعّلة (أثناء فتح المتصفح)"
                         : deviceNotifPerm === "denied"
                         ? "محظورة من المتصفح"
-                        : deviceNotifPerm === "unsupported"
-                        ? "غير مدعومة"
                         : "غير مفعّلة"}
                     </span>
                   </div>
@@ -2001,7 +2072,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {deviceNotifPerm !== "granted" && deviceNotifPerm !== "unsupported" && (
+                {deviceNotifPerm !== "granted" && (
                   <button
                     type="button"
                     disabled={enablingNotif}
@@ -8993,7 +9064,190 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </button>
               </div>
 
-              <div className="no-scrollbar flex-1 overflow-y-auto p-3 space-y-1.5">
+              <div className="no-scrollbar flex-1 overflow-y-auto p-3 space-y-2.5">
+                {/* Mobile Drawer Quick Actions Header */}
+                <div className="space-y-2 pb-2.5 border-b border-white/10">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("plans");
+                        setMobileDrawerOpen(false);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-black text-amber-300"
+                    >
+                      <Crown className="h-3 w-3" />
+                      <span>
+                        باقة {PLAN_DISPLAY[restaurant.plan] || "Starter"}
+                        {restaurant.plan === "free"
+                          ? " • مجانية"
+                          : hydrated && restaurant.subscriptionEndsAt
+                            ? ` • باقي ${Math.max(0, Math.ceil((restaurant.subscriptionEndsAt - Date.now()) / 86400000))} يوم`
+                            : ""}
+                      </span>
+                    </button>
+                    {pendingUpgrade && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileDrawerOpen(false);
+                          setEditTxRef(pendingUpgrade.txRef);
+                          setEditScreenshot("");
+                          setEditUpgradeError(null);
+                          setEditUpgradeOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[10px] font-bold text-sky-200"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-sky-400 animate-pulse" />
+                        <span>الترقية قيد المراجعة</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Branch Switcher inside Drawer */}
+                  <div className="rounded-2xl border border-sky-400/25 bg-sky-500/[0.08] p-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-sky-200">
+                        <MapPin className="h-3 w-3 text-sky-300" />
+                        <span>الفروع</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileDrawerOpen(false);
+                          if (restaurant.plan !== "business") {
+                            showFloatingToast("إضافة فروع مستقلة متاح في باقة ULTRA 🔒");
+                            setActiveTab("plans");
+                            return;
+                          }
+                          setBranchModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-300"
+                      >
+                        {restaurant.plan !== "business" ? (
+                          <Lock className="h-2.5 w-2.5" />
+                        ) : (
+                          <Plus className="h-2.5 w-2.5" />
+                        )}
+                        <span>فرع جديد</span>
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {linkedBranches.map((br) => {
+                        const isCurrent = (br.slug || restaurant.slug) === restaurant.slug;
+                        return (
+                          <button
+                            key={br.id}
+                            type="button"
+                            disabled={branchSwitching}
+                            onClick={() => {
+                              setMobileDrawerOpen(false);
+                              void handleSwitchBranch(br.slug || restaurant.slug);
+                            }}
+                            className={`rounded-xl px-2.5 py-1 text-[10.5px] transition border ${
+                              isCurrent
+                                ? "bg-amber-400/20 border-amber-400/50 text-amber-200 font-black"
+                                : "bg-white/[0.04] border-white/10 text-zinc-300 font-bold hover:text-white"
+                            }`}
+                          >
+                            {br.nameAr}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Quick Actions Grid */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <Link
+                      href={`/m/${restaurant.slug}?table=4`}
+                      target="_blank"
+                      onClick={() => setMobileDrawerOpen(false)}
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 px-1.5 py-2 text-[10px] font-black text-zinc-950 shadow-md"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>معاينة</span>
+                    </Link>
+                    <Link
+                      href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                      onClick={() => setMobileDrawerOpen(false)}
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-white"
+                    >
+                      <Monitor className="h-3.5 w-3.5 text-amber-400" />
+                      <span>الكاشير</span>
+                    </Link>
+                    <Link
+                      href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
+                      onClick={() => setMobileDrawerOpen(false)}
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-white"
+                    >
+                      <ChefHat className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>المطبخ</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`${baseUrl}/m/${restaurant.slug}?mode=delivery`);
+                        setCopiedOnlineLink(true);
+                        setOnboardingQrDone(true);
+                        try {
+                          localStorage.setItem(`sofra_onboarding_qr_${restaurant.slug}`, "1");
+                        } catch {
+                          // ignore
+                        }
+                        showFloatingToast("تم نسخ لينك المنيو ✓");
+                        setTimeout(() => setCopiedOnlineLink(false), 2000);
+                      }}
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-2 text-[10px] font-bold text-emerald-300"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{copiedOnlineLink ? "تم النسخ" : "لينك المنيو"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileDrawerOpen(false);
+                        setSupportOpen(true);
+                      }}
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-400/35 bg-sky-500/12 px-1.5 py-2 text-[10px] font-bold text-sky-200"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 text-sky-300" />
+                      <span>الدعم</span>
+                    </button>
+                    {isDemoMode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm("تحذير: ده هيرجع كل البيانات والتعديلات للإعدادات الافتراضية (الديمو). متأكد؟")) {
+                            setMobileDrawerOpen(false);
+                            resetDemoData();
+                          }
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 rounded-xl border border-rose-400/30 bg-rose-500/10 px-1.5 py-2 text-[10px] font-bold text-rose-200"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>ضبط الديمو</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setMobileDrawerOpen(false);
+                          await refreshRemoteNow();
+                          setFloatingToast("✓ تم تحديث البيانات من السحابة");
+                          setTimeout(() => setFloatingToast(null), 2500);
+                        }}
+                        className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-1.5 py-2 text-[10px] font-bold text-zinc-200"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>تحديث</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
                 {DASHBOARD_TABS.map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -9017,6 +9271,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </button>
                   );
                 })}
+                </div>
               </div>
 
               <div className="border-t border-white/10 p-3 space-y-1.5 bg-black/30">
@@ -9046,25 +9301,20 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </span>
                   )}
                 </button>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Link
-                    href={`/pos${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
-                    onClick={() => setMobileDrawerOpen(false)}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition"
+                {inNativeApp && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      postToNativeShell({ type: "SOFRA_OPEN_APP_SETTINGS" });
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-200 hover:bg-amber-500/20 transition"
                   >
-                    <Monitor className="h-3.5 w-3.5 text-amber-400" />
-                    <span>الكاشير POS</span>
-                  </Link>
-                  <Link
-                    href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
-                    onClick={() => setMobileDrawerOpen(false)}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/10 transition"
-                  >
-                    <ChefHat className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>شاشة المطبخ KDS</span>
-                  </Link>
-                </div>
-                <PostLoginInstallBanner />
+                    <Settings className="h-3.5 w-3.5 text-amber-300" />
+                    <span>إعدادات التطبيق والبصمة</span>
+                  </button>
+                )}
+                {!inNativeApp && <PostLoginInstallBanner />}
 
                 <button
                   type="button"
@@ -9092,8 +9342,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       </AnimatePresence>
 
       <MelorAiWidget
-        orbBottomClass="bottom-3 sm:bottom-4"
-        windowBottomClass="bottom-20 sm:bottom-24"
+        orbBottomClass="bottom-[88px] md:bottom-6"
+        windowBottomClass="bottom-[148px] md:bottom-24"
         context="dashboard"
         activeSection={activeTab}
         tenantSlug={restaurant.slug}
