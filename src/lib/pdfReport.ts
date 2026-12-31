@@ -11,6 +11,7 @@ export interface PdfReportParams {
   openingCash?: number;
   cashierName?: string;
   businessDayCutoffHour?: number;
+  inNativeApp?: boolean;
 }
 
 function escapeHtml(raw: string): string {
@@ -138,11 +139,13 @@ export function exportCorporatePdfReport(params: PdfReportParams): boolean {
           .join("")
       : "";
 
+  const reportTitle = `تقرير مالي — ${restaurant.nameAr} (${periodLabel})`;
+
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <title>تقرير مالي — ${escapeHtml(restaurant.nameAr)} (${escapeHtml(periodLabel)})</title>
+  <title>${escapeHtml(reportTitle)}</title>
   <style>
     @page { size: A4; margin: 12mm; }
     * { box-sizing: border-box; }
@@ -341,13 +344,37 @@ export function exportCorporatePdfReport(params: PdfReportParams): boolean {
     <span>تقرير إداري داخلي — يُحفظ قبل انتهاء فترة الاحتفاظ بالطلبات التفصيلية</span>
   </div>
 
-  <div class="no-print" style="text-align:center;margin:20px;">
-    <button onclick="window.print()" style="background:#d97706;color:#09090b;font-weight:900;border:none;padding:10px 24px;border-radius:8px;cursor:pointer;font-size:14px;">
+  <div class="no-print" style="text-align:center;margin:20px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+    <button type="button" onclick="window.print()" style="background:#d97706;color:#09090b;font-weight:900;border:none;padding:10px 24px;border-radius:8px;cursor:pointer;font-size:14px;">
       طباعة / حفظ كـ PDF
+    </button>
+    <button type="button" onclick="try{window.close();}catch(_){} if(window.history.length>1){window.history.back();}" style="background:#18181b;color:#f4f4f5;font-weight:700;border:1px solid #3f3f46;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;">
+      العودة للوحة التحكم
     </button>
   </div>
 </body>
 </html>`;
+
+  const rn = (window as unknown as {
+    ReactNativeWebView?: { postMessage?: (msg: string) => void };
+  }).ReactNativeWebView;
+  if (rn && typeof rn.postMessage === "function") {
+    try {
+      rn.postMessage(
+        JSON.stringify({
+          type: "SOFRA_PRINT_HTML",
+          html,
+          title: reportTitle,
+        })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (params.inNativeApp) {
+    return false;
+  }
 
   const printWin = window.open("", "_blank", "width=900,height=720");
   if (!printWin) {

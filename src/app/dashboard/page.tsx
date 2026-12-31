@@ -112,6 +112,7 @@ import {
   MoreHorizontal,
   BellRing,
   Settings,
+  ChevronDown,
 } from "lucide-react";
 
 type TabId =
@@ -367,8 +368,19 @@ export default function OwnerDashboardPage() {
     (isAuthenticated && !pairedTerminalOnDevice);
 
   const postToNativeShell = (payload: {
-    type: "SOFRA_LOGOUT" | "SOFRA_SWITCH_ACCOUNT" | "SOFRA_OPEN_APP_SETTINGS";
+    type:
+      | "SOFRA_LOGOUT"
+      | "SOFRA_SWITCH_ACCOUNT"
+      | "SOFRA_OPEN_APP_SETTINGS"
+      | "SOFRA_PRINT_HTML"
+      | "SOFRA_SHARE_FILE";
     reason?: string;
+    html?: string;
+    title?: string;
+    dataUrl?: string;
+    base64?: string;
+    mimeType?: string;
+    filename?: string;
   }): boolean => {
     if (typeof window === "undefined") return false;
     const rn = (window as unknown as {
@@ -383,6 +395,44 @@ export default function OwnerDashboardPage() {
       }
     }
     return false;
+  };
+
+  const downloadOrShareFile = async (opts: {
+    blob: Blob;
+    filename: string;
+    mimeType: string;
+  }): Promise<"native" | "browser"> => {
+    if (typeof window === "undefined") return "browser";
+    const rn = (window as unknown as {
+      ReactNativeWebView?: { postMessage?: (msg: string) => void };
+    }).ReactNativeWebView;
+    if (rn && typeof rn.postMessage === "function") {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () =>
+          typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("Failed to encode file"));
+        reader.onerror = () => reject(new Error("FileReader error"));
+        reader.readAsDataURL(opts.blob);
+      });
+      rn.postMessage(
+        JSON.stringify({
+          type: "SOFRA_SHARE_FILE",
+          dataUrl,
+          filename: opts.filename,
+          mimeType: opts.mimeType,
+        })
+      );
+      return "native";
+    }
+    const url = URL.createObjectURL(opts.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = opts.filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return "browser";
   };
 
   const isMobileAppShell = (): boolean => {
@@ -2424,10 +2474,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 handovers: filteredHandovers,
                 cashierName: shift.cashierName,
                 openingCash: shift.openingCash,
+                inNativeApp,
               });
               setExportStatus(
                 ok
-                  ? `✓ تم فتح تقرير PDF (${periodLabel}) للطباعة أو الحفظ`
+                  ? inNativeApp
+                    ? `✓ تم فتح نافذة الطباعة وحفظ PDF (${periodLabel})`
+                    : `✓ تم فتح تقرير PDF (${periodLabel}) للطباعة أو الحفظ`
                   : "تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة."
               );
               setTimeout(() => setExportStatus(null), 4000);
@@ -5290,10 +5343,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             handovers: rawShiftRecordsExport,
                             cashierName: shift.cashierName,
                             openingCash: shift.openingCash,
+                            inNativeApp,
                           });
                           setExportStatus(
                             ok
-                              ? "✓ تم فتح تقرير PDF الشامل للطباعة أو الحفظ"
+                              ? inNativeApp
+                                ? "✓ تم فتح نافذة الطباعة وحفظ تقرير PDF الشامل"
+                                : "✓ تم فتح تقرير PDF الشامل للطباعة أو الحفظ"
                               : "تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة."
                           );
                           setTimeout(() => setExportStatus(null), 4000);
@@ -5355,13 +5411,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                           );
                           const csv = "\uFEFF" + [header, ...rows].join("\r\n");
                           const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement("a");
-                          a.href = url;
-                          a.download = `sofra-${restaurant.slug}-orders.csv`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                          setExportStatus(`✓ تم تصدير ${exportOrders.length} طلب بصيغة CSV (UTF-8 BOM)`);
+                          const target = await downloadOrShareFile({
+                            blob,
+                            filename: `sofra-${restaurant.slug}-orders.csv`,
+                            mimeType: "text/csv",
+                          });
+                          setExportStatus(
+                            target === "native"
+                              ? `✓ تم تجهيز ملف CSV (${exportOrders.length} طلب) للمشاركة أو الحفظ`
+                              : `✓ تم تصدير ${exportOrders.length} طلب بصيغة CSV (UTF-8 BOM)`
+                          );
                         } finally {
                           setExportLoading(false);
                         }
@@ -5399,13 +5458,16 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             shiftHistory: shift.shiftHistory || [],
                           };
                           const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement("a");
-                          a.href = url;
-                          a.download = `sofra-${restaurant.slug}-backup.json`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                          setExportStatus(`✓ تم تصدير النسخة الاحتياطية JSON (${exportOrders.length} طلب)`);
+                          const target = await downloadOrShareFile({
+                            blob,
+                            filename: `sofra-${restaurant.slug}-backup.json`,
+                            mimeType: "application/json",
+                          });
+                          setExportStatus(
+                            target === "native"
+                              ? `✓ تم تجهيز النسخة الاحتياطية JSON (${exportOrders.length} طلب) للمشاركة أو الحفظ`
+                              : `✓ تم تصدير النسخة الاحتياطية JSON (${exportOrders.length} طلب)`
+                          );
                         } finally {
                           setExportLoading(false);
                         }
@@ -7342,21 +7404,21 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         )}
                         {grandfathered && (
                           <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-black text-emerald-300">
-                            ✓ محمي بحدود اشتراكك السابق (Grandfathered)
+                            ✓ محمي بحدود اشتراكك السابق
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                       {bars.map((b) => {
                         const unlimited = b.max === -1;
                         const pct = unlimited || b.max <= 0 ? 0 : Math.min(100, Math.round((b.used / b.max) * 100));
                         return (
-                          <div key={b.label} className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-zinc-400 font-bold">{b.label}</span>
-                              <span className="font-black text-white tabular-nums">
+                          <div key={b.label} className="min-w-0 rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5">
+                            <div className="flex items-center justify-between gap-1 text-[11px]">
+                              <span className="text-zinc-400 font-bold truncate">{b.label}</span>
+                              <span className="font-black text-white tabular-nums shrink-0">
                                 {b.used} / {unlimited ? "∞" : b.max}
                               </span>
                             </div>
@@ -7371,33 +7433,90 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       })}
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {PLAN_FEATURE_CATALOG.map((feat) => {
-                        const enabled = isPlanFeatureEnabled(restaurant, feat.key, platformPlans);
-                        return (
-                          <span
-                            key={feat.key}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold ${
-                              enabled
-                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                                : "border-white/10 bg-white/[0.02] text-zinc-500"
-                            }`}
-                          >
-                            <span>{enabled ? "✓" : "🔒"}</span>
-                            <span>{feat.labelAr}</span>
-                            {!enabled && (
-                              <span className="text-[9px] text-amber-400 font-black">• متاح في باقة أعلى</span>
-                            )}
-                          </span>
-                        );
-                      })}
-                    </div>
+                    {(() => {
+                      const catalogWithState = PLAN_FEATURE_CATALOG.map((feat) => ({
+                        ...feat,
+                        enabled: isPlanFeatureEnabled(restaurant, feat.key, platformPlans),
+                      }));
+                      const enabledCount = catalogWithState.filter((f) => f.enabled).length;
+                      const topHighlights = [
+                        ...catalogWithState.filter((f) => f.enabled),
+                        ...catalogWithState.filter((f) => !f.enabled),
+                      ].slice(0, 4);
+
+                      return (
+                        <div className="space-y-3 pt-1">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {topHighlights.map((feat) => (
+                              <div
+                                key={feat.key}
+                                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+                                  feat.enabled
+                                    ? "border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-100"
+                                    : "border-white/10 bg-white/[0.02] text-zinc-400"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <span className={feat.enabled ? "text-emerald-400 shrink-0" : "text-zinc-500 shrink-0"}>
+                                    {feat.enabled ? "✓" : "🔒"}
+                                  </span>
+                                  <span className="truncate">{feat.labelAr}</span>
+                                </span>
+                                <span
+                                  className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black ${
+                                    feat.enabled
+                                      ? "bg-emerald-500/20 text-emerald-300"
+                                      : "bg-amber-500/15 text-amber-300"
+                                  }`}
+                                >
+                                  {feat.enabled ? "مفعّل" : "باقة أعلى"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          <details className="group rounded-2xl border border-white/10 bg-black/25 overflow-hidden">
+                            <summary className="flex items-center justify-between gap-2 cursor-pointer list-none px-3.5 py-2.5 text-xs font-black text-zinc-200 hover:bg-white/[0.03] transition select-none [&::-webkit-details-marker]:hidden">
+                              <span className="flex items-center gap-2">
+                                <ChevronDown className="h-4 w-4 text-amber-400 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+                                <span>عرض كافة تفاصيل ومميزات باقتك</span>
+                              </span>
+                              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-black text-zinc-300 tabular-nums shrink-0">
+                                {enabledCount} / {catalogWithState.length}
+                              </span>
+                            </summary>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3.5 pt-2.5 border-t border-white/10">
+                              {catalogWithState.map((feat) => (
+                                <div
+                                  key={feat.key}
+                                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-bold ${
+                                    feat.enabled
+                                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-200"
+                                      : "border-white/10 bg-white/[0.02] text-zinc-500"
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <span className="shrink-0">{feat.enabled ? "✓" : "🔒"}</span>
+                                    <span className="truncate">{feat.labelAr}</span>
+                                  </span>
+                                  {!feat.enabled && (
+                                    <span className="shrink-0 text-[10px] text-amber-400 font-black">
+                                      باقة أعلى
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })()}
 
               {/* All 3 Plans Grid */}
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 {[
                   {
                     id: "free" as PlanTier,
@@ -7436,7 +7555,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   return (
                     <div
                       key={tier.id}
-                      className={`rounded-[24px] border p-5 flex flex-col justify-between space-y-5 transition ${
+                      className={`min-w-0 rounded-[24px] border p-5 flex flex-col justify-between gap-5 transition ${
                         isCurrent
                           ? "border-2 border-emerald-400/70 bg-emerald-500/[0.08] shadow-[0_20px_50px_rgba(16,185,129,0.16)]"
                           : tier.highlight
@@ -7444,20 +7563,20 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                             : "border-white/10 bg-[#0E1117]"
                       }`}
                     >
-                      <div className="space-y-3">
+                      <div className="space-y-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-base font-black text-white">{tier.name}</h3>
+                          <h3 className="text-base font-black text-white truncate">{tier.name}</h3>
                           {isCurrent && (
-                            <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-[10px] font-black text-zinc-950">
+                            <span className="shrink-0 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-black text-zinc-950">
                               ✓ باقتك الحالية
                             </span>
                           )}
                         </div>
                         <div>
                           <p className="text-2xl font-black text-amber-400">{tier.price}</p>
-                          <p className="text-[11px] text-zinc-400 mt-0.5">{tier.period}</p>
+                          <p className="text-xs text-zinc-400 mt-1 leading-relaxed">{tier.period}</p>
                         </div>
-                        <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-zinc-200">
+                        <ul className="space-y-2.5 pt-3 border-t border-white/10 text-xs text-zinc-200 leading-relaxed">
                           {tier.features.map((f) => (
                             <li key={f} className="flex items-start gap-2">
                               <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
@@ -7468,7 +7587,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </div>
 
                       {isCurrent ? (
-                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 py-2.5 text-center text-xs font-black text-emerald-300">
+                        <div className="min-h-[44px] flex items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 py-2.5 px-4 text-center text-xs font-black text-emerald-300">
                           أنت مشترك في هذه الباقة ✓
                         </div>
                       ) : isHigher ? (
@@ -7488,12 +7607,12 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                               yearly: tierCfg.yearlyTotal,
                             });
                           }}
-                          className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-center text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                          className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 px-4 text-center text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
                         >
                           طلب الترقية إلى {tier.name}
                         </button>
                       ) : (
-                        <div className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-center text-[11px] font-bold text-zinc-400">
+                        <div className="min-h-[44px] flex items-center justify-center rounded-xl border border-white/10 bg-white/5 py-2.5 px-4 text-center text-[11px] font-bold text-zinc-400">
                           باقة أقل من اشتراكك الحالي
                         </div>
                       )}
