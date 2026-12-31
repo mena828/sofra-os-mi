@@ -1490,8 +1490,8 @@ export default function LandingPage() {
 
       {/* Melor AI Floating Consultant */}
       <MelorAiWidget
-        orbBottomClass="bottom-20 sm:bottom-16"
-        windowBottomClass="bottom-36 sm:bottom-32"
+        orbBottomClass="bottom-20 sm:bottom-24"
+        windowBottomClass="bottom-36 sm:bottom-44"
       />
     </div>
   );
