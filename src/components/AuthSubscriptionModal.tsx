@@ -167,7 +167,76 @@ function sanitizeMobileRedirect(raw?: string | null): string | null {
 }
 
 const MOBILE_REDIRECT_KEY = "sofra_mobile_redirect_v1";
+const MOBILE_INLINE_KEY = "sofra_mobile_inline_v1";
 const MOBILE_REDIRECT_TTL_MS = 15 * 60 * 1000;
+
+interface SofraNativeWebViewWindow extends Window {
+  ReactNativeWebView?: {
+    postMessage?: (message: string) => void;
+  };
+}
+
+function hasReactNativeWebView(): boolean {
+  if (typeof window === "undefined") return false;
+  const rn = (window as SofraNativeWebViewWindow).ReactNativeWebView;
+  return Boolean(rn && typeof rn.postMessage === "function");
+}
+
+function readPersistedMobileInline(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw =
+      localStorage.getItem(MOBILE_INLINE_KEY) ||
+      sessionStorage.getItem(MOBILE_INLINE_KEY);
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw) as { active?: boolean; exp?: number };
+      if (parsed?.exp && Date.now() > parsed.exp) {
+        localStorage.removeItem(MOBILE_INLINE_KEY);
+        sessionStorage.removeItem(MOBILE_INLINE_KEY);
+        return false;
+      }
+      return Boolean(parsed?.active);
+    } catch {
+      return raw === "1";
+    }
+  } catch {
+    return false;
+  }
+}
+
+function persistMobileInline() {
+  if (typeof window === "undefined") return;
+  try {
+    const payload = JSON.stringify({ active: true, exp: Date.now() + MOBILE_REDIRECT_TTL_MS });
+    localStorage.setItem(MOBILE_INLINE_KEY, payload);
+    sessionStorage.setItem(MOBILE_INLINE_KEY, payload);
+  } catch {
+    // ignore
+  }
+}
+
+function clearPersistedMobileInline() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(MOBILE_INLINE_KEY);
+    sessionStorage.removeItem(MOBILE_INLINE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function postNativeAuthMessage(payload: Record<string, unknown>): boolean {
+  if (typeof window === "undefined") return false;
+  const rn = (window as SofraNativeWebViewWindow).ReactNativeWebView;
+  if (!rn || typeof rn.postMessage !== "function") return false;
+  try {
+    rn.postMessage(JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function readPersistedMobileRedirect(): string | null {
   if (typeof window === "undefined") return null;
@@ -234,6 +303,7 @@ interface Props {
   initialBilling?: "monthly" | "yearly";
   fullPage?: boolean;
   mobileRedirect?: string;
+  mobileInline?: boolean;
 }
 
 export function AuthSubscriptionModal({
@@ -245,9 +315,27 @@ export function AuthSubscriptionModal({
   initialBilling = "monthly",
   fullPage = false,
   mobileRedirect: mobileRedirectProp,
+  mobileInline: mobileInlineProp = false,
 }: Props) {
   const router = useRouter();
   const { restaurant, isAuthenticated, remoteSynced, createNewRestaurant, switchRestaurantState } = useSofra();
+  const [storedMobileInline, setStoredMobileInline] = useState<boolean>(() => {
+    if (mobileInlineProp) {
+      persistMobileInline();
+      return true;
+    }
+    if (typeof window === "undefined") return false;
+    try {
+      const qsInline = new URLSearchParams(window.location.search).get("mobile_inline");
+      if (qsInline === "1") {
+        persistMobileInline();
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return readPersistedMobileInline() || hasReactNativeWebView();
+  });
   const [storedMobileRedirect, setStoredMobileRedirect] = useState<string | null>(() => {
     const fromProp = sanitizeMobileRedirect(mobileRedirectProp);
     if (fromProp) {
@@ -277,27 +365,85 @@ export function AuthSubscriptionModal({
   const safeMobileRedirectRef = React.useRef<string | null>(safeMobileRedirect);
   safeMobileRedirectRef.current = safeMobileRedirect;
 
+  const isMobileInline = useMemo(() => {
+    if (mobileInlineProp || storedMobileInline) return true;
+    if (typeof window === "undefined") return false;
+    return readPersistedMobileInline() || hasReactNativeWebView();
+  }, [mobileInlineProp, storedMobileInline]);
+  const isMobileInlineRef = React.useRef<boolean>(isMobileInline);
+  isMobileInlineRef.current = isMobileInline;
+
+  const checkInlineActiveNow = React.useCallback(() => {
+    if (isMobileInlineRef.current) return true;
+    if (typeof window === "undefined") return false;
+    try {
+      if (new URLSearchParams(window.location.search).get("mobile_inline") === "1") {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return readPersistedMobileInline() || hasReactNativeWebView();
+  }, []);
+
   React.useEffect(() => {
     if (safeMobileRedirect) {
       persistMobileRedirect(safeMobileRedirect);
     }
   }, [safeMobileRedirect]);
 
+  React.useEffect(() => {
+    if (mobileInlineProp || isMobileInline || hasReactNativeWebView()) {
+      persistMobileInline();
+      setStoredMobileInline(true);
+    }
+  }, [mobileInlineProp, isMobileInline]);
+
   const [mobileUnregisteredEmail, setMobileUnregisteredEmail] = useState<string | null>(null);
   const [mobileHandingOffUrl, setMobileHandingOffUrl] = useState<string | null>(null);
+  const [mobileInlinePosting, setMobileInlinePosting] = useState(false);
   const [mobileHandoffBusy, setMobileHandoffBusy] = useState(false);
 
   const performMobileHandoff = React.useCallback(
     (payload: { token: string; slug: string; name?: string; email?: string }) => {
+      const inlineActive = checkInlineActiveNow();
+      if (inlineActive && hasReactNativeWebView()) {
+        try {
+          sessionStorage.removeItem("sofra_auth_draft");
+          sessionStorage.removeItem("sofra_switching_account");
+          clearPersistedMobileRedirect();
+          clearPersistedMobileInline();
+        } catch {
+          // ignore
+        }
+        setMobileInlinePosting(true);
+        setMobileHandingOffUrl(null);
+        postNativeAuthMessage({
+          type: "SOFRA_MOBILE_AUTH",
+          token: payload.token,
+          slug: payload.slug,
+          name: payload.name || "",
+          email: payload.email || "",
+        });
+        return true;
+      }
+
       const targetBase =
         safeMobileRedirectRef.current ||
         safeMobileRedirect ||
         readPersistedMobileRedirect();
-      if (!targetBase) return false;
+      if (!targetBase) {
+        if (inlineActive) {
+          setMobileInlinePosting(true);
+          return true;
+        }
+        return false;
+      }
       try {
         sessionStorage.removeItem("sofra_auth_draft");
         sessionStorage.removeItem("sofra_switching_account");
         clearPersistedMobileRedirect();
+        clearPersistedMobileInline();
       } catch {
         // ignore
       }
@@ -320,7 +466,7 @@ export function AuthSubscriptionModal({
       }
       return true;
     },
-    [safeMobileRedirect]
+    [checkInlineActiveNow, safeMobileRedirect]
   );
 
   const [activeOwnerSession, setActiveOwnerSession] = useState<{
@@ -416,7 +562,7 @@ export function AuthSubscriptionModal({
             // ignore
           }
           setActiveOwnerSession({ slug: confirmedSlug, nameAr: confirmedName });
-          if (safeMobileRedirect && !mobileUnregisteredEmail) {
+          if ((safeMobileRedirect || checkInlineActiveNow()) && !mobileUnregisteredEmail) {
             setMobileHandoffBusy(true);
             fetch("/api/auth-restaurant", {
               method: "POST",
@@ -462,6 +608,7 @@ export function AuthSubscriptionModal({
     remoteSynced,
     restaurant.slug,
     safeMobileRedirect,
+    checkInlineActiveNow,
     mobileUnregisteredEmail,
     performMobileHandoff,
   ]);
@@ -549,8 +696,12 @@ export function AuthSubscriptionModal({
         }
         const activeMobileTarget =
           safeMobileRedirectRef.current || safeMobileRedirect || readPersistedMobileRedirect();
+        const activeInline = checkInlineActiveNow();
         if (activeMobileTarget) {
           persistMobileRedirect(activeMobileTarget);
+        }
+        if (activeInline) {
+          persistMobileInline();
         }
         try {
           sessionStorage.setItem(
@@ -561,6 +712,7 @@ export function AuthSubscriptionModal({
               billing,
               autoGoogleLogin: true,
               ...(activeMobileTarget ? { mobileRedirect: activeMobileTarget } : {}),
+              ...(activeInline ? { mobileInline: true } : {}),
             })
           );
         } catch {
@@ -572,6 +724,9 @@ export function AuthSubscriptionModal({
         }
         if (activeMobileTarget && !redirectUrlObj.searchParams.get("mobile_redirect")) {
           redirectUrlObj.searchParams.set("mobile_redirect", activeMobileTarget);
+        }
+        if (activeInline && !redirectUrlObj.searchParams.get("mobile_inline")) {
+          redirectUrlObj.searchParams.set("mobile_inline", "1");
         }
         const redirectTo = redirectUrlObj.toString();
         window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
@@ -592,7 +747,7 @@ export function AuthSubscriptionModal({
         const data = await res.json();
         if (res.ok && data.ok && data.state) {
           if (
-            (safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
+            (checkInlineActiveNow() || safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
             data.sessionToken &&
             data.slug
           ) {
@@ -636,8 +791,12 @@ export function AuthSubscriptionModal({
           if (supaUrl && !tokenOverride) {
             const activeMobileTarget =
               safeMobileRedirectRef.current || safeMobileRedirect || readPersistedMobileRedirect();
+            const activeInline = checkInlineActiveNow();
             if (activeMobileTarget) {
               persistMobileRedirect(activeMobileTarget);
+            }
+            if (activeInline) {
+              persistMobileInline();
             }
             try {
               sessionStorage.setItem(
@@ -648,6 +807,7 @@ export function AuthSubscriptionModal({
                   billing,
                   autoGoogleLogin: true,
                   ...(activeMobileTarget ? { mobileRedirect: activeMobileTarget } : {}),
+                  ...(activeInline ? { mobileInline: true } : {}),
                 })
               );
             } catch {
@@ -660,6 +820,9 @@ export function AuthSubscriptionModal({
             if (activeMobileTarget && !redirectUrlObj.searchParams.get("mobile_redirect")) {
               redirectUrlObj.searchParams.set("mobile_redirect", activeMobileTarget);
             }
+            if (activeInline && !redirectUrlObj.searchParams.get("mobile_inline")) {
+              redirectUrlObj.searchParams.set("mobile_inline", "1");
+            }
             const redirectTo = redirectUrlObj.toString();
             window.location.href = `${supaUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
               redirectTo
@@ -668,7 +831,7 @@ export function AuthSubscriptionModal({
           }
         }
         if (res.status === 404 && data.notRegistered) {
-          if (safeMobileRedirectRef.current) {
+          if (safeMobileRedirectRef.current || checkInlineActiveNow()) {
             setMobileUnregisteredEmail(String(data.email || "Google"));
             setFormError(null);
             return;
@@ -689,6 +852,7 @@ export function AuthSubscriptionModal({
     },
     [
       billing,
+      checkInlineActiveNow,
       googleSession?.token,
       navigateToDashboard,
       performMobileHandoff,
@@ -777,6 +941,7 @@ export function AuthSubscriptionModal({
             password?: string;
             autoGoogleLogin?: boolean;
             mobileRedirect?: string;
+            mobileInline?: boolean;
           };
           if (draft.mode) {
             effectiveMode = draft.mode;
@@ -795,6 +960,11 @@ export function AuthSubscriptionModal({
             setStoredMobileRedirect(restoredMobile);
             persistMobileRedirect(restoredMobile);
           }
+          if (draft.mobileInline || readPersistedMobileInline() || hasReactNativeWebView()) {
+            isMobileInlineRef.current = true;
+            setStoredMobileInline(true);
+            persistMobileInline();
+          }
           autoLoginAfterRestore = Boolean(draft.autoGoogleLogin);
           sessionStorage.removeItem("sofra_auth_draft");
         }
@@ -809,6 +979,10 @@ export function AuthSubscriptionModal({
         safeMobileRedirectRef.current = fallbackMobile;
         setStoredMobileRedirect(fallbackMobile);
       }
+      if ((readPersistedMobileInline() || hasReactNativeWebView()) && !isMobileInlineRef.current) {
+        isMobileInlineRef.current = true;
+        setStoredMobileInline(true);
+      }
 
       // Check OAuth hash token only when actively returning from Google Sign-In in this session
       const applyGoogleSession = (gEmail: string, gName?: string, gToken?: string) => {
@@ -820,7 +994,11 @@ export function AuthSubscriptionModal({
         if (autoLoginAfterRestore && gToken) {
           handleGoogleLoginRef.current(gToken);
         } else if (
-          (safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
+          (isMobileInlineRef.current ||
+            readPersistedMobileInline() ||
+            hasReactNativeWebView() ||
+            safeMobileRedirectRef.current ||
+            readPersistedMobileRedirect()) &&
           gToken &&
           effectiveMode === "login"
         ) {
@@ -994,7 +1172,10 @@ export function AuthSubscriptionModal({
           return;
         }
         if (
-          (safeMobileRedirect || safeMobileRedirectRef.current || readPersistedMobileRedirect()) &&
+          (checkInlineActiveNow() ||
+            safeMobileRedirect ||
+            safeMobileRedirectRef.current ||
+            readPersistedMobileRedirect()) &&
           data.sessionToken &&
           data.slug
         ) {
@@ -2548,7 +2729,7 @@ export function AuthSubscriptionModal({
               </div>
               <div className="space-y-2">
                 <h2 className="text-lg font-black text-white">
-                  هذا الحساب غير مسجّل بمطعم على SofraOS — أنشئ حسابك من الموقع أولاً
+                  هذا الحساب غير مسجّل بمطعم — أنشئ حسابك من الموقع أولاً
                 </h2>
                 <p className="text-xs font-mono text-zinc-400" dir="ltr">
                   {mobileUnregisteredEmail}
@@ -2577,6 +2758,32 @@ export function AuthSubscriptionModal({
                 >
                   تجربة حساب Google آخر
                 </button>
+                {isMobileInline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      postNativeAuthMessage({ type: "SOFRA_MOBILE_AUTH_CLOSE" });
+                      onClose();
+                    }}
+                    className="w-full rounded-2xl border border-white/10 bg-transparent py-2.5 text-xs font-bold text-zinc-400 hover:bg-white/5 hover:text-white transition cursor-pointer"
+                  >
+                    إغلاق
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : mobileInlinePosting ? (
+            <div className="w-full max-w-md rounded-3xl border border-emerald-400/30 bg-[#0E1016]/95 p-6 sm:p-8 text-center space-y-5 backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.75)]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15">
+                <CheckCircle2 className="h-7 w-7 text-emerald-400" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-black text-white">
+                  تم تسجيل الدخول بنجاح ✓
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  جاري فتح لوحة التحكم داخل تطبيق سُفرة المالك...
+                </p>
               </div>
             </div>
           ) : mobileHandingOffUrl ? (
@@ -2606,7 +2813,7 @@ export function AuthSubscriptionModal({
               </div>
               <div className="space-y-1.5">
                 <h2 className="text-lg font-black text-white">
-                  {safeMobileRedirect
+                  {safeMobileRedirect || isMobileInline
                     ? "جاري ربط حسابك بتطبيق سُفرة المالك"
                     : "لديك جلسة نشطة — الذهاب للوحة التحكم"}
                 </h2>
@@ -2615,7 +2822,7 @@ export function AuthSubscriptionModal({
                 </p>
               </div>
               <div className="space-y-2.5 pt-1">
-                {safeMobileRedirect ? (
+                {safeMobileRedirect || isMobileInline ? (
                   <button
                     type="button"
                     disabled={mobileHandoffBusy}

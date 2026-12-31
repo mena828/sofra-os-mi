@@ -8,6 +8,7 @@ function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const mobileRedirect = searchParams.get("mobile_redirect") || undefined;
+  const mobileInline = searchParams.get("mobile_inline") === "1";
   return (
     <AuthSubscriptionModal
       isOpen={true}
@@ -16,6 +17,7 @@ function LoginPageContent() {
       initialPlan="growth"
       fullPage={true}
       mobileRedirect={mobileRedirect}
+      mobileInline={mobileInline}
     />
   );
 }
