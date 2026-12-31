@@ -30,7 +30,7 @@ interface VersionPayload {
 }
 
 export const PROJECT_START_DATE = "2026-12-23";
-const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.9.5";
+const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.9.6";
 const CURRENT_SHA = process.env.NEXT_PUBLIC_BUILD_SHA || "local";
 
 export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {

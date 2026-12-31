@@ -201,15 +201,16 @@ input[type="number"] {
 
 @keyframes sofraGridDrift {
   0% {
-    background-position: 0 0;
+    background-position: 0 0, 0 0, 0 0;
   }
   100% {
-    background-position: 48px 0;
+    background-position: 96px 0, 96px 0, 96px 0;
   }
 }
 
 .sofra-grid-drift {
-  animation: sofraGridDrift 28s linear infinite;
+  animation: sofraGridDrift 11s linear infinite;
+  will-change: background-position;
 }
 
 @media (prefers-reduced-motion: reduce) {

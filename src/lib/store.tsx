@@ -598,12 +598,21 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       .then((remote) => {
         if (remote?.found && remote?.state?.restaurant) {
           lastRemoteUpdatedRef.current = remote.updatedAt || "";
-          setIsAuthenticated(Boolean(remote.authenticated));
+          const authed = Boolean(remote.authenticated);
+          setIsAuthenticated(authed);
           setState(remote.state);
           try {
-            if (remote.state.restaurant.slug !== "nile-grill" && !urlMenuSlug && remote.authenticated) {
-              localStorage.setItem("sofra_active_slug", remote.state.restaurant.slug);
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+            if (remote.state.restaurant.slug !== "nile-grill" && !urlMenuSlug) {
+              if (authed) {
+                localStorage.setItem("sofra_active_slug", remote.state.restaurant.slug);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.state));
+              } else if (!explicitUrlSlug && savedActiveSlug) {
+                // Clear stale owner keys when the server session cookie is missing or expired
+                localStorage.removeItem("sofra_active_slug");
+                localStorage.removeItem("sofra_active_tenant_slug");
+                localStorage.removeItem("sofra_session_role");
+                localStorage.removeItem(STORAGE_KEY);
+              }
             }
           } catch {
             // ignore
@@ -2114,6 +2123,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data?.ok !== false) {
+          setIsAuthenticated(true);
           return true;
         }
       } catch {
@@ -2204,6 +2214,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         const prevSlug = localStorage.getItem("sofra_active_slug") || "";
         clearClientSessionKeys(prevSlug);
         setIsAuthenticated(false);
+        setState(initialPersistedState);
         fetch("/api/auth-restaurant", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2263,6 +2274,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
+    setIsAuthenticated(true);
     setSessionRevokedNotice(null);
     lastLocalWriteAtRef.current = Date.now();
     setState(nextState);

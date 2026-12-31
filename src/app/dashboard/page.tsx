@@ -279,6 +279,7 @@ export default function OwnerDashboardPage() {
     if (typeof window !== "undefined") {
       try {
         sessionStorage.removeItem("sofra_impersonate_slug");
+        sessionStorage.removeItem("sofra_switching_account");
         localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
         localStorage.removeItem("sofra_google_user_v1");
         localStorage.removeItem("sofra_google_access_token");
@@ -295,6 +296,9 @@ export default function OwnerDashboardPage() {
       } catch {
         // ignore
       }
+      setMobileDrawerOpen(false);
+      window.location.assign("/login");
+      return;
     }
     setMobileDrawerOpen(false);
     router.replace("/login");

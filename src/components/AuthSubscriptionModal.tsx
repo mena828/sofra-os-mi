@@ -169,33 +169,117 @@ export function AuthSubscriptionModal({
     slug: string;
     nameAr: string;
   } | null>(null);
+  const [suppressActiveSessionCard, setSuppressActiveSessionCard] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return sessionStorage.getItem("sofra_switching_account") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const navigateToDashboard = React.useCallback(
+    (targetSlug?: string) => {
+      try {
+        sessionStorage.removeItem("sofra_switching_account");
+        if (targetSlug && targetSlug !== "nile-grill") {
+          localStorage.setItem("sofra_active_slug", targetSlug);
+          localStorage.setItem("sofra_session_role", "owner");
+        }
+      } catch {
+        // ignore
+      }
+      setSuppressActiveSessionCard(true);
+      setActiveOwnerSession(null);
+      if (!fullPage) {
+        onClose();
+        router.replace("/dashboard");
+        return;
+      }
+      if (typeof window !== "undefined") {
+        window.location.assign("/dashboard");
+      } else {
+        router.replace("/dashboard");
+      }
+    },
+    [fullPage, onClose, router]
+  );
 
   React.useEffect(() => {
-    if (!fullPage || initialStep === "forgot") {
+    if (!fullPage || initialStep === "forgot" || suppressActiveSessionCard) {
       setActiveOwnerSession(null);
       return;
     }
+    if (!remoteSynced) return;
+
+    let cancelled = false;
+    const clearStaleOwnerKeys = () => {
+      try {
+        localStorage.removeItem("sofra_active_slug");
+        localStorage.removeItem("sofra_active_tenant_slug");
+        localStorage.removeItem("sofra_session_role");
+        localStorage.removeItem("sofra_os_state_v1");
+        localStorage.removeItem("sofra_google_user_v1");
+        localStorage.removeItem("sofra_google_access_token");
+      } catch {
+        // ignore
+      }
+    };
+
+    let candidateSlug = "";
     try {
       const storedSlug = localStorage.getItem("sofra_active_slug")?.trim() || "";
       const storedRole = localStorage.getItem("sofra_session_role")?.trim() || "";
-      const effectiveSlug =
-        isAuthenticated && remoteSynced && restaurant.slug && restaurant.slug !== "nile-grill"
-          ? restaurant.slug
-          : storedSlug && storedSlug !== "nile-grill" && storedRole === "owner"
-            ? storedSlug
-            : "";
-      if (effectiveSlug) {
-        setActiveOwnerSession({
-          slug: effectiveSlug,
-          nameAr: restaurant.nameAr && restaurant.slug === effectiveSlug ? restaurant.nameAr : effectiveSlug,
-        });
-      } else {
-        setActiveOwnerSession(null);
+      if (isAuthenticated && restaurant.slug && restaurant.slug !== "nile-grill") {
+        candidateSlug = restaurant.slug;
+      } else if (storedSlug && storedSlug !== "nile-grill" && storedRole === "owner") {
+        candidateSlug = storedSlug;
       }
     } catch {
-      setActiveOwnerSession(null);
+      candidateSlug = "";
     }
-  }, [fullPage, initialStep, isAuthenticated, remoteSynced, restaurant.slug, restaurant.nameAr]);
+
+    if (!candidateSlug) {
+      setActiveOwnerSession(null);
+      return;
+    }
+
+    fetch(`/api/tenant-sync?slug=${encodeURIComponent(candidateSlug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.found && data?.authenticated === true && data?.state?.restaurant?.slug) {
+          const confirmedSlug = String(data.state.restaurant.slug).trim();
+          const confirmedName = String(data.state.restaurant.nameAr || confirmedSlug);
+          try {
+            localStorage.setItem("sofra_active_slug", confirmedSlug);
+            localStorage.setItem("sofra_session_role", "owner");
+          } catch {
+            // ignore
+          }
+          setActiveOwnerSession({ slug: confirmedSlug, nameAr: confirmedName });
+        } else {
+          clearStaleOwnerKeys();
+          setActiveOwnerSession(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveOwnerSession(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    fullPage,
+    initialStep,
+    suppressActiveSessionCard,
+    isAuthenticated,
+    remoteSynced,
+    restaurant.slug,
+  ]);
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [step, setStep] = useState<"form" | "otp" | "payment" | "forgot">(initialStep);
@@ -308,6 +392,7 @@ export function AuthSubscriptionModal({
           switchRestaurantState(data.state);
           try {
             writeStaffLock(null);
+            localStorage.setItem("sofra_active_slug", data.state.restaurant.slug);
             localStorage.setItem("sofra_session_role", "owner");
             sessionStorage.setItem("sofra_welcome_intro", "1");
             sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
@@ -319,8 +404,7 @@ export function AuthSubscriptionModal({
           } catch {
             // ignore
           }
-          onClose();
-          router.replace("/dashboard");
+          navigateToDashboard(data.state.restaurant.slug);
           return;
         }
         if (res.status === 401) {
@@ -363,7 +447,7 @@ export function AuthSubscriptionModal({
         setGoogleLoading(false);
       }
     },
-    [billing, googleSession?.token, onClose, plan, router, switchRestaurantState]
+    [billing, googleSession?.token, navigateToDashboard, plan, switchRestaurantState]
   );
 
   const handleGoogleLoginRef = React.useRef(handleGoogleOwnerLogin);
@@ -643,6 +727,7 @@ export function AuthSubscriptionModal({
         switchRestaurantState(data.state);
         try {
           writeStaffLock(null);
+          localStorage.setItem("sofra_active_slug", data.state.restaurant.slug);
           localStorage.setItem("sofra_session_role", "owner");
           sessionStorage.setItem("sofra_welcome_intro", "1");
           sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
@@ -654,13 +739,7 @@ export function AuthSubscriptionModal({
         } catch {
           // ignore
         }
-        onClose();
-        router.replace("/dashboard");
-        setTimeout(() => {
-          if (typeof window !== "undefined" && window.location.pathname !== "/dashboard") {
-            window.location.assign("/dashboard");
-          }
-        }, 120);
+        navigateToDashboard(data.state.restaurant.slug);
       } catch {
         setFormError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
       } finally {
@@ -758,13 +837,7 @@ export function AuthSubscriptionModal({
         } catch {
           // ignore
         }
-        onClose();
-        router.replace("/dashboard");
-        setTimeout(() => {
-          if (typeof window !== "undefined" && window.location.pathname !== "/dashboard") {
-            window.location.assign("/dashboard");
-          }
-        }, 120);
+        navigateToDashboard(finalSlug);
       } else {
         setStep("payment");
       }
@@ -871,13 +944,7 @@ export function AuthSubscriptionModal({
         } catch {
           // ignore
         }
-        onClose();
-        router.replace("/dashboard");
-        setTimeout(() => {
-          if (typeof window !== "undefined" && window.location.pathname !== "/dashboard") {
-            window.location.assign("/dashboard");
-          }
-        }, 120);
+        navigateToDashboard(targetSlug);
       } else {
         setStep("payment");
       }
@@ -1090,14 +1157,14 @@ export function AuthSubscriptionModal({
       window.open(`https://wa.me/${DEV_WHATSAPP_INTL}?text=${encodeURIComponent(waText)}`, "_blank");
       try {
         writeStaffLock(null);
+        localStorage.setItem("sofra_active_slug", targetSlug);
         localStorage.setItem("sofra_session_role", "owner");
         sessionStorage.setItem("sofra_welcome_intro", "1");
         sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
       } catch {
         // ignore
       }
-      onClose();
-      router.replace("/dashboard");
+      navigateToDashboard(targetSlug);
     } finally {
       setPaySubmitting(false);
     }
@@ -2161,11 +2228,11 @@ export function AuthSubscriptionModal({
         {/* Animated Subtle Ambient Grid & Soft Gold Glow (matches /) */}
         <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
           <div
-            className="sofra-grid-drift absolute inset-0 opacity-[0.04]"
+            className="sofra-grid-drift absolute inset-0"
             style={{
               backgroundImage:
-                "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
-              backgroundSize: "48px 48px",
+                "linear-gradient(to right, rgba(255,255,255,0.065) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.055) 1px, transparent 1px), linear-gradient(to right, rgba(245,158,11,0.075) 1px, transparent 1px)",
+              backgroundSize: "48px 48px, 48px 48px, 96px 96px",
             }}
           />
           <div className="absolute -top-44 right-1/4 h-[480px] w-[480px] rounded-full bg-amber-500/12 blur-[140px]" />
@@ -2204,7 +2271,7 @@ export function AuthSubscriptionModal({
               <div className="space-y-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => router.replace("/dashboard")}
+                  onClick={() => navigateToDashboard(activeOwnerSession.slug)}
                   className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
                 >
                   الذهاب للوحة التحكم
@@ -2212,7 +2279,17 @@ export function AuthSubscriptionModal({
                 <button
                   type="button"
                   onClick={async () => {
+                    setSuppressActiveSessionCard(true);
+                    setActiveOwnerSession(null);
+                    setGoogleSession(null);
+                    setMode("login");
+                    setStep("form");
+                    setFormError(null);
                     try {
+                      sessionStorage.setItem("sofra_switching_account", "1");
+                      sessionStorage.removeItem("sofra_must_change_password");
+                      sessionStorage.removeItem("sofra_welcome_intro");
+                      sessionStorage.removeItem("sofra_impersonate_slug");
                       localStorage.removeItem("sofra_active_slug");
                       localStorage.removeItem("sofra_active_tenant_slug");
                       localStorage.removeItem("sofra_session_role");
@@ -2228,7 +2305,6 @@ export function AuthSubscriptionModal({
                     } catch {
                       // ignore
                     }
-                    setActiveOwnerSession(null);
                   }}
                   className="w-full rounded-2xl border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-zinc-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
                 >
