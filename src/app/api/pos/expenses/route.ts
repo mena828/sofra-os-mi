@@ -5,14 +5,35 @@ import {
   isSupabaseConfigured,
   listExpensesFromTable,
 } from "@/lib/supabaseRest";
-import { verifySessionToken } from "@/lib/security";
+import { verifySessionToken, verifyTerminalToken } from "@/lib/security";
+import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
+import { PairedTerminalRecord } from "@/lib/terminalPairing";
 
 const SLUG_RE = /^[a-z0-9-]{2,64}$/;
 
-function hasConflictingSessionCookie(req: NextRequest, targetSlug: string): boolean {
+interface TenantExpenseAuthState {
+  restaurant?: { is_demo?: boolean; sessionVersion?: number };
+  pairedTerminals?: PairedTerminalRecord[];
+}
+
+async function authorizeTenantExpenseCaller(
+  req: NextRequest,
+  slug: string,
+  state?: TenantExpenseAuthState | null
+): Promise<boolean> {
   const cookieHeader = req.headers.get("cookie");
-  if (!cookieHeader || !cookieHeader.includes("sofra_session=")) return false;
-  return !verifySessionToken(cookieHeader, targetSlug);
+  const serverVer = Number(state?.restaurant?.sessionVersion) || 1;
+  if (verifySessionToken(cookieHeader, slug, serverVer)) return true;
+  if (await isAuthorizedSuperAdmin(cookieHeader)) return true;
+  const termToken = req.headers.get("x-sofra-terminal-token");
+  const verifiedTerm = verifyTerminalToken(termToken, slug);
+  if (verifiedTerm && state) {
+    const pairedList = Array.isArray(state.pairedTerminals) ? state.pairedTerminals : [];
+    if (pairedList.some((t) => t.id === verifiedTerm.terminalId && !t.revoked)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function GET(req: NextRequest) {
@@ -23,15 +44,15 @@ export async function GET(req: NextRequest) {
   if (!SLUG_RE.test(slug) || slug === "__sofra_super_admin__") {
     return NextResponse.json({ ok: false, items: [], error: "Invalid tenant slug" }, { status: 400 });
   }
-  if (hasConflictingSessionCookie(req, slug)) {
-    return NextResponse.json({ ok: false, items: [], error: "Forbidden" }, { status: 403 });
-  }
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ ok: false, items: [] });
   }
-  const tenant = await fetchTenantState<{ restaurant?: { is_demo?: boolean } }>(slug);
+  const tenant = await fetchTenantState<TenantExpenseAuthState>(slug);
   if (!tenant?.state?.restaurant || tenant.state.restaurant.is_demo) {
     return NextResponse.json({ ok: true, items: [], demo: Boolean(tenant?.state?.restaurant?.is_demo) });
+  }
+  if (!(await authorizeTenantExpenseCaller(req, slug, tenant.state))) {
+    return NextResponse.json({ ok: false, items: [], error: "Unauthorized" }, { status: 401 });
   }
   const items = await listExpensesFromTable(slug, 100);
   return NextResponse.json({ ok: true, items });
@@ -62,9 +83,6 @@ export async function POST(req: NextRequest) {
     if (!SLUG_RE.test(slug) || slug === "__sofra_super_admin__") {
       return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح." }, { status: 400 });
     }
-    if (hasConflictingSessionCookie(req, slug)) {
-      return NextResponse.json({ ok: false, error: "غير مصرح لهذا المطعم." }, { status: 403 });
-    }
     const amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
       return NextResponse.json({ ok: false, error: "المبلغ يجب أن يكون بين 1 و 1,000,000 ج.م." }, { status: 400 });
@@ -73,9 +91,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, configured: false });
     }
 
-    const tenant = await fetchTenantState<{ restaurant?: { is_demo?: boolean } }>(slug);
+    const tenant = await fetchTenantState<TenantExpenseAuthState>(slug);
     if (!tenant?.state?.restaurant || tenant.state.restaurant.is_demo) {
       return NextResponse.json({ ok: true, skippedDemo: true });
+    }
+    if (!(await authorizeTenantExpenseCaller(req, slug, tenant.state))) {
+      return NextResponse.json({ ok: false, error: "غير مصرح لهذا المطعم." }, { status: 401 });
     }
 
     const ok = await insertExpenseInTable({

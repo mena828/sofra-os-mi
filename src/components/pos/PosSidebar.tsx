@@ -63,10 +63,11 @@ const NAV_ITEMS: Array<{
   labelAr: string;
   labelEn: string;
   icon: React.ComponentType<{ className?: string }>;
+  shortcut?: string;
 }> = [
-  { id: "cashier", labelAr: "الكاشير", labelEn: "Cashier", icon: LayoutGrid },
-  { id: "incoming", labelAr: "الطلبات الواردة", labelEn: "Incoming", icon: BellRing },
-  { id: "tables", labelAr: "الطاولات", labelEn: "Tables", icon: Utensils },
+  { id: "cashier", labelAr: "الكاشير", labelEn: "Cashier", icon: LayoutGrid, shortcut: "F2" },
+  { id: "incoming", labelAr: "الطلبات الواردة", labelEn: "Incoming", icon: BellRing, shortcut: "F4" },
+  { id: "tables", labelAr: "الطاولات", labelEn: "Tables", icon: Utensils, shortcut: "F6" },
   { id: "delivery", labelAr: "الدليفري", labelEn: "Delivery", icon: Bike },
   { id: "drawer", labelAr: "الصندوق والمصروفات", labelEn: "Drawer & Expenses", icon: Wallet },
   { id: "rooms", labelAr: "الغرف بالساعة", labelEn: "Hourly Rooms", icon: Clock },
@@ -199,6 +200,11 @@ export function PosSidebar({
             {showLabel && (
               <span className="flex-1 text-xs font-extrabold truncate">{label}</span>
             )}
+            {item.shortcut && !isMobileDrawer && !collapsed && (
+              <kbd className="hidden md:inline-flex shrink-0 items-center rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9px] font-bold text-zinc-400">
+                {item.shortcut}
+              </kbd>
+            )}
             {badge && showLabel && (
               <span
                 className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums ${badge.tone}`}
@@ -226,11 +232,15 @@ export function PosSidebar({
   );
 
   const renderPrefsFooter = (isMobileDrawer: boolean) => {
-    if (!onToggleTheme || !onToggleLang) return null;
     const showFull = isMobileDrawer || !collapsed;
     return (
-      <div className="border-t border-white/10 p-2.5">
-        {showFull ? (
+      <div className="border-t border-white/10 p-2.5 space-y-2">
+        {!isMobileDrawer && !collapsed && (
+          <p className="hidden md:block text-center text-[10px] font-bold text-zinc-400 tracking-tight">
+            {isEn ? "Nav: ↑ ↓ | Search: Ctrl+K" : "تنقل: ↑ ↓ | بحث: Ctrl+K"}
+          </p>
+        )}
+        {onToggleTheme && onToggleLang && (showFull ? (
           <UiPrefsToggles
             theme={theme}
             lang={lang}
@@ -259,7 +269,7 @@ export function PosSidebar({
               {isEn ? "AR" : "EN"}
             </button>
           </div>
-        )}
+        ))}
       </div>
     );
   };

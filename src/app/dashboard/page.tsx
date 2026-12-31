@@ -4366,33 +4366,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateRestaurant({
-                          auditWatermarkOnReprint: restaurant.auditWatermarkOnReprint === false,
-                        })
-                      }
-                      className={`w-full flex items-center justify-between rounded-2xl border p-3 text-right transition ${
-                        restaurant.auditWatermarkOnReprint !== false
-                          ? "border-amber-500/40 bg-amber-500/10"
-                          : "border-white/10 bg-white/[0.02]"
-                      }`}
+                    <div
+                      className="w-full flex items-center justify-between rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-right"
                     >
                       <div>
-                        <p className="text-xs font-bold text-white">ختم «نسخة مكررة» عند إعادة الطباعة</p>
-                        <p className="text-[10px] text-zinc-400">يظهر داخل البون المطبوع عند تفعيل التدقيق</p>
+                        <p className="text-xs font-bold text-white">ختم «*** إعادة طباعة — نسخة #N ***»</p>
+                        <p className="text-[10px] text-zinc-400">مفعل إلزامياً ولا يمكن تعطيله لحماية الصندوق ومنع التلاعب</p>
                       </div>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                          restaurant.auditWatermarkOnReprint !== false
-                            ? "bg-amber-500/25 text-amber-300"
-                            : "bg-zinc-800 text-zinc-400"
-                        }`}
-                      >
-                        {restaurant.auditWatermarkOnReprint !== false ? "مفعل" : "معطل"}
+                      <span className="rounded-full px-2.5 py-0.5 text-[10px] font-black bg-amber-500/25 text-amber-300 shrink-0">
+                        إلزامي 🔒
                       </span>
-                    </button>
+                    </div>
                   </div>
                 </div>
               </div>

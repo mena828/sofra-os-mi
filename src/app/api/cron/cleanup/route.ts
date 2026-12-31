@@ -8,6 +8,7 @@ import {
   upsertDailyShiftSummariesTable,
   upsertTenantState,
 } from "@/lib/supabaseRest";
+import { safeTimingEqual } from "@/lib/security";
 import { DailyShiftSummary, normalizePlanTier } from "@/lib/types";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
@@ -73,7 +74,9 @@ export async function GET(req: Request) {
 
   const authHeader = req.headers.get("authorization") || "";
   const secretHeader = req.headers.get("x-cron-secret") || "";
-  if (authHeader !== `Bearer ${cronSecret}` && secretHeader !== cronSecret) {
+  const bearerOk = safeTimingEqual(authHeader, `Bearer ${cronSecret}`);
+  const headerOk = safeTimingEqual(secretHeader, cronSecret);
+  if (!bearerOk && !headerOk) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 

@@ -157,11 +157,20 @@ export function renderReceiptCanvas(
   const rc = restaurant.receiptConfig;
   const showPrices = rc?.showPricesOnCustomerCopy !== false;
   const printKitchen = rc?.printKitchenCopy !== false;
+  const alreadyPrinted = Boolean(order.printedAt || (order.printCount || 0) >= 1);
   const isDuplicate = Boolean(options.isDuplicate);
-  const copyNumber =
-    options.copyNumber ||
-    (isDuplicate ? Math.max(2, (order.printCount || order.reprintCount || 1) + 1) : order.printCount || 1);
-  const showReprintStamp = isDuplicate || copyNumber >= 2;
+  const showReprintStamp =
+    alreadyPrinted ||
+    isDuplicate ||
+    (typeof options.copyNumber === "number" && options.copyNumber >= 2);
+  const copyNumber = showReprintStamp
+    ? Math.max(
+        2,
+        typeof options.copyNumber === "number" && options.copyNumber >= 2
+          ? options.copyNumber
+          : (order.printCount || order.reprintCount || 1) + 1
+      )
+    : 1;
   const reprintTimeStr = new Date().toLocaleTimeString("ar-EG", {
     hour: "2-digit",
     minute: "2-digit",

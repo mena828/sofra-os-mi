@@ -1854,24 +1854,30 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       meta?: { actorName?: string; transport?: string; copyType?: "customer" | "kitchen" | "both" }
     ) => {
       const nowTs = Date.now();
-      commitState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) => {
+      commitState((prev) => {
+        const target = prev.orders.find((o) => o.id === orderId);
+        if (!target) return prev;
+        const wasPrinted = Boolean(target.printedAt || (target.printCount || 0) >= 1);
+        const nextPrintCount = wasPrinted
+          ? Math.max(2, (target.printCount || 1) + 1)
+          : 1;
+        const isForcedReprint = wasPrinted || Boolean(isDuplicate) || nextPrintCount >= 2;
+        const copyType = meta?.copyType || "both";
+        const nextKitchenCount =
+          copyType === "customer"
+            ? target.kitchenPrintCount || 0
+            : (target.kitchenPrintCount || (wasPrinted ? 1 : 0)) + 1;
+        const actor = meta?.actorName || prev.shift?.cashierName || "الكاشير";
+        const transport = meta?.transport || "system";
+        const historyEntry = {
+          copyType,
+          copyNumber: nextPrintCount,
+          at: nowTs,
+          actorName: actor,
+          transport,
+        };
+        const nextOrders = prev.orders.map((o) => {
           if (o.id !== orderId) return o;
-          const wasPrinted = Boolean(o.printedAt);
-          const nextPrintCount = (o.printCount || (wasPrinted ? 1 : 0)) + 1;
-          const copyType = meta?.copyType || "both";
-          const nextKitchenCount =
-            copyType === "customer"
-              ? o.kitchenPrintCount || 0
-              : (o.kitchenPrintCount || (wasPrinted ? 1 : 0)) + 1;
-          const historyEntry = {
-            copyType,
-            copyNumber: nextPrintCount,
-            at: nowTs,
-            actorName: meta?.actorName || prev.shift?.cashierName || "الكاشير",
-            transport: meta?.transport || "system",
-          };
           return {
             ...o,
             items:
@@ -1882,10 +1888,32 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             printCount: nextPrintCount,
             kitchenPrintCount: nextKitchenCount,
             printHistory: [...(o.printHistory || []), historyEntry].slice(-25),
-            ...(isDuplicate || wasPrinted ? { reprintCount: (o.reprintCount || 0) + 1 } : {}),
+            ...(isForcedReprint ? { reprintCount: (o.reprintCount || 0) + 1 } : {}),
           };
-        }),
-      }));
+        });
+        const nextAuditLogs = isForcedReprint
+          ? [
+              {
+                id: `aud-reprint-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
+                action: "reprint" as const,
+                orderId: target.id,
+                orderNumber: target.orderNumber,
+                tableNumber: target.tableNumber,
+                detail: `*** إعادة طباعة — نسخة #${nextPrintCount} *** (${transport})`,
+                reason: `إعادة طباعة بون — نسخة #${nextPrintCount}`,
+                actorName: actor,
+                approvedBy: "cashier" as const,
+                at: nowTs,
+              },
+              ...(prev.auditLogs || []),
+            ].slice(0, 200)
+          : prev.auditLogs;
+        return {
+          ...prev,
+          orders: nextOrders,
+          auditLogs: nextAuditLogs,
+        };
+      });
     },
     [commitState]
   );

@@ -70,10 +70,17 @@ export function ThermalReceipt80mm({
     month: "2-digit",
   });
 
-  const effectiveCopyNo =
-    copyNumber ||
-    (isDuplicate ? Math.max(2, (order.printCount || order.reprintCount || 1) + 1) : order.printCount || 1);
-  const showReprintStamp = isDuplicate || effectiveCopyNo >= 2;
+  const alreadyPrinted = Boolean(order.printedAt || (order.printCount || 0) >= 1);
+  const showReprintStamp =
+    alreadyPrinted || isDuplicate || (typeof copyNumber === "number" && copyNumber >= 2);
+  const effectiveCopyNo = showReprintStamp
+    ? Math.max(
+        2,
+        typeof copyNumber === "number" && copyNumber >= 2
+          ? copyNumber
+          : (order.printCount || order.reprintCount || 1) + 1
+      )
+    : 1;
   const reprintTimeStr = new Date().toLocaleTimeString("ar-EG", {
     hour: "2-digit",
     minute: "2-digit",

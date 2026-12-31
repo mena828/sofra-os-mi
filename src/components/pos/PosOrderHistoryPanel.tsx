@@ -191,7 +191,11 @@ export function PosOrderHistoryPanel({
                             className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition"
                           >
                             <Printer className="h-3.5 w-3.5" />
-                            <span>إعادة طباعة</span>
+                            <span>
+                              {o.printedAt || (o.printCount || 0) >= 1
+                                ? `إعادة طباعة #${Math.max(2, (o.printCount || 1) + 1)}`
+                                : "طباعة البون الآن"}
+                            </span>
                           </button>
                         </div>
                       </td>
@@ -267,7 +271,11 @@ export function PosOrderHistoryPanel({
                         className="min-h-[34px] flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 disabled:opacity-40"
                       >
                         <Printer className="h-3 w-3" />
-                        <span>طباعة</span>
+                        <span>
+                          {o.printedAt || (o.printCount || 0) >= 1
+                            ? `إعادة #${Math.max(2, (o.printCount || 1) + 1)}`
+                            : "طباعة البون الآن"}
+                        </span>
                       </button>
                     </div>
                   </div>

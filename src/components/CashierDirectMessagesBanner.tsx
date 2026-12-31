@@ -115,7 +115,7 @@ export function CashierDirectMessagesBanner({
       {conflictNotice && (
         <div
           dir="rtl"
-          className="print:hidden fixed top-16 left-1/2 -translate-x-1/2 z-[95] max-w-md w-[92%] rounded-2xl border border-amber-400/50 bg-[#191408]/95 backdrop-blur-xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs text-amber-200"
+          className="print:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[95] max-w-md w-[92%] rounded-2xl border border-amber-400/50 bg-[#191408]/95 backdrop-blur-xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 text-xs text-amber-200"
         >
           <div className="flex items-center gap-2 font-bold">
             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />

@@ -419,11 +419,22 @@ export async function POST(req: Request) {
 
     // 6. UNPAIR verification (Manager PIN required before wiping local token)
     if (action === "unpair-verify") {
+      const ip = extractRequestTelemetry(req).ip || "unknown";
       const rawToken = (body.token || headerTermToken || "").trim();
       const slug = (body.slug || "").trim().toLowerCase();
       const pin = (body.managerPin || "").trim();
       if (!slug || !pin) {
         return NextResponse.json({ ok: false, error: "أدخل رمز المدير أولاً" }, { status: 400 });
+      }
+      const unpairRl = checkMultiWindowRateLimit([
+        { key: `unpair:ip:min:${ip}`, windowMs: 60_000, maxRequests: 8 },
+        { key: `unpair:slug:15m:${slug}`, windowMs: 15 * 60_000, maxRequests: 20 },
+      ]);
+      if (!unpairRl.allowed) {
+        return NextResponse.json(
+          { ok: false, error: `محاولات كثيرة — انتظر ${unpairRl.retryAfterSec} ثانية` },
+          { status: 429, headers: { "Retry-After": String(unpairRl.retryAfterSec) } }
+        );
       }
       if (slug === "nile-grill") {
         if (pin !== "202600") {
@@ -590,6 +601,7 @@ export async function POST(req: Request) {
 
     // 8. VERIFY temporary Manager Mode (PIN + Gmail OTP)
     if (action === "verify-manager-elevation") {
+      const ip = extractRequestTelemetry(req).ip || "unknown";
       const slug = (body.slug || "").trim().toLowerCase();
       const rawToken = (body.token || headerTermToken || "").trim();
       const pin = (body.managerPin || "").trim();
@@ -599,6 +611,16 @@ export async function POST(req: Request) {
 
       if (!slug || !pin || !/^\d{6}$/.test(otpCode) || !otpToken || !expiresAt) {
         return NextResponse.json({ ok: false, error: "بيانات التحقق غير مكتملة" }, { status: 400 });
+      }
+      const elevRl = checkMultiWindowRateLimit([
+        { key: `mgr-elev:ip:min:${ip}`, windowMs: 60_000, maxRequests: 6 },
+        { key: `mgr-elev:slug:15m:${slug}`, windowMs: 15 * 60_000, maxRequests: 15 },
+      ]);
+      if (!elevRl.allowed) {
+        return NextResponse.json(
+          { ok: false, error: `محاولات كثيرة — انتظر ${elevRl.retryAfterSec} ثانية` },
+          { status: 429, headers: { "Retry-After": String(elevRl.retryAfterSec) } }
+        );
       }
       if (Date.now() > expiresAt) {
         return NextResponse.json(

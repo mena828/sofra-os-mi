@@ -206,8 +206,18 @@ export function verifyTerminalToken(
 }
 
 /**
+ * Constant-time string equality comparison using SHA-256 digests so length never leaks.
+ */
+export function safeTimingEqual(a: string, b: string): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const ha = crypto.createHash("sha256").update(a).digest();
+  const hb = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+/**
  * Strip sensitive credentials before returning tenant state over public GET sync.
- * When `isOwnerOrAdmin` is false, also strips PII (ownerEmail, ownerPhone, PINs).
+ * When `isOwnerOrAdmin` is false, also strips PII (ownerEmail, ownerPhone, PINs, private logs).
  */
 export function sanitizeTenantState<T extends Record<string, unknown>>(
   state: T,
@@ -223,12 +233,21 @@ export function sanitizeTenantState<T extends Record<string, unknown>>(
   delete clone.terminalPairingCodes;
   if (!isOwnerOrAdmin) {
     delete clone.pushSubscriptions;
-  }
-  if (!isOwnerOrAdmin && isPairedTerminal) {
-    // Do not expose list of all paired terminals or owner secrets to a single terminal device
     delete clone.pairedTerminals;
   }
   if (!isOwnerOrAdmin && !isPairedTerminal) {
+    // Strip all private operational logs, expenses, shift history, staff names & messages from public guest fetches (/m/[slug])
+    delete clone.shiftTimeline;
+    delete clone.auditLogs;
+    delete clone.deviceSessions;
+    delete clone.cashierMessages;
+    delete clone.dailyShiftSummaries;
+    delete clone.cancellationRequests;
+    delete clone.staffAccounts;
+    if (clone.shift && typeof clone.shift === "object") {
+      const sh = clone.shift as Record<string, unknown>;
+      clone.shift = { isOpen: Boolean(sh.isOpen) };
+    }
     // Redact table session PINs for other guests unless caller owns the session via client_order_id
     const ordersArr = Array.isArray(clone.orders) ? (clone.orders as Array<Record<string, unknown>>) : [];
     const allowedSessionIds = new Set<string>();

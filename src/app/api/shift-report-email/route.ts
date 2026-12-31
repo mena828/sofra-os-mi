@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { fetchTenantState, isSupabaseConfigured } from "@/lib/supabaseRest";
 import { sendSofraEmail } from "@/lib/mailer";
+import { verifySessionToken, verifyTerminalToken } from "@/lib/security";
+import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
+import { checkMultiWindowRateLimit } from "@/lib/rateLimit";
+import { extractRequestTelemetry } from "@/lib/requestTelemetry";
+import { PairedTerminalRecord } from "@/lib/terminalPairing";
 import { ShiftExpense, ShiftHandoverRecord } from "@/lib/types";
 
 const SLUG_RE = /^[a-z0-9-]{2,64}$/;
@@ -11,8 +16,10 @@ interface TenantDoc {
     nameAr?: string;
     ownerEmail?: string;
     ownerName?: string;
+    sessionVersion?: number;
     is_demo?: boolean;
   };
+  pairedTerminals?: PairedTerminalRecord[];
 }
 
 function escapeHtml(raw: string): string {
@@ -54,10 +61,42 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, skipped: true, reason: "db_not_configured" });
     }
 
+    if (slug === "__sofra_super_admin__") {
+      return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+    }
+
+    const ip = extractRequestTelemetry(req).ip || "unknown";
+    const rl = checkMultiWindowRateLimit([
+      { key: `shift-mail:ip:${ip}`, windowMs: 15 * 60_000, maxRequests: 15 },
+      { key: `shift-mail:slug:${slug}`, windowMs: 15 * 60_000, maxRequests: 10 },
+    ]);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { ok: false, error: "تم تجاوز الحد المسموح لإرسال التقارير" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const tenant = await fetchTenantState<TenantDoc>(slug);
     const rest = tenant?.state?.restaurant;
     if (!rest || rest.is_demo) {
       return NextResponse.json({ ok: true, skipped: true, reason: "demo_or_missing" });
+    }
+
+    const cookieHeader = req.headers.get("cookie");
+    const serverVer = Number(rest.sessionVersion) || 1;
+    const isOwner = verifySessionToken(cookieHeader, slug, serverVer);
+    const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
+    const termToken = req.headers.get("x-sofra-terminal-token");
+    const verifiedTerm = !isOwner && !isAdmin ? verifyTerminalToken(termToken, slug) : null;
+    const pairedList = Array.isArray(tenant?.state?.pairedTerminals)
+      ? tenant!.state.pairedTerminals!
+      : [];
+    const isActiveTerminal = Boolean(
+      verifiedTerm && pairedList.some((t) => t.id === verifiedTerm.terminalId && !t.revoked)
+    );
+    if (!isOwner && !isAdmin && !isActiveTerminal) {
+      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
     const toEmail = String(rest.ownerEmail || "").trim();

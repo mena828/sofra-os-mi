@@ -20,6 +20,8 @@ import { sendCorporateWelcomeEmail } from "@/lib/welcomeEmail";
 import { PairedTerminalRecord } from "@/lib/terminalPairing";
 import { formatPlanDisplayName } from "@/lib/types";
 import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
+import { checkMultiWindowRateLimit } from "@/lib/rateLimit";
+import { extractRequestTelemetry } from "@/lib/requestTelemetry";
 import { sendWebPushToSubscriptions } from "@/lib/webPush";
 import {
   CashierDirectMessage,
@@ -400,10 +402,14 @@ async function fireCustomerEventWebPush(
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const slug = searchParams.get("slug") || "nile-grill";
+  const slug = (searchParams.get("slug") || "nile-grill").trim().toLowerCase();
   const since = searchParams.get("since") || "";
   const actionParam = searchParams.get("action") || "";
   const ownerOrderKey = (searchParams.get("ownerOrderKey") || "").trim();
+
+  if (slug === "__sofra_super_admin__" || !SLUG_RE.test(slug)) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
 
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ configured: false, found: false });
@@ -494,6 +500,7 @@ export async function POST(req: Request) {
       state,
       action,
       online,
+      terminalToken,
       expectedUpdatedAt,
       deviceSessionId,
       deviceLabel,
@@ -512,6 +519,7 @@ export async function POST(req: Request) {
       state?: unknown;
       action?: string;
       online?: boolean;
+      terminalToken?: string;
       expectedUpdatedAt?: string;
       deviceSessionId?: string;
       deviceLabel?: string;
@@ -526,8 +534,8 @@ export async function POST(req: Request) {
       deleteSessionId?: string;
       deleteAllRevoked?: boolean;
     };
-    if (!slug) {
-      return NextResponse.json({ error: "Missing slug" }, { status: 400 });
+    if (!slug || !SLUG_RE.test(slug)) {
+      return NextResponse.json({ error: "Invalid or missing slug" }, { status: 400 });
     }
     // Never allow public tenant-sync to overwrite the shared demo or super-admin row
     const incomingDemo = Boolean((state as { restaurant?: { is_demo?: boolean } })?.restaurant?.is_demo);
@@ -538,8 +546,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: false, ok: false });
     }
 
+    const cookieHeader = req.headers.get("cookie");
+    const rawTermToken = req.headers.get("x-sofra-terminal-token") || terminalToken || null;
+
     if (action === "heartbeat") {
-      const existing = await fetchTenantState<Record<string, unknown>>(slug);
+      const existing = await fetchTenantState<TenantSyncState>(slug);
       if (!existing?.state || typeof existing.state !== "object") {
         return NextResponse.json({ configured: true, ok: false });
       }
@@ -547,6 +558,17 @@ export async function POST(req: Request) {
         existing.state.restaurant && typeof existing.state.restaurant === "object"
           ? (existing.state.restaurant as Record<string, unknown>)
           : {};
+      const hbServerVer = Number(existingRest.sessionVersion) || 1;
+      const hbOwner = verifySessionToken(cookieHeader, slug, hbServerVer);
+      const hbAdmin = hbOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
+      const hbTerm = !hbOwner && !hbAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
+      const hbPaired = Array.isArray((existing.state as { pairedTerminals?: PairedTerminalRecord[] }).pairedTerminals)
+        ? ((existing.state as { pairedTerminals?: PairedTerminalRecord[] }).pairedTerminals as PairedTerminalRecord[])
+        : [];
+      const hbActiveTerm = Boolean(hbTerm && hbPaired.some((t) => t.id === hbTerm.terminalId && !t.revoked));
+      if (!hbOwner && !hbAdmin && !hbActiveTerm) {
+        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
       const now = Date.now();
       const nextRest: Record<string, unknown> = {
         ...existingRest,
@@ -565,10 +587,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: true, ok, ts: now });
     }
 
-    const cookieHeader = req.headers.get("cookie");
     const isOwner = verifySessionToken(cookieHeader, slug);
     const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
-    const rawTermToken = req.headers.get("x-sofra-terminal-token");
     const verifiedTermHeader = !isOwner && !isAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
     const isAuthenticated = isOwner || isAdmin;
 
@@ -857,6 +877,16 @@ export async function POST(req: Request) {
 
     // Case 2: Unauthenticated / Public Customer Caller (QR menu /m/[slug])
     if (!isAuthenticated && !isActivePairedTerminal) {
+      const pubIp = extractRequestTelemetry(req).ip || "unknown";
+      const pubRl = checkMultiWindowRateLimit([
+        { key: `sync-pub:ip:min:${pubIp}`, windowMs: 60_000, maxRequests: 35 },
+      ]);
+      if (!pubRl.allowed) {
+        return NextResponse.json(
+          { ok: false, error: "تم تجاوز الحد المسموح للطلبات — حاول بعد ثوانٍ" },
+          { status: 429, headers: { "Retry-After": String(pubRl.retryAfterSec) } }
+        );
+      }
       if (hasProtectedFieldTampering(existing.state, incoming)) {
         return NextResponse.json(
           { ok: false, error: "غير مصرح بتعديل بيانات المطعم أو المنيو بدون تسجيل دخول" },

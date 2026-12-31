@@ -131,7 +131,7 @@ export interface OrderSplitPayment {
 
 export interface AuditLogRecord {
   id: string;
-  action: "item_void" | "item_edit" | "table_merge" | "bill_split" | "room_settle";
+  action: "item_void" | "item_edit" | "table_merge" | "bill_split" | "room_settle" | "reprint";
   orderId?: string;
   orderNumber?: number;
   tableNumber?: number;

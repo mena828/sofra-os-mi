@@ -9,6 +9,7 @@ import {
   upsertTenantState,
 } from "@/lib/supabaseRest";
 import { deleteCloudinaryAsset, extractCloudinaryPublicId } from "@/lib/cloudinary";
+import { safeTimingEqual } from "@/lib/security";
 import { BillingRequest, BillingRequestMeta } from "@/lib/superAdminTypes";
 
 const ADMIN_ROW_SLUG = "__sofra_super_admin__";
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
     );
   }
   const authHeader = req.headers.get("authorization") || "";
-  if (authHeader !== `Bearer ${cronSecret}`) {
+  if (!safeTimingEqual(authHeader, `Bearer ${cronSecret}`)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
   if (!isSupabaseConfigured()) {

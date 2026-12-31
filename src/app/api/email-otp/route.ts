@@ -21,7 +21,16 @@ function signOtp(email: string, code: string, expiresAt: number): string {
     .digest("hex");
 }
 
+function escapeHtml(raw: string): string {
+  return String(raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function buildOtpEmailHtml(code: string, restaurantName: string) {
+  const safeName = escapeHtml(restaurantName || "مطعمك");
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <body style="margin:0;padding:24px;background-color:#05070b;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#f4f4f5;">
@@ -36,7 +45,7 @@ function buildOtpEmailHtml(code: string, restaurantName: string) {
 
     <div style="padding:26px 24px;text-align:center;">
       <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#e4e4f5;">
-        أهلاً بك في <b>سُفرة</b>! لإكمال تسجيل مطعم <b>«${restaurantName || "مطعمك"}»</b> وحماية حسابك، أدخل كود التحقق التالي (صالح لمدة 10 دقائق):
+        أهلاً بك في <b>سُفرة</b>! لإكمال تسجيل مطعم <b>«${safeName}»</b> وحماية حسابك، أدخل كود التحقق التالي (صالح لمدة 10 دقائق):
       </p>
 
       <div style="display:inline-block;padding:16px 32px;border-radius:16px;border:1px solid #fbbf24;background-color:#07090e;font-family:monospace;font-size:32px;font-weight:900;letter-spacing:10px;color:#fbbf24;">
@@ -106,11 +115,28 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, token, expiresAt });
       }
 
-      // Fallback when no email provider is configured yet
-      return NextResponse.json({ ok: true, token, expiresAt, demoCode: code });
+      // Fallback when no email provider is configured yet (dev only — never leak OTP in production)
+      if (process.env.NODE_ENV !== "production") {
+        return NextResponse.json({ ok: true, token, expiresAt, demoCode: code });
+      }
+      return NextResponse.json(
+        { ok: false, error: "تعذر إرسال كود التحقق حالياً — حاول لاحقاً" },
+        { status: 502 }
+      );
     }
 
     if (body.action === "verify") {
+      const ip = extractRequestTelemetry(req).ip || "unknown";
+      const vrl = checkMultiWindowRateLimit([
+        { key: `otp-verify:ip:min:${ip}`, windowMs: 60_000, maxRequests: 10 },
+        { key: `otp-verify:email:15m:${cleanEmail}`, windowMs: 15 * 60_000, maxRequests: 15 },
+      ]);
+      if (!vrl.allowed) {
+        return NextResponse.json(
+          { ok: false, rateLimited: true, error: `محاولات كثيرة — انتظر ${vrl.retryAfterSec} ثانية` },
+          { status: 429, headers: { "Retry-After": String(vrl.retryAfterSec) } }
+        );
+      }
       const cleanCode = (body.code || "").trim();
       if (!/^\d{6}$/.test(cleanCode) || !body.token || !body.expiresAt) {
         return NextResponse.json({ ok: false, error: "أدخل كود التحقق المكون من 6 أرقام" }, { status: 400 });

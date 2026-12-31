@@ -5,10 +5,14 @@ import {
   isSupabaseConfigured,
   upsertTenantState,
 } from "@/lib/supabaseRest";
-import { verifyAdminSessionToken, verifySessionToken } from "@/lib/security";
+import { verifySessionToken } from "@/lib/security";
+import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
+import { checkMultiWindowRateLimit } from "@/lib/rateLimit";
+import { extractRequestTelemetry } from "@/lib/requestTelemetry";
 import { publishRealtimeConfigEvent } from "@/lib/realtimeBus";
 import { PosApprovalCodeRecord, ShiftTimelineEvent } from "@/lib/types";
 
+const SLUG_RE = /^[a-z0-9-]{2,64}$/;
 const CODE_TTL_MS = 120 * 1000; // 2 minutes
 
 function hashApprovalCode(salt: string, code: string): string {
@@ -30,10 +34,13 @@ export async function POST(req: Request) {
       createdBy?: string;
     };
 
-    const slug = (body.slug || "").trim();
+    const slug = (body.slug || "").trim().toLowerCase();
     const action = body.action;
     if (!slug || !action) {
       return NextResponse.json({ ok: false, error: "بيانات ناقصة" }, { status: 400 });
+    }
+    if (!SLUG_RE.test(slug) || slug === "__sofra_super_admin__") {
+      return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
     }
 
     if (slug === "nile-grill") {
@@ -65,8 +72,7 @@ export async function POST(req: Request) {
     if (action === "generate") {
       const cookieHeader = req.headers.get("cookie");
       const isOwner = verifySessionToken(cookieHeader, slug);
-      const adminUsername = (process.env.ADMIN_USERNAME || "admin").trim();
-      const isSuperAdmin = verifyAdminSessionToken(cookieHeader, adminUsername);
+      const isSuperAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
 
       if (!isOwner && !isSuperAdmin) {
         return NextResponse.json(
@@ -109,6 +115,20 @@ export async function POST(req: Request) {
     }
 
     if (action === "verify") {
+      const ip = extractRequestTelemetry(req).ip || "unknown";
+      const rl = checkMultiWindowRateLimit([
+        { key: `pos-appr:ip:min:${ip}`, windowMs: 60_000, maxRequests: 5 },
+        { key: `pos-appr:slug:15m:${slug}`, windowMs: 15 * 60_000, maxRequests: 15 },
+      ]);
+      if (!rl.allowed) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `تم تجاوز الحد المسموح لمحاولات كود الموافقة — انتظر ${rl.retryAfterSec} ثانية`,
+          },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        );
+      }
       const entered = (body.code || "").trim();
       if (!/^\d{4}$/.test(entered)) {
         return NextResponse.json(
