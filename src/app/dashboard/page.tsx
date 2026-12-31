@@ -365,12 +365,50 @@ export default function OwnerDashboardPage() {
     hasVerifiedImpersonation ||
     (isAuthenticated && !pairedTerminalOnDevice);
 
+  const postToNativeShell = (payload: {
+    type: "SOFRA_LOGOUT" | "SOFRA_SWITCH_ACCOUNT";
+    reason?: string;
+  }): boolean => {
+    if (typeof window === "undefined") return false;
+    const rn = (window as unknown as {
+      ReactNativeWebView?: { postMessage?: (msg: string) => void };
+    }).ReactNativeWebView;
+    if (rn && typeof rn.postMessage === "function") {
+      try {
+        rn.postMessage(JSON.stringify(payload));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const isMobileAppShell = (): boolean => {
+    if (typeof window === "undefined") return false;
+    const rn = (window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView;
+    if (Boolean(rn)) return true;
+    if (typeof navigator !== "undefined" && navigator.userAgent?.includes("SofraOwnerApp")) {
+      return true;
+    }
+    try {
+      return new URLSearchParams(window.location.search).get("mobile_app") === "1";
+    } catch {
+      return false;
+    }
+  };
+
   useEffect(() => {
     if (!hydrated || !remoteSynced) return;
     if (!isAuthorizedDashboard) {
       const term = readTerminalToken();
       if (term && !isExplicitDemoUrl) {
         router.replace(`/${getTerminalPrimaryScreen(term)}?slug=${encodeURIComponent(term.slug)}&access=pin`);
+      } else if (
+        isMobileAppShell() &&
+        postToNativeShell({ type: "SOFRA_LOGOUT", reason: "session_expired" })
+      ) {
+        return;
       } else {
         router.replace("/login");
       }
@@ -399,6 +437,9 @@ export default function OwnerDashboardPage() {
         // ignore
       }
       setMobileDrawerOpen(false);
+      if (isMobileAppShell() && postToNativeShell({ type: "SOFRA_LOGOUT" })) {
+        return;
+      }
       window.location.assign("/login");
       return;
     }
