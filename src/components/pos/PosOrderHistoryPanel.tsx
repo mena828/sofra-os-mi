@@ -41,7 +41,7 @@ export function PosOrderHistoryPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#121621] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11141B] p-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400">
             <History className="h-5 w-5" />
@@ -60,7 +60,7 @@ export function PosOrderHistoryPanel({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث برقم الفاتورة أو العميل..."
-            className="w-full rounded-xl border border-white/15 bg-zinc-950 pr-9 pl-3 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+            className="w-full rounded-xl border border-white/10 bg-[#0B0D12] pr-9 pl-3 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
           />
         </div>
       </div>
@@ -76,10 +76,10 @@ export function PosOrderHistoryPanel({
             key={tab.id}
             type="button"
             onClick={() => setFilter(tab.id as typeof filter)}
-            className={`shrink-0 min-h-[42px] rounded-xl px-4 py-2 text-xs font-black transition ${
+            className={`shrink-0 min-h-[40px] rounded-xl px-4 py-2 text-xs font-black transition ${
               filter === tab.id
-                ? "bg-amber-500 text-zinc-950 shadow"
-                : "border border-white/10 bg-[#121621] text-zinc-300 hover:bg-white/10"
+                ? "bg-amber-500 text-zinc-950 shadow-sm"
+                : "border border-white/10 bg-[#11141B] text-zinc-300 hover:bg-white/5"
             }`}
           >
             {tab.label}
@@ -88,92 +88,193 @@ export function PosOrderHistoryPanel({
       </div>
 
       {visibleOrders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/15 bg-[#121621]/60 p-8 text-center text-xs text-zinc-400">
+        <div className="rounded-2xl border border-dashed border-white/10 bg-[#11141B]/60 p-8 text-center text-xs text-zinc-400">
           لا توجد فواتير مطابقة للبحث الحالي.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {visibleOrders.map((o) => (
-            <div
-              key={o.id}
-              className={`rounded-2xl border p-4 space-y-2.5 ${
-                o.status === "rejected"
-                  ? "border-rose-500/35 bg-rose-950/15"
-                  : "border-white/10 bg-[#121621]"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-sm font-black text-white">#{o.orderNumber}</span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                      o.status === "rejected"
-                        ? "bg-rose-500/20 text-rose-300"
-                        : o.status === "completed"
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-amber-500/20 text-amber-300"
-                    }`}
-                  >
-                    {o.status === "rejected"
-                      ? "ملغي / مرفوض"
-                      : o.status === "completed"
-                      ? "مكتمل"
-                      : o.status === "ready"
-                      ? "جاهز"
-                      : "قيد التنفيذ"}
-                  </span>
-                  {(o.reprintCount || 0) > 0 && (
-                    <span className="rounded-full bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                      أُعيدت {o.reprintCount}×
-                    </span>
-                  )}
-                </div>
-                <span className="font-mono text-sm font-black text-amber-400 tabular-nums">
-                  {o.total.toFixed(0)} ج.م
-                </span>
-              </div>
-
-              <p className="text-xs text-zinc-300 leading-relaxed">
-                {o.items.map((it) => `${it.quantity}× ${it.nameAr}`).join(" • ")}
-              </p>
-
-              {o.status === "rejected" && o.rejectionReason && (
-                <p className="text-[11px] font-bold text-rose-300 bg-rose-500/10 rounded-lg px-2.5 py-1.5">
-                  سبب الإلغاء: {o.rejectionReason}
-                </p>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-                <span className="text-[11px] text-zinc-400 font-mono">
-                  {new Date(o.createdAt).toLocaleString("ar-EG", {
+        <div className="rounded-2xl border border-white/10 bg-[#11141B] overflow-hidden">
+          {/* Desktop / Tablet Scannable Enterprise Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-white/10 bg-[#0B0D12] text-[11px] font-black text-zinc-400">
+                  <th className="py-3 px-3.5 whitespace-nowrap">رقم الفاتورة</th>
+                  <th className="py-3 px-3 whitespace-nowrap">الوقت</th>
+                  <th className="py-3 px-3 whitespace-nowrap">النوع</th>
+                  <th className="py-3 px-3">الأصناف</th>
+                  <th className="py-3 px-3 whitespace-nowrap">الإجمالي</th>
+                  <th className="py-3 px-3 whitespace-nowrap">الحالة</th>
+                  <th className="py-3 px-3.5 text-left whitespace-nowrap">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {visibleOrders.map((o) => {
+                  const typeLabel =
+                    o.type === "dine-in"
+                      ? `صالة • ط${o.tableNumber || "-"}`
+                      : o.type === "delivery"
+                      ? "دليفري"
+                      : "تيك أواي";
+                  const timeStr = new Date(o.createdAt).toLocaleString("ar-EG", {
                     hour: "2-digit",
                     minute: "2-digit",
                     day: "2-digit",
                     month: "2-digit",
-                  })}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onPreviewDuplicate(o)}
-                    className="min-h-[38px] flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>معاينة</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isDemoMode}
-                    onClick={() => onReprint(o)}
-                    className="min-h-[38px] flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/45 px-3 py-1.5 text-xs font-black text-amber-300 hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    <span>إعادة طباعة البون</span>
-                  </button>
+                  });
+                  return (
+                    <tr
+                      key={o.id}
+                      className={`transition hover:bg-white/[0.03] ${
+                        o.status === "rejected" ? "bg-rose-950/10" : ""
+                      }`}
+                    >
+                      <td className="py-3 px-3.5 font-mono font-black text-white whitespace-nowrap">
+                        #{o.orderNumber}
+                        {(o.reprintCount || 0) > 0 && (
+                          <span className="mr-1.5 rounded bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                            {o.reprintCount}×
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                        {timeStr}
+                      </td>
+                      <td className="py-3 px-3 font-bold text-zinc-200 whitespace-nowrap">
+                        {typeLabel}
+                      </td>
+                      <td className="py-3 px-3 text-zinc-300 max-w-[320px]">
+                        <p className="truncate">
+                          {o.items.map((it) => `${it.quantity}× ${it.nameAr}`).join(" • ")}
+                        </p>
+                        {o.status === "rejected" && o.rejectionReason && (
+                          <p className="text-[10px] font-bold text-rose-300 truncate mt-0.5">
+                            سبب الإلغاء: {o.rejectionReason}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-black text-amber-400 tabular-nums whitespace-nowrap">
+                        {o.total.toFixed(0)} ج.م
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            o.status === "rejected"
+                              ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                              : o.status === "completed"
+                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                              : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                          }`}
+                        >
+                          {o.status === "rejected"
+                            ? "ملغي"
+                            : o.status === "completed"
+                            ? "مكتمل"
+                            : o.status === "ready"
+                            ? "جاهز"
+                            : "قيد التنفيذ"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3.5 whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onPreviewDuplicate(o)}
+                            className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>معاينة</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDemoMode}
+                            onClick={() => onReprint(o)}
+                            className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>إعادة طباعة</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Compact List (< md) */}
+          <div className="md:hidden divide-y divide-white/[0.08]">
+            {visibleOrders.map((o) => {
+              const typeLabel =
+                o.type === "dine-in"
+                  ? `صالة • ط${o.tableNumber || "-"}`
+                  : o.type === "delivery"
+                  ? "دليفري"
+                  : "تيك أواي";
+              return (
+                <div key={o.id} className="p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-black text-white">#{o.orderNumber}</span>
+                      <span className="text-[11px] text-zinc-400">{typeLabel}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          o.status === "rejected"
+                            ? "bg-rose-500/15 text-rose-300"
+                            : o.status === "completed"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {o.status === "rejected"
+                          ? "ملغي"
+                          : o.status === "completed"
+                          ? "مكتمل"
+                          : o.status === "ready"
+                          ? "جاهز"
+                          : "قيد التنفيذ"}
+                      </span>
+                    </div>
+                    <span className="font-mono text-xs font-black text-amber-400 tabular-nums">
+                      {o.total.toFixed(0)} ج.م
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-300 truncate">
+                    {o.items.map((it) => `${it.quantity}× ${it.nameAr}`).join(" • ")}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[10px] text-zinc-500 font-mono">
+                      {new Date(o.createdAt).toLocaleString("ar-EG", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        day: "2-digit",
+                        month: "2-digit",
+                      })}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onPreviewDuplicate(o)}
+                        className="min-h-[34px] flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200"
+                      >
+                        <Eye className="h-3 w-3" />
+                        <span>معاينة</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDemoMode}
+                        onClick={() => onReprint(o)}
+                        className="min-h-[34px] flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 disabled:opacity-40"
+                      >
+                        <Printer className="h-3 w-3" />
+                        <span>طباعة</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

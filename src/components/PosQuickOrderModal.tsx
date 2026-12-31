@@ -56,6 +56,7 @@ interface PosQuickOrderModalProps {
   isDemoMode?: boolean;
   isManagerUnlocked?: boolean;
   onOpenPrinterModal: () => void;
+  onOpenOccupiedTable?: (tableNumber: number) => void;
   onSubmitOrder: (
     orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">,
     shouldPrint: boolean
@@ -76,6 +77,7 @@ export function PosQuickOrderModal({
   isDemoMode = false,
   isManagerUnlocked = false,
   onOpenPrinterModal,
+  onOpenOccupiedTable,
   onSubmitOrder,
 }: PosQuickOrderModalProps) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -424,55 +426,55 @@ export function PosQuickOrderModal({
         onClick={(e) => e.stopPropagation()}
         className={
           inlineMode
-            ? "w-full flex-1 min-h-[calc(100dvh-165px)] rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-[#081310]/95 via-[#070B0E]/95 to-[#0B0E14]/95 shadow-[0_24px_70px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
-            : "w-full h-[100dvh] sm:h-[calc(100dvh-2rem)] md:h-[calc(100dvh-2.5rem)] max-w-[1440px] sm:rounded-3xl border border-emerald-500/25 bg-gradient-to-br from-[#081310]/98 via-[#070B0E]/98 to-[#0B0E14]/98 shadow-[0_32px_100px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.12)] flex flex-col overflow-hidden"
+            ? "w-full flex-1 min-h-[calc(100dvh-150px)] rounded-2xl border border-white/10 bg-[#11141B] shadow-[0_20px_50px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden"
+            : "w-full h-[100dvh] sm:h-[calc(100dvh-2rem)] md:h-[calc(100dvh-2.5rem)] max-w-[1440px] sm:rounded-3xl border border-white/10 bg-[#11141B] shadow-[0_32px_100px_rgba(0,0,0,0.92)] flex flex-col overflow-hidden"
         }
       >
-        {/* Top Glassmorphic Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 sm:py-3 border-b border-emerald-500/20 bg-emerald-950/30 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-500/25 to-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
-              <Zap className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2 truncate">
-                <span>طلب سريع (F2)</span>
-                <span className="hidden sm:inline-flex rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                  Ctrl+Enter للإرسال
-                </span>
-                {!isOnline && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-300">
-                    <WifiOff className="h-3 w-3" />
-                    أوفلاين
+        {/* Top Header (hidden in inlineMode so menu & cart have maximum clean workspace) */}
+        {!inlineMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/10 bg-[#0B0D12] shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-400 shrink-0">
+                <Zap className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2 truncate">
+                  <span>طلب سريع (F2)</span>
+                  <span className="hidden sm:inline-flex rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300">
+                    Ctrl+Enter للإرسال
                   </span>
-                )}
-              </h2>
-              <p className="text-[11px] text-zinc-400 truncate">
-                {restaurant.nameAr} • إضافة فورية وتعديل وحساب الباقي
-              </p>
+                  {!isOnline && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-300">
+                      <WifiOff className="h-3 w-3" />
+                      أوفلاين
+                    </span>
+                  )}
+                </h2>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  {restaurant.nameAr} • إضافة فورية وتعديل وحساب الباقي
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenPrinterModal}
-              className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                isDemoMode
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
-                  : isPrinterReady
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                  : "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
-              }`}
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {printerStatusLabel || (isPrinterReady ? "الطابعة جاهزة ✓" : "طابعة غير مربوطة")}
-              </span>
-              <span className="sm:hidden">{isPrinterReady ? "جاهزة" : "طابعة"}</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenPrinterModal}
+                className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  isDemoMode
+                    ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                    : isPrinterReady
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                    : "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                }`}
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {printerStatusLabel || (isPrinterReady ? "الطابعة جاهزة ✓" : "طابعة غير مربوطة")}
+                </span>
+                <span className="sm:hidden">{isPrinterReady ? "جاهزة" : "طابعة"}</span>
+              </button>
 
-            {!inlineMode && (
               <button
                 type="button"
                 onClick={requestClose}
@@ -482,9 +484,9 @@ export function PosQuickOrderModal({
               >
                 <X className="h-4 w-4" />
               </button>
-            )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Confirm close banner if cart non-empty */}
         {confirmCloseOpen && (
@@ -621,8 +623,8 @@ export function PosQuickOrderModal({
                       disabled
                         ? "border-rose-500/20 bg-zinc-900/60 opacity-50 cursor-not-allowed"
                         : inCart
-                          ? "border-amber-400/70 bg-gradient-to-br from-emerald-500/15 to-amber-500/15 shadow-[0_0_20px_rgba(245,158,11,0.12)]"
-                          : "border-white/10 bg-white/[0.04] hover:border-emerald-400/40 hover:bg-white/[0.08]"
+                          ? "border-amber-400/70 bg-amber-500/10 shadow-[0_0_16px_rgba(245,158,11,0.1)]"
+                          : "border-white/10 bg-[#0B0D12] hover:border-amber-400/40 hover:bg-white/[0.04]"
                     }`}
                   >
                     {inCart && (
@@ -699,7 +701,7 @@ export function PosQuickOrderModal({
           <aside
             className={`${
               mobilePane === "cart" ? "flex" : "hidden lg:flex"
-            } lg:col-span-5 bg-[#070B0E] flex-col min-h-0`}
+            } lg:col-span-5 bg-[#0B0D12] flex-col min-h-0`}
           >
             {/* Order Type + Table / Delivery Controls */}
             <div className="p-3 border-b border-white/10 space-y-2.5 shrink-0">
@@ -763,14 +765,20 @@ export function PosQuickOrderModal({
                         <button
                           key={num}
                           type="button"
-                          onClick={() => setTableNumber(num)}
-                          title={isOccupied ? `ترابيزة ${num} — مشغولة` : `ترابيزة ${num} — متاحة`}
+                          onClick={() => {
+                            if (isOccupied && onOpenOccupiedTable) {
+                              onOpenOccupiedTable(num);
+                              return;
+                            }
+                            setTableNumber(num);
+                          }}
+                          title={isOccupied ? `ترابيزة ${num} — مشغولة (اضغط لفتح الطلب)` : `ترابيزة ${num} — متاحة`}
                           className={`rounded-lg py-1.5 text-[11px] font-black border transition tabular-nums ${
                             isSelected
                               ? "border-amber-400 bg-amber-400 text-zinc-950"
                               : isOccupied
-                                ? "border-orange-500/45 bg-orange-500/15 text-orange-300"
-                                : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400/50"
+                                ? "border-amber-500/45 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                                : "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-amber-400/40"
                           }`}
                         >
                           {num}

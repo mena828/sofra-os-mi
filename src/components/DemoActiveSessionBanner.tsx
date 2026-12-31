@@ -16,9 +16,25 @@ export function DemoActiveSessionBanner() {
     nameAr: string;
     href: string;
   } | null>(null);
+  const [posSidebarCollapsed, setPosSidebarCollapsed] = useState(false);
 
   const isDemoRoute = INTERNAL_OR_MENU_PREFIXES.some((p) => pathname.startsWith(p));
   const isDemo = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      setPosSidebarCollapsed(localStorage.getItem("sofra_pos_sidebar_collapsed") === "1");
+    } catch {
+      // ignore
+    }
+    const onCollapse = (ev: Event) => {
+      const collapsed = Boolean((ev as CustomEvent<{ collapsed?: boolean }>).detail?.collapsed);
+      setPosSidebarCollapsed(collapsed);
+    };
+    window.addEventListener("sofra:pos-sidebar-collapse", onCollapse);
+    return () => window.removeEventListener("sofra:pos-sidebar-collapse", onCollapse);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -75,8 +91,8 @@ export function DemoActiveSessionBanner() {
   return (
     <div
       dir="rtl"
-      className={`print:hidden no-print border-b border-amber-400/25 bg-amber-500/15 backdrop-blur-md px-3 py-1.5 text-[11px] font-bold text-amber-200 ${
-        isPosRoute ? "md:pr-[240px]" : ""
+      className={`print:hidden no-print border-b border-amber-400/25 bg-amber-500/15 backdrop-blur-md px-3 py-1.5 text-[11px] font-bold text-amber-200 transition-all duration-200 ${
+        isPosRoute ? (posSidebarCollapsed ? "md:pr-[72px]" : "md:pr-[240px]") : ""
       }`}
     >
       <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2">

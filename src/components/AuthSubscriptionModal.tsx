@@ -431,7 +431,7 @@ export function AuthSubscriptionModal({
         // ignore
       }
 
-      // Check existing Google session (e.g. signed in via Melor AI) or hash token
+      // Check OAuth hash token only when actively returning from Google Sign-In in this session
       const applyGoogleSession = (gEmail: string, gName?: string, gToken?: string) => {
         if (!gEmail) return;
         setGoogleSession({ email: gEmail.toLowerCase(), name: gName, token: gToken });
@@ -442,19 +442,6 @@ export function AuthSubscriptionModal({
           handleGoogleLoginRef.current(gToken);
         }
       };
-
-      const savedToken = localStorage.getItem("sofra_google_access_token") || "";
-      try {
-        const rawUser = localStorage.getItem("sofra_google_user_v1");
-        if (rawUser) {
-          const parsed = JSON.parse(rawUser) as { email?: string; name?: string };
-          if (parsed?.email) {
-            applyGoogleSession(parsed.email, parsed.name, savedToken || undefined);
-          }
-        }
-      } catch {
-        // ignore
-      }
 
       const hash = window.location.hash;
       const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -1119,9 +1106,9 @@ export function AuthSubscriptionModal({
                 </button>
               )}
 
-              {/* Compact Brand Header */}
+              {/* Compact Brand Header (in fullPage, top header already renders SofraWordmark) */}
               <div className={`flex items-center gap-3 mb-3 ${fullPage ? "" : "pl-9"}`}>
-                <SofraBrandLogo className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" />
+                {!fullPage && <SofraBrandLogo className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" />}
                 <div className="min-w-0">
                   <h2 className="text-sm sm:text-lg font-black text-white truncate">
                     {step === "payment"
@@ -1174,7 +1161,7 @@ export function AuthSubscriptionModal({
 
             {step === "form" ? (
               <>
-                <form onSubmit={handleFormSubmit} className="space-y-2.5">
+                <form onSubmit={handleFormSubmit} autoComplete="off" className="space-y-2.5">
                   {mode === "register" && (
                     <>
                       {/* Compact 3-Square Plan Selector (Always 1 Horizontal Row even on Mobile) */}
@@ -1397,7 +1384,7 @@ export function AuthSubscriptionModal({
                             type="email"
                             name="email"
                             inputMode="email"
-                            autoComplete="email"
+                            autoComplete="off"
                             dir="ltr"
                             value={email}
                             readOnly={mode === "register" && Boolean(googleSession?.email)}
@@ -1465,6 +1452,7 @@ export function AuthSubscriptionModal({
                         <input
                           ref={passwordInputRef}
                           type="password"
+                          autoComplete="new-password"
                           dir="ltr"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
@@ -2137,14 +2125,9 @@ export function AuthSubscriptionModal({
     return (
       <div
         dir="rtl"
-        className="relative min-h-screen w-full flex flex-col bg-[#070709] text-zinc-100 overflow-x-hidden"
+        className="relative min-h-screen w-full flex flex-col bg-[#0B0D12] text-zinc-100 overflow-x-hidden"
       >
-        <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-          <div className="absolute -top-40 right-1/4 h-[420px] w-[420px] rounded-full bg-amber-500/10 blur-[130px]" />
-          <div className="absolute -bottom-40 left-1/4 h-[420px] w-[420px] rounded-full bg-emerald-500/10 blur-[130px]" />
-        </div>
-
-        <header className="relative z-10 w-full border-b border-white/[0.08] bg-[#0B0D13]/80 backdrop-blur-xl">
+        <header className="relative z-10 w-full border-b border-white/10 bg-[#11141B]/95 backdrop-blur-xl">
           <div className="mx-auto max-w-5xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <Link href="/" className="shrink-0">
               <SofraWordmark />

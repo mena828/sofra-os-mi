@@ -6097,19 +6097,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (typeof window !== "undefined") {
                       try {
                         sessionStorage.removeItem("sofra_impersonate_slug");
                         localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
                         localStorage.removeItem("sofra_google_user_v1");
                         localStorage.removeItem("sofra_google_access_token");
+                        localStorage.removeItem("sofra_active_slug");
                         localStorage.removeItem("sofra_active_tenant_slug");
+                        localStorage.removeItem("sofra_session_role");
+                        localStorage.removeItem("sofra_os_state_v1");
                         window.dispatchEvent(new CustomEvent("sofra:google-logout"));
+                        await fetch("/api/auth-restaurant", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "logout" }),
+                        }).catch(() => {});
                       } catch {
                         // ignore
                       }
-                      window.location.href = "/";
+                      router.replace("/login");
                     }
                   }}
                   className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-black text-rose-200 hover:bg-rose-500/25 transition shrink-0"
@@ -8517,17 +8525,27 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     try {
+                      sessionStorage.removeItem("sofra_impersonate_slug");
+                      localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
                       localStorage.removeItem("sofra_google_user_v1");
                       localStorage.removeItem("sofra_google_access_token");
+                      localStorage.removeItem("sofra_active_slug");
                       localStorage.removeItem("sofra_active_tenant_slug");
+                      localStorage.removeItem("sofra_session_role");
+                      localStorage.removeItem("sofra_os_state_v1");
                       window.dispatchEvent(new CustomEvent("sofra:google-logout"));
+                      await fetch("/api/auth-restaurant", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "logout" }),
+                      }).catch(() => {});
                     } catch {
                       // ignore
                     }
                     setMobileDrawerOpen(false);
-                    window.location.href = "/";
+                    router.replace("/login");
                   }}
                   className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 transition"
                 >

@@ -6,8 +6,10 @@ import { KeyRound, MessageSquare, CheckCircle2, AlertTriangle, Lock, X, Bell } f
 
 export function CashierDirectMessagesBanner({
   role = "cashier",
+  hideFloatingNoticeDrawer = false,
 }: {
   role?: "cashier" | "kitchen" | "queue";
+  hideFloatingNoticeDrawer?: boolean;
 }) {
   const {
     restaurant,
@@ -193,7 +195,7 @@ export function CashierDirectMessagesBanner({
       )}
 
       {/* Normal Manager-to-Cashier Alerts & Messages (Collapsible Floating Bottom Box) */}
-      {normalNoticeMessages.length > 0 && (
+      {!hideFloatingNoticeDrawer && normalNoticeMessages.length > 0 && (
         <div
           dir="rtl"
           className="print:hidden fixed bottom-4 left-3 z-40 flex flex-col items-start gap-2"

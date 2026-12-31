@@ -80,10 +80,27 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
     }
   }, [requiresPin, isDemoMode, storageKey, effectiveSlug, urlSlug, restaurant.slug, expectedPin, screenKey]);
 
+  useEffect(() => {
+    if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin) {
+      router.replace("/login");
+    }
+  }, [remoteSynced, isDemoMode, isAuthenticated, requiresPin, router]);
+
+  if (!remoteSynced && !isDemoMode && !requiresPin) {
+    return (
+      <div className="min-h-screen bg-[#0B0D12] text-zinc-300 flex items-center justify-center p-4" dir="rtl">
+        <div className="text-center space-y-2">
+          <div className="h-8 w-8 mx-auto rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+          <p className="text-xs font-bold">جاري التحقق من الجلسة...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin) {
     return (
-      <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-4" dir="rtl">
-        <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-6 sm:p-8 text-center space-y-5 shadow-2xl">
+      <div className="min-h-screen bg-[#0B0D12] text-white flex items-center justify-center p-4" dir="rtl">
+        <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#11141B] p-6 sm:p-8 text-center space-y-5 shadow-2xl">
           <SofraBrandLogo className="mx-auto h-16 w-16" />
           <div className="space-y-1.5">
             <h1 className="text-lg font-black text-white">{screenTitle}</h1>

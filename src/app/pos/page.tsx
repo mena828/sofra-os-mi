@@ -110,6 +110,8 @@ function CloudPOSInner() {
     menuItems,
     orders,
     waiterCalls,
+    cashierMessages = [],
+    ackCashierMessage,
     shift,
     staffAccounts,
     placeOrder,
@@ -136,6 +138,77 @@ function CloudPOSInner() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [printerGuardAlert, setPrinterGuardAlert] = useState<string | null>(null);
+  const [posNotifications, setPosNotifications] = useState<
+    Array<{ id: string; title: string; message: string; createdAt: number; read: boolean; tone?: "amber" | "emerald" | "rose" }>
+  >([]);
+  const [activeAutoToast, setActiveAutoToast] = useState<{
+    id: string;
+    title: string;
+    message: string;
+    tone?: "amber" | "emerald" | "rose";
+  } | null>(null);
+  const seenMsgIdsRef = useRef<Set<string>>(new Set());
+  const autoToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = localStorage.getItem("sofra_pos_sidebar_collapsed") === "1";
+      setSidebarCollapsed(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("sofra_pos_sidebar_collapsed", next ? "1" : "0");
+        window.dispatchEvent(new CustomEvent("sofra:pos-sidebar-collapse", { detail: { collapsed: next } }));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const pushPosNotification = (
+    title: string,
+    message: string,
+    tone: "amber" | "emerald" | "rose" = "amber"
+  ) => {
+    const id = `pos-notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setPosNotifications((prev) => [{ id, title, message, createdAt: Date.now(), read: false, tone }, ...prev].slice(0, 40));
+    setActiveAutoToast({ id, title, message, tone });
+    if (autoToastTimerRef.current) clearTimeout(autoToastTimerRef.current);
+    autoToastTimerRef.current = setTimeout(() => {
+      setActiveAutoToast(null);
+    }, 3000);
+  };
+
+  useEffect(() => {
+    const unreadBroadcasts = cashierMessages.filter((m) => m.kind !== "approval_code" && !m.readAt);
+    for (const m of unreadBroadcasts) {
+      if (!seenMsgIdsRef.current.has(m.id)) {
+        seenMsgIdsRef.current.add(m.id);
+        setActiveAutoToast({
+          id: m.id,
+          title: m.title || "إشعار من الإدارة",
+          message: m.message,
+          tone: "amber",
+        });
+        if (autoToastTimerRef.current) clearTimeout(autoToastTimerRef.current);
+        autoToastTimerRef.current = setTimeout(() => {
+          setActiveAutoToast(null);
+        }, 3000);
+      }
+    }
+  }, [cashierMessages]);
+
+  const unreadBroadcastCount = cashierMessages.filter((m) => m.kind !== "approval_code" && !m.readAt).length;
+  const unreadLocalNotifCount = posNotifications.filter((n) => !n.read).length;
+  const totalUnreadNotifications = unreadBroadcastCount + unreadLocalNotifCount;
 
   const sendShiftReportEmail = (payload: Record<string, unknown>) => {
     if (isDemoMode || !restaurant.slug) return;
@@ -1178,7 +1251,7 @@ function CloudPOSInner() {
         cssFullscreen
           ? "fixed inset-0 z-50 overflow-y-auto"
           : "min-h-screen relative"
-      } w-full max-w-full overflow-x-clip bg-[#0C0F16] text-zinc-100 flex flex-col`}
+      } w-full max-w-full overflow-x-clip bg-[#0B0D12] text-zinc-100 flex flex-col`}
     >
       <ThermalReceipt80mm
         order={printOrder}
@@ -1187,7 +1260,7 @@ function CloudPOSInner() {
         copyNumber={printCopyNumber}
         cashierName={shift.cashierName}
       />
-      <CashierDirectMessagesBanner role="cashier" />
+      <CashierDirectMessagesBanner role="cashier" hideFloatingNoticeDrawer />
 
       <ImpersonationBanner restaurantName={restaurant.nameAr} role="pos" />
 
@@ -1213,6 +1286,9 @@ function CloudPOSInner() {
           } else if (sec === "tables") {
             setChannelFilter("dine-in");
             setFilter("all");
+            if (openTablesList.length > 0) {
+              setSelectedOrderId(openTablesList[0].orders[0].id);
+            }
           } else if (sec === "delivery") {
             setChannelFilter("delivery");
             setFilter("all");
@@ -1224,13 +1300,14 @@ function CloudPOSInner() {
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={toggleSidebarCollapse}
         counts={{
           pendingCount,
           openTablesCount: openTablesList.length,
           deliveryCount: deliveryActiveCount,
           expensesCount: shiftExpenses.length,
           historyCount: orders.length,
+          unreadNotificationsCount: totalUnreadNotifications,
         }}
         isPrinterConnected={isDirectThermalConnected}
         isSystemPrintMode={printerConnType === "system-print"}
@@ -1238,11 +1315,11 @@ function CloudPOSInner() {
 
       <div
         className={`no-print relative flex-1 flex flex-col transition-all duration-200 ${
-          sidebarCollapsed ? "md:pr-[74px]" : "md:pr-[228px]"
+          sidebarCollapsed ? "md:pr-[72px]" : "md:pr-[240px]"
         }`}
       >
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
-        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#121621]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
+        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#11141B]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
           <div className="mx-auto max-w-[1440px]">
             {/* Row 1: Brand, Shift & Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -1278,7 +1355,10 @@ function CloudPOSInner() {
                       الكاشير:{" "}
                       <strong className="text-zinc-200 font-bold">
                         {isDemoMode
-                          ? shift.cashierName && shift.cashierName !== restaurant.ownerName
+                          ? shift.cashierName &&
+                            shift.cashierName !== "المدير" &&
+                            shift.cashierName !== restaurant.ownerName &&
+                            !shift.cashierName.includes("السرايا")
                             ? shift.cashierName
                             : "كريم حسن"
                           : shift.cashierName === "المدير" && restaurant.ownerName
@@ -1296,7 +1376,10 @@ function CloudPOSInner() {
 
               {/* Left side (RTL end) on Desktop (>= md): Shift Sales + Live Status + Compact Indicators */}
               <div className="hidden md:flex flex-wrap items-center gap-1.5 lg:gap-2 min-w-0">
-                <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs">
+                <div
+                  title="إجمالي مبيعات الوردية الحالية"
+                  className="flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs"
+                >
                   <span className="text-zinc-300 font-semibold">مبيعات الوردية:</span>
                   <strong className="text-emerald-300 font-black tabular-nums">
                     {shiftRevenue.toFixed(0)} ج.م
@@ -1308,18 +1391,24 @@ function CloudPOSInner() {
                     type="button"
                     onClick={() => setIsOnline(true)}
                     className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-black text-rose-300 shrink-0"
-                    title="اضغط لإعادة الاتصال"
+                    title="أوفلاين — اضغط لإعادة الاتصال"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
                     أوفلاين{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
                   </button>
                 ) : pendingOfflineSync || offlineQueueCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-300 shrink-0">
+                  <span
+                    title="جاري مزامنة الأوردرات المحلية مع السيرفر"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-300 shrink-0"
+                  >
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
                     مزامنة{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300 shrink-0">
+                  <span
+                    title="حالة الاتصال اللحظي بالسيرفر"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300 shrink-0"
+                  >
                     <LivePulseDot size="sm" />
                     متصل لحظياً
                   </span>
@@ -1352,10 +1441,10 @@ function CloudPOSInner() {
                   title="تشغيل أو إيقاف الدليفري مؤقتاً"
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition shrink-0 ${
                     restaurant.allowCashierDeliveryToggle === false
-                      ? "border-white/10 bg-zinc-900 text-zinc-500 cursor-not-allowed opacity-70"
+                      ? "border-white/10 bg-[#0B0D12] text-zinc-500 cursor-not-allowed opacity-70"
                       : restaurant.deliveryPaused
                       ? "border-rose-500/45 bg-rose-500/15 text-rose-200"
-                      : "border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20"
+                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
                   }`}
                 >
                   <Bike className="h-3.5 w-3.5" />
@@ -1697,6 +1786,41 @@ function CloudPOSInner() {
           </div>
         </header>
 
+        {/* Non-blocking 3-Second Auto-Dismiss Toast for Incoming Notifications */}
+        {activeAutoToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-[75] max-w-md w-[92%] pointer-events-auto no-print"
+          >
+            <div
+              className={`rounded-2xl border px-4 py-2.5 shadow-2xl backdrop-blur-xl flex items-center justify-between gap-3 text-xs ${
+                activeAutoToast.tone === "rose"
+                  ? "border-rose-500/50 bg-[#1B090C]/95 text-rose-200"
+                  : activeAutoToast.tone === "emerald"
+                  ? "border-emerald-500/45 bg-[#091510]/95 text-emerald-200"
+                  : "border-amber-400/50 bg-[#11141B]/95 text-amber-200"
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Bell className="h-4 w-4 shrink-0 text-amber-400" />
+                <div className="min-w-0">
+                  <span className="font-black block truncate">{activeAutoToast.title}</span>
+                  <span className="text-zinc-200 block truncate">{activeAutoToast.message}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveAutoToast(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white shrink-0"
+                aria-label="إغلاق التنبيه"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Responsive Notifications Stack: top under header on mobile, top-left on desktop (zero overlap with RTL sidebar & bottom-left AI widget) */}
         {(printerGuardAlert || printError || newOrderAlert || printToast || activeWaiterCalls.length > 0) && (
           <div className="fixed top-16 inset-x-3 md:top-24 md:inset-x-auto md:left-4 z-50 md:w-[360px] space-y-2 pointer-events-none no-print">
@@ -1883,7 +2007,117 @@ function CloudPOSInner() {
         )}
 
         {/* Main POS Workspace */}
-        {activeSection === "history" ? (
+        {activeSection === "notifications" ? (
+          <div className="mx-auto w-full max-w-[1100px] flex-1 p-3 sm:p-5 pb-24 lg:pb-16 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11141B] p-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400">
+                  <Bell className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-white">الإشعارات ورسائل الإدارة</h2>
+                  <p className="text-xs text-zinc-400">
+                    جميع رسائل الإدارة والتنبيهات التشغيلية تُحفظ هنا للمراجعة في أي وقت.
+                  </p>
+                </div>
+              </div>
+              {posNotifications.some((n) => !n.read) && (
+                <button
+                  type="button"
+                  onClick={() => setPosNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
+                  className="min-h-[38px] rounded-xl border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                >
+                  تحديد الكل كمقروء ✓
+                </button>
+              )}
+            </div>
+
+            {cashierMessages.filter((m) => m.kind !== "approval_code").length === 0 &&
+            posNotifications.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-[#11141B]/60 p-10 text-center space-y-2">
+                <Bell className="h-8 w-8 mx-auto text-zinc-600" />
+                <p className="text-xs text-zinc-400">لا توجد إشعارات أو رسائل إدارية حالياً.</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {cashierMessages
+                  .filter((m) => m.kind !== "approval_code")
+                  .map((m) => (
+                    <div
+                      key={m.id}
+                      className={`rounded-2xl border p-4 flex flex-wrap items-start justify-between gap-3 ${
+                        m.readAt
+                          ? "border-white/10 bg-[#11141B]/70"
+                          : "border-amber-400/40 bg-[#11141B]"
+                      }`}
+                    >
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-black text-amber-300">
+                            {m.title || "رسالة من الإدارة"}
+                          </span>
+                          <span className="text-[11px] text-zinc-400">• {m.senderName}</span>
+                          {!m.readAt && (
+                            <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                              جديد
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-zinc-100 leading-relaxed">{m.message}</p>
+                      </div>
+                      {!m.readAt && (
+                        <button
+                          type="button"
+                          onClick={() => void ackCashierMessage(m.id, "read", restaurant.nameAr)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 shrink-0"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>تم الاستلام ✓</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+
+                {posNotifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
+                      n.read
+                        ? "border-white/10 bg-[#11141B]/60"
+                        : "border-amber-400/35 bg-[#11141B]"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-white">{n.title}</span>
+                        <span className="text-[10px] font-mono text-zinc-500">
+                          {new Date(n.createdAt).toLocaleTimeString("ar-EG", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-300 mt-0.5">{n.message}</p>
+                    </div>
+                    {!n.read && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPosNotifications((prev) =>
+                            prev.map((x) => (x.id === n.id ? { ...x, read: true } : x))
+                          )
+                        }
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:bg-white/10 shrink-0"
+                      >
+                        مقروء
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : activeSection === "history" ? (
           <div className="mx-auto w-full max-w-[1440px] flex-1 p-3 sm:p-5 pb-24 lg:pb-16">
             <PosOrderHistoryPanel
               orders={orders}
@@ -1961,6 +2195,16 @@ function CloudPOSInner() {
               printerStatusLabel={printerStatusLabel}
               isDemoMode={isDemoMode}
               onOpenPrinterModal={() => setPrinterModalOpen(true)}
+              onOpenOccupiedTable={(tblNum) => {
+                const match = openTablesList.find((t) => t.tableNumber === tblNum);
+                if (match && match.orders[0]) {
+                  setActiveSection("tables");
+                  setChannelFilter("dine-in");
+                  setFilter("all");
+                  setSelectedOrderId(match.orders[0].id);
+                  setInspectorTab("details");
+                }
+              }}
               onSubmitOrder={async (orderInput, shouldPrint) => {
                 skipNextAutoPrintRef.current = true;
                 const willPrintDirectly = shouldPrint && !isDemoMode && isPrinterReady;
@@ -1979,7 +2223,12 @@ function CloudPOSInner() {
                   setPrintToast(
                     `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
                   );
-                  setTimeout(() => setPrintToast(null), 3500);
+                  pushPosNotification(
+                    `طلب جديد #${created.orderNumber}`,
+                    `تم حفظ الأوردر بقيمة ${created.total.toFixed(0)} ج.م`,
+                    "emerald"
+                  );
+                  setTimeout(() => setPrintToast(null), 3000);
                 }
               }}
             />
@@ -1992,22 +2241,18 @@ function CloudPOSInner() {
             <div className="space-y-2.5">
               <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {[
-                  { id: "all", label: `الكل (${activeOrdersList.length})`, color: "amber" },
-                  { id: "dine-in", label: `صالة (${dineInActiveCount})`, color: "amber" },
-                  { id: "delivery", label: `دليفري (${deliveryActiveCount})`, color: "sky" },
-                  { id: "takeaway", label: `تيك أواي (${takeawayActiveCount})`, color: "emerald" },
+                  { id: "all", label: `الكل (${activeOrdersList.length})` },
+                  { id: "dine-in", label: `صالة (${dineInActiveCount})` },
+                  { id: "delivery", label: `دليفري (${deliveryActiveCount})` },
+                  { id: "takeaway", label: `تيك أواي (${takeawayActiveCount})` },
                 ].map((ch) => (
                   <button
                     key={ch.id}
                     onClick={() => setChannelFilter(ch.id as typeof channelFilter)}
                     className={`rounded-xl py-2 px-1.5 sm:py-2.5 sm:px-3 text-[11px] sm:text-xs font-black border transition truncate min-h-[40px] ${
                       channelFilter === ch.id
-                        ? ch.color === "sky"
-                          ? "border-sky-500 bg-sky-500/20 text-sky-300"
-                          : ch.color === "emerald"
-                          ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                          : "border-amber-500 bg-amber-500/20 text-amber-300"
-                        : "border-white/10 bg-[#131922] text-zinc-400 hover:text-white"
+                        ? "border-amber-400/60 bg-amber-500/15 text-amber-300"
+                        : "border-white/10 bg-[#11141B] text-zinc-400 hover:text-white"
                     }`}
                   >
                     {ch.label}
@@ -2048,14 +2293,14 @@ function CloudPOSInner() {
 
             {/* Unified Open-Tables Strip */}
             {openTablesList.length > 0 && (
-              <div className="rounded-2xl border border-emerald-500/25 bg-[#0E1512] p-3 space-y-2">
-                <div className="flex items-center justify-between text-xs font-black text-emerald-300">
+              <div className="rounded-2xl border border-white/10 bg-[#11141B] p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs font-black text-zinc-200">
                   <span className="flex items-center gap-1.5">
-                    <Utensils className="h-3.5 w-3.5" />
+                    <Utensils className="h-3.5 w-3.5 text-amber-400" />
                     الطاولات المفتوحة ({openTablesList.length})
                   </span>
-                  <span className="text-[11px] text-zinc-300 font-bold">
-                    فاتورة موحدة لكل طاولة حتى التصفية
+                  <span className="text-[11px] text-zinc-400 font-bold">
+                    اضغط على أي طاولة لفتح تفاصيلها وتصفيتها
                   </span>
                 </div>
                 <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
@@ -2063,12 +2308,19 @@ function CloudPOSInner() {
                     <button
                       key={tbl.tableNumber}
                       type="button"
-                      onClick={() => setSelectedOrderId(tbl.orders[0].id)}
+                      onClick={() => {
+                        setSelectedOrderId(tbl.orders[0].id);
+                        setInspectorTab("details");
+                        const el = document.getElementById("pos-order-inspector");
+                        if (el && window.innerWidth < 1024) {
+                          el.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
+                      }}
                       className={`shrink-0 rounded-xl border px-3 py-2 text-right transition ${
                         selectedOrder?.type === "dine-in" &&
                         selectedOrder?.tableNumber === tbl.tableNumber
-                          ? "border-emerald-400 bg-emerald-500/20"
-                          : "border-white/10 bg-zinc-950/80 hover:border-emerald-500/40"
+                          ? "border-amber-400 bg-amber-500/15"
+                          : "border-white/10 bg-[#0B0D12] hover:border-amber-400/40"
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -2259,7 +2511,7 @@ function CloudPOSInner() {
           </div>
 
           {/* LEFT PANE: Sticky Order Inspector & 80mm Receipt Terminal (5 Columns) */}
-          <div className="lg:col-span-5 min-w-0 bg-[#0E1015] p-3.5 sm:p-6 flex flex-col justify-between">
+          <div id="pos-order-inspector" className="lg:col-span-5 min-w-0 bg-[#0B0D12] p-3.5 sm:p-6 flex flex-col justify-between">
             {!selectedOrder ? (
               <div className="flex-1 flex flex-col items-center justify-center text-zinc-500 text-sm py-20">
                 <Receipt className="h-10 w-10 mb-3 opacity-30" />

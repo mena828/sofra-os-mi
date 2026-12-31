@@ -30,7 +30,7 @@ export function PosCashierGrid({
   }, [menuItems, selectedCatId]);
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#111520] p-3 sm:p-4 space-y-3">
+    <div className="rounded-2xl border border-white/10 bg-[#11141B] p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-black text-white">شبكة الكاشير السريعة</h2>
@@ -40,7 +40,7 @@ export function PosCashierGrid({
           type="button"
           disabled={!shiftIsOpen}
           onClick={onQuickAddModal}
-          className="min-h-[44px] flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 disabled:opacity-40"
+          className="min-h-[44px] flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 shadow-sm hover:bg-amber-400 transition disabled:opacity-40"
         >
           <Zap className="h-4 w-4" />
           <span>طلب سريع (F2)</span>
@@ -54,8 +54,8 @@ export function PosCashierGrid({
           onClick={() => setSelectedCatId("all")}
           className={`shrink-0 min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-black transition ${
             selectedCatId === "all"
-              ? "bg-amber-400 text-zinc-950 shadow"
-              : "border border-white/15 bg-zinc-950 text-zinc-200 hover:border-amber-400/50"
+              ? "bg-amber-500 text-zinc-950 shadow-sm"
+              : "border border-white/10 bg-[#0B0D12] text-zinc-300 hover:border-amber-400/40 hover:text-white"
           }`}
         >
           الكل ({menuItems.length})
@@ -69,8 +69,8 @@ export function PosCashierGrid({
               onClick={() => setSelectedCatId(cat.id)}
               className={`shrink-0 min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-black transition ${
                 selectedCatId === cat.id
-                  ? "bg-amber-400 text-zinc-950 shadow"
-                  : "border border-white/15 bg-zinc-950 text-zinc-200 hover:border-amber-400/50"
+                  ? "bg-amber-500 text-zinc-950 shadow-sm"
+                  : "border border-white/10 bg-[#0B0D12] text-zinc-300 hover:border-amber-400/40 hover:text-white"
               }`}
             >
               {cat.nameAr} ({count})
@@ -92,7 +92,7 @@ export function PosCashierGrid({
               className={`min-h-[76px] rounded-2xl border p-3 text-right flex flex-col justify-between gap-1.5 transition active:scale-[0.98] ${
                 outOfStock
                   ? "border-rose-500/30 bg-rose-950/15 opacity-60 cursor-not-allowed"
-                  : "border-white/10 bg-[#171C2A] hover:border-amber-400/60 hover:bg-[#1E2436]"
+                  : "border-white/10 bg-[#0B0D12] hover:border-amber-400/50 hover:bg-white/[0.04]"
               }`}
             >
               <div className="flex items-start justify-between gap-1.5">
