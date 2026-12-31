@@ -212,10 +212,41 @@ export default function LandingPage() {
   const priceBusiness = billingCycle === "monthly" ? businessCfg.monthlyPrice : businessCfg.yearlyPerMonth;
   const growthSavings = Math.max(0, growthCfg.monthlyPrice * 12 - growthCfg.yearlyTotal);
   const businessSavings = Math.max(0, businessCfg.monthlyPrice * 12 - businessCfg.yearlyTotal);
+  const mergeWave15BulletsAr = (
+    tier: PlanTier,
+    baseList: string[]
+  ): string[] => {
+    const flags = {
+      ...DEFAULT_PLATFORM_PLANS[tier].featureFlags,
+      ...(platformPlans[tier]?.featureFlags || {}),
+    };
+    const out = [...baseList];
+    const hasAny = (kws: string[]) => out.some((line) => kws.some((k) => line.includes(k)));
+    if (flags.deliveryMap && !hasAny(["خريطة التوصيل", "Leaflet"])) {
+      out.push("خريطة التوصيل المجانية (Leaflet/OSM) ومناطق التوصيل");
+    }
+    if (flags.tableSessionLock && !hasAny(["قفل جلسة الترابيزة", "جلسة الترابيزة"])) {
+      out.push("قفل جلسة الترابيزة برمز PIN لمنع الطلبات المكررة");
+    }
+    if (flags.hourlyRooms && !hasAny(["الغرف بالساعة", "غرف بالساعة"])) {
+      out.push("الغرف بالساعة والمؤقت الحي (كافيهات / مساحات عمل / بلايستيشن)");
+    }
+    if (flags.terminalPairing && !hasAny(["/terminal", "ربط المحطات", "ربط محطات"])) {
+      out.push("ربط محطات الكاشير والمطبخ (/terminal) بكود مؤقت آمن");
+    }
+    if (flags.pdfExport && !hasAny(["PDF", "تقارير PDF"])) {
+      out.push("تصدير تقارير PDF الاحترافية وملخصات الوردية اليومية");
+    }
+    return out;
+  };
+
   const freeFeatures = isAr
-    ? freeCfg.features?.length
-      ? freeCfg.features
-      : DEFAULT_PLATFORM_PLANS.free.features || []
+    ? mergeWave15BulletsAr(
+        "free",
+        freeCfg.features?.length
+          ? freeCfg.features
+          : DEFAULT_PLATFORM_PLANS.free.features || []
+      )
     : [
         "3D QR Menu (up to 15 items & 3 tables) + 3 templates & 2 Arabic fonts",
         "Cloud POS & Quick Order (F2) offline + Drawer & Expenses Z-Report",
@@ -225,9 +256,12 @@ export default function LandingPage() {
         "Instant Google sign-in (no OTP) + password recovery",
       ];
   const growthFeatures = isAr
-    ? growthCfg.features?.length
-      ? growthCfg.features
-      : DEFAULT_PLATFORM_PLANS.growth.features || []
+    ? mergeWave15BulletsAr(
+        "growth",
+        growthCfg.features?.length
+          ? growthCfg.features
+          : DEFAULT_PLATFORM_PLANS.growth.features || []
+      )
     : [
         "Everything in Starter + unlimited menu items & up to 12 QR tables",
         "Hourly Rooms with live timers (cafes / workspaces / PlayStation)",
@@ -237,9 +271,12 @@ export default function LandingPage() {
         "Reprint tracking + hospitality guard + InstaPay + delivery OTP",
       ];
   const businessFeatures = isAr
-    ? businessCfg.features?.length
-      ? businessCfg.features
-      : DEFAULT_PLATFORM_PLANS.business.features || []
+    ? mergeWave15BulletsAr(
+        "business",
+        businessCfg.features?.length
+          ? businessCfg.features
+          : DEFAULT_PLATFORM_PLANS.business.features || []
+      )
     : [
         "Multi-branch management (isolated dashboard, menu & delivery per branch)",
         "Unlimited QR tables + one-click branch switcher in the header",

@@ -1587,12 +1587,14 @@ function CloudPOSInner() {
               {/* Left side (RTL end) on Desktop (>= md): Shift Sales + Live Status + Compact Indicators */}
               <div className="hidden md:flex flex-wrap items-center gap-1.5 lg:gap-2 min-w-0">
                 <div
-                  title="إجمالي مبيعات الوردية الحالية"
+                  title={isEn ? "Current shift sales total" : "إجمالي مبيعات الوردية الحالية"}
                   className="flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs"
                 >
-                  <span className="text-zinc-300 font-semibold">مبيعات الوردية:</span>
+                  <span className="text-zinc-300 font-semibold">
+                    {isEn ? "Shift Sales:" : "مبيعات الوردية:"}
+                  </span>
                   <strong className="text-emerald-300 font-black tabular-nums">
-                    {shiftRevenue.toFixed(0)} ج.م
+                    {shiftRevenue.toFixed(0)} {isEn ? "EGP" : "ج.م"}
                   </strong>
                 </div>
 
@@ -1616,11 +1618,11 @@ function CloudPOSInner() {
                   </span>
                 ) : (
                   <span
-                    title="حالة الاتصال اللحظي بالسيرفر"
+                    title={isEn ? "Live server sync status" : "حالة الاتصال اللحظي بالسيرفر"}
                     className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300 shrink-0"
                   >
                     <LivePulseDot size="sm" />
-                    متصل لحظياً
+                    {isEn ? "Live Sync" : "متصل لحظياً"}
                   </span>
                 )}
 
@@ -1640,7 +1642,11 @@ function CloudPOSInner() {
                         restaurant.isOpen ? "bg-emerald-400" : "bg-rose-500"
                       }`}
                     />
-                    <span>{restaurant.isOpen ? "المطعم مفتوح" : "المطعم مغلق"}</span>
+                    <span>
+                      {restaurant.isOpen
+                        ? isEn ? "Store Open" : "المطعم مفتوح"
+                        : isEn ? "Store Closed" : "المطعم مغلق"}
+                    </span>
                   </button>
                 )}
 
@@ -1660,10 +1666,10 @@ function CloudPOSInner() {
                   <Bike className="h-3.5 w-3.5" />
                   <span>
                     {restaurant.allowCashierDeliveryToggle === false
-                      ? "الدليفري 🔒"
+                      ? isEn ? "Delivery 🔒" : "الدليفري 🔒"
                       : restaurant.deliveryPaused
-                      ? "الدليفري متوقف"
-                      : "الدليفري"}
+                      ? isEn ? "Delivery Paused" : "الدليفري متوقف"
+                      : isEn ? "Delivery" : "الدليفري"}
                   </span>
                 </button>
 
@@ -1782,7 +1788,7 @@ function CloudPOSInner() {
                   title="تحديث الأصناف المتوفرة / نفدت اليوم (86)"
                 >
                   <Ban className="h-3.5 w-3.5 text-rose-400" />
-                  <span>نفاد الأصناف</span>
+                  <span>{isEn ? "86 / Out of Stock" : "نفاد الأصناف"}</span>
                   {outOfStockCount > 0 && (
                     <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-white">
                       {outOfStockCount}
@@ -1860,7 +1866,7 @@ function CloudPOSInner() {
                     title="أدوات إضافية (تثبيت، ملء الشاشة، حفظ السجل، الصوت)"
                   >
                     <MoreHorizontal className="h-4 w-4" />
-                    <span>أدوات</span>
+                    <span>{isEn ? "Tools" : "أدوات"}</span>
                   </button>
 
                   {desktopToolsOpen && (
