@@ -48,11 +48,11 @@ export function PosCashierGrid({
       </div>
 
       {/* High-contrast Category Tabs */}
-      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setSelectedCatId("all")}
-          className={`shrink-0 min-h-[44px] rounded-xl px-4 py-2 text-xs font-black transition ${
+          className={`shrink-0 min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-black transition ${
             selectedCatId === "all"
               ? "bg-amber-400 text-zinc-950 shadow"
               : "border border-white/15 bg-zinc-950 text-zinc-200 hover:border-amber-400/50"
@@ -60,20 +60,23 @@ export function PosCashierGrid({
         >
           الكل ({menuItems.length})
         </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => setSelectedCatId(cat.id)}
-            className={`shrink-0 min-h-[44px] rounded-xl px-4 py-2 text-xs font-black transition ${
-              selectedCatId === cat.id
-                ? "bg-amber-400 text-zinc-950 shadow"
-                : "border border-white/15 bg-zinc-950 text-zinc-200 hover:border-amber-400/50"
-            }`}
-          >
-            {cat.nameAr}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const count = menuItems.filter((m) => m.categoryId === cat.id).length;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCatId(cat.id)}
+              className={`shrink-0 min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                selectedCatId === cat.id
+                  ? "bg-amber-400 text-zinc-950 shadow"
+                  : "border border-white/15 bg-zinc-950 text-zinc-200 hover:border-amber-400/50"
+              }`}
+            >
+              {cat.nameAr} ({count})
+            </button>
+          );
+        })}
       </div>
 
       {/* Big Touch-Friendly Item Cards */}

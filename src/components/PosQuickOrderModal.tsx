@@ -45,6 +45,7 @@ const MODIFIER_CHIPS = [
 interface PosQuickOrderModalProps {
   open: boolean;
   onClose: () => void;
+  inlineMode?: boolean;
   restaurant: RestaurantConfig;
   categories: MenuCategory[];
   menuItems: MenuItem[];
@@ -64,6 +65,7 @@ interface PosQuickOrderModalProps {
 export function PosQuickOrderModal({
   open,
   onClose,
+  inlineMode = false,
   restaurant,
   categories,
   menuItems,
@@ -225,6 +227,7 @@ export function PosQuickOrderModal({
   }, [open]);
 
   const requestClose = () => {
+    if (inlineMode) return;
     if (cart.length > 0 && !confirmCloseOpen) {
       setConfirmCloseOpen(true);
       return;
@@ -235,15 +238,18 @@ export function PosQuickOrderModal({
 
   // Keyboard shortcuts: Esc to close (with confirm if cart non-empty), Ctrl+Enter to submit
   useEffect(() => {
-    if (!open) return;
+    if (!open && !inlineMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        e.preventDefault();
         if (previewOpen) {
+          e.preventDefault();
           setPreviewOpen(false);
           return;
         }
-        requestClose();
+        if (!inlineMode) {
+          e.preventDefault();
+          requestClose();
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         if (cart.length > 0 && !submitting && !hasUnavailableInCart) {
@@ -254,9 +260,9 @@ export function PosQuickOrderModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, cart.length, submitting, hasUnavailableInCart, confirmCloseOpen, previewOpen, isPrinterReady, isDemoMode]);
+  }, [open, inlineMode, cart.length, submitting, hasUnavailableInCart, confirmCloseOpen, previewOpen, isPrinterReady, isDemoMode]);
 
-  if (!open) return null;
+  if (!open && !inlineMode) return null;
 
   const addItem = (item: MenuItem) => {
     if (item.available === false) return;
@@ -413,18 +419,14 @@ export function PosQuickOrderModal({
     (_, i) => i + 1
   );
 
-  return (
-    <div
-      dir="rtl"
-      role="dialog"
-      aria-modal="true"
-      aria-label="الطلب السريع F2"
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center sm:p-3 md:p-5"
-      onClick={requestClose}
-    >
+  const cardContent = (
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-[100dvh] sm:h-[calc(100dvh-2rem)] md:h-[calc(100dvh-2.5rem)] max-w-[1440px] sm:rounded-3xl border border-emerald-500/25 bg-gradient-to-br from-[#081310]/98 via-[#070B0E]/98 to-[#0B0E14]/98 shadow-[0_32px_100px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.12)] flex flex-col overflow-hidden"
+        className={
+          inlineMode
+            ? "w-full flex-1 min-h-[calc(100dvh-165px)] rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-[#081310]/95 via-[#070B0E]/95 to-[#0B0E14]/95 shadow-[0_24px_70px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
+            : "w-full h-[100dvh] sm:h-[calc(100dvh-2rem)] md:h-[calc(100dvh-2.5rem)] max-w-[1440px] sm:rounded-3xl border border-emerald-500/25 bg-gradient-to-br from-[#081310]/98 via-[#070B0E]/98 to-[#0B0E14]/98 shadow-[0_32px_100px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.12)] flex flex-col overflow-hidden"
+        }
       >
         {/* Top Glassmorphic Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 sm:py-3 border-b border-emerald-500/20 bg-emerald-950/30 shrink-0">
@@ -470,15 +472,17 @@ export function PosQuickOrderModal({
               <span className="sm:hidden">{isPrinterReady ? "جاهزة" : "طابعة"}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={requestClose}
-              className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 rounded-xl border border-white/15 bg-white/5 flex items-center justify-center text-zinc-300 hover:bg-white/10 hover:text-white"
-              title="إغلاق (ESC)"
-              aria-label="إغلاق"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            {!inlineMode && (
+              <button
+                type="button"
+                onClick={requestClose}
+                className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 rounded-xl border border-white/15 bg-white/5 flex items-center justify-center text-zinc-300 hover:bg-white/10 hover:text-white"
+                title="إغلاق (ESC)"
+                aria-label="إغلاق"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -569,7 +573,7 @@ export function PosQuickOrderModal({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setSelectedCategoryId("all")}
@@ -1279,6 +1283,22 @@ export function PosQuickOrderModal({
           </div>
         )}
       </div>
+  );
+
+  if (inlineMode) {
+    return cardContent;
+  }
+
+  return (
+    <div
+      dir="rtl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="الطلب السريع F2"
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center sm:p-3 md:p-5"
+      onClick={requestClose}
+    >
+      {cardContent}
     </div>
   );
 }

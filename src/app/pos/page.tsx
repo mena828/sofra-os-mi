@@ -28,7 +28,6 @@ import { VersionBadge } from "@/components/VersionBadge";
 import { PosSidebar, PosSectionId } from "@/components/pos/PosSidebar";
 import { PosPrinterStatusPill } from "@/components/pos/PosPrinterStatusPill";
 import { PosOrderHistoryPanel } from "@/components/pos/PosOrderHistoryPanel";
-import { PosCashierGrid } from "@/components/pos/PosCashierGrid";
 import {
   BluetoothCharacteristicLike,
   buildCalibrationRulerEscPos,
@@ -137,7 +136,6 @@ function CloudPOSInner() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [printerGuardAlert, setPrinterGuardAlert] = useState<string | null>(null);
-  const [quickOrderOpen, setQuickOrderOpen] = useState(false);
 
   const sendShiftReportEmail = (payload: Record<string, unknown>) => {
     if (isDemoMode || !restaurant.slug) return;
@@ -168,9 +166,18 @@ function CloudPOSInner() {
   const [managerPassError, setManagerPassError] = useState<string | null>(null);
 
   // Shift Gate & Handover State
-  const [openShiftCashier, setOpenShiftCashier] = useState(
-    restaurant.ownerName || staffAccounts.find((s) => s.active && s.role === "cashier")?.name || "الكاشير"
+  const [openShiftCashier, setOpenShiftCashier] = useState(() =>
+    isDemoMode
+      ? "كريم حسن"
+      : restaurant.ownerName ||
+        staffAccounts.find((s) => s.active && s.role === "cashier")?.name ||
+        "الكاشير"
   );
+  useEffect(() => {
+    if (isDemoMode) {
+      setOpenShiftCashier("كريم حسن");
+    }
+  }, [isDemoMode]);
   const [openShiftFloat, setOpenShiftFloat] = useState("1000");
   const [openShiftError, setOpenShiftError] = useState<string | null>(null);
   const [handoverModalOpen, setHandoverModalOpen] = useState(false);
@@ -335,9 +342,7 @@ function CloudPOSInner() {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "F2") {
         ev.preventDefault();
-        setQuickOrderOpen((prev) => !prev);
-      } else if (ev.key === "Escape") {
-        setQuickOrderOpen(false);
+        setActiveSection("cashier");
       }
     };
     window.addEventListener("online", onOnline);
@@ -1272,7 +1277,11 @@ function CloudPOSInner() {
                     <span className="hidden sm:inline truncate">
                       الكاشير:{" "}
                       <strong className="text-zinc-200 font-bold">
-                        {shift.cashierName === "المدير" && restaurant.ownerName
+                        {isDemoMode
+                          ? shift.cashierName && shift.cashierName !== restaurant.ownerName
+                            ? shift.cashierName
+                            : "كريم حسن"
+                          : shift.cashierName === "المدير" && restaurant.ownerName
                           ? restaurant.ownerName
                           : shift.cashierName}
                       </strong>
@@ -1370,18 +1379,6 @@ function CloudPOSInner() {
 
               {/* Mobile Compact Controls (< md) */}
               <div className="flex md:hidden items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={!shift.isOpen}
-                  onClick={() => {
-                    if (!shift.isOpen) return;
-                    setQuickOrderOpen(true);
-                  }}
-                  className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 shadow disabled:opacity-40"
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  <span>سريع</span>
-                </button>
                 <PosPrinterStatusPill
                   isDemoMode={isDemoMode}
                   printerConnType={printerConnType}
@@ -1469,52 +1466,6 @@ function CloudPOSInner() {
               <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 min-w-0">
                 <button
                   type="button"
-                  disabled={!shift.isOpen}
-                  onClick={() => {
-                    if (!shift.isOpen) return;
-                    setQuickOrderOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                  title="إنشاء أوردر سريع من شاشة الكاشير (F2) — يعمل أوفلاين وأونلاين"
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  <span>طلب سريع</span>
-                  <span className="rounded bg-black/15 px-1 py-0.5 text-[10px] font-mono">
-                    F2
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setHistoryDrawerOpen(true)}
-                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
-                  title="عرض سجل أوردرات الوردية والملغاة وإعادة الطباعة"
-                >
-                  <History className="h-3.5 w-3.5 text-amber-400" />
-                  <span>سجل الأوردرات</span>
-                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
-                    {orders.length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!shift.isOpen}
-                  onClick={() => setExpensesModalOpen(true)}
-                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition disabled:opacity-40 shrink-0"
-                  title="تسجيل مصروفات الوردية (نثريات، غاز، مشتريات...)"
-                >
-                  <Wallet className="h-3.5 w-3.5" />
-                  <span>المصروفات</span>
-                  {shiftExpenses.length > 0 && (
-                    <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-amber-200">
-                      {shiftMetrics.totalExpenses.toFixed(0)}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setStockModalOpen(true)}
                   className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition shrink-0 ${
                     outOfStockCount > 0
@@ -1568,20 +1519,6 @@ function CloudPOSInner() {
                   </Link>
                 )}
                 <StaffLogoutButton isDemoMode={isDemoMode} />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManagerPassInput("");
-                    setManagerPassError(null);
-                    setManagerGateOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition shrink-0"
-                  title="دخول لوحة تحكم المدير وحسابات المطعم بباسورد المدير الخاص"
-                >
-                  <Lock className="h-3.5 w-3.5 text-amber-400" />
-                  <span>دخول المدير</span>
-                </button>
 
                 {/* Secondary Utilities Popover (⋯ / أدوات) */}
                 <div className="relative shrink-0">
@@ -1743,7 +1680,7 @@ function CloudPOSInner() {
                             role="menuitem"
                             onClick={() => {
                               setDesktopToolsOpen(false);
-                              setQuickOrderOpen(true);
+                              setActiveSection("cashier");
                             }}
                             className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-emerald-300 hover:bg-white/5 font-black border-t border-white/10 mt-1 pt-2"
                           >
@@ -2009,19 +1946,48 @@ function CloudPOSInner() {
               )}
             </div>
           </div>
+        ) : activeSection === "cashier" ? (
+          <div className="mx-auto w-full max-w-[1440px] flex-1 p-3 sm:p-4 pb-24 lg:pb-16 flex flex-col">
+            <PosQuickOrderModal
+              inlineMode
+              open={true}
+              onClose={() => {}}
+              restaurant={restaurant}
+              categories={categories}
+              menuItems={menuItems}
+              activeOrders={orders}
+              isOnline={isOnline}
+              isPrinterReady={isPrinterReady}
+              printerStatusLabel={printerStatusLabel}
+              isDemoMode={isDemoMode}
+              onOpenPrinterModal={() => setPrinterModalOpen(true)}
+              onSubmitOrder={async (orderInput, shouldPrint) => {
+                skipNextAutoPrintRef.current = true;
+                const willPrintDirectly = shouldPrint && !isDemoMode && isPrinterReady;
+                const created = placeOrder({
+                  ...orderInput,
+                  printStatus: willPrintDirectly ? undefined : "not_printed",
+                });
+                setSelectedOrderId(created.id);
+                if (shouldPrint && !isDemoMode) {
+                  if (isPrinterReady) {
+                    await triggerPrint(created, false);
+                  } else {
+                    setUnpairedPrintModal({ order: created });
+                  }
+                } else {
+                  setPrintToast(
+                    `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
+                  );
+                  setTimeout(() => setPrintToast(null), 3500);
+                }
+              }}
+            />
+          </div>
         ) : (
         <div className="mx-auto w-full max-w-[1440px] flex-1 grid lg:grid-cols-12 gap-0 min-w-0 pb-24 lg:pb-16">
           {/* RIGHT PANE: Orders Queue (7 Columns) */}
           <div className="lg:col-span-7 min-w-0 border-b lg:border-b-0 lg:border-l border-white/10 p-3 sm:p-4 space-y-4">
-            {activeSection === "cashier" && (
-              <PosCashierGrid
-                categories={categories}
-                menuItems={menuItems}
-                shiftIsOpen={shift.isOpen}
-                onQuickAddModal={() => setQuickOrderOpen(true)}
-                onFastTapItem={() => setQuickOrderOpen(true)}
-              />
-            )}
             {/* Channel Tabs (All / Dine-In / Delivery / Takeaway) + Status Filter Tabs */}
             <div className="space-y-2.5">
               <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
@@ -2140,7 +2106,7 @@ function CloudPOSInner() {
                     </button>
                   ) : (
                     <button
-                      onClick={() => setQuickOrderOpen(true)}
+                      onClick={() => setActiveSection("cashier")}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                     >
                       <Plus className="h-4 w-4" />
@@ -2568,40 +2534,59 @@ function CloudPOSInner() {
                     return (
                       <div className="space-y-2.5">
                         <div className="flex items-stretch gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const nextStatus = opMode === "kds" ? "preparing" : "accepted";
-                              const isDirectMode =
-                                printerConnType === "bluetooth" ||
-                                printerConnType === "usb-serial" ||
-                                printerConnType === "rawbt";
-                              if (isDemoMode) {
-                                setPrintToast(
-                                  `✓ تم قبول أوردر #${selectedOrder.orderNumber} (محاكاة عميل + مطبخ)`
-                                );
-                                setTimeout(() => setPrintToast(null), 3500);
-                                updateOrderStatus(selectedOrder.id, nextStatus);
-                                return;
-                              }
-                              if (isDirectMode && !isDirectThermalConnected) {
-                                setPrinterGuardAlert(
-                                  "الطابعة غير متصلة — وصّل الطابعة من تبويب الطابعة أو استخدم قبول بدون طباعة"
-                                );
-                                return;
-                              }
-                              const printed = await triggerPrint(selectedOrder, false, {
-                                allowManualBrowserPrint: printerConnType === "system-print",
-                              });
-                              if (!printed) return;
-                              setPrinterGuardAlert(null);
-                              updateOrderStatus(selectedOrder.id, nextStatus);
-                            }}
-                            className="flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition shadow-lg shadow-emerald-500/20"
-                          >
-                            <Check className="h-4 w-4 shrink-0" />
-                            <span>قبول وطباعة</span>
-                          </button>
+                          {(() => {
+                            const isDirectMode =
+                              printerConnType === "bluetooth" ||
+                              printerConnType === "usb-serial" ||
+                              printerConnType === "rawbt";
+                            const isDirectPrinterOffline =
+                              !isDemoMode && isDirectMode && !isDirectThermalConnected;
+                            return (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const nextStatus = opMode === "kds" ? "preparing" : "accepted";
+                                  if (isDemoMode) {
+                                    setPrintToast(
+                                      `✓ تم قبول أوردر #${selectedOrder.orderNumber} (محاكاة عميل + مطبخ)`
+                                    );
+                                    setTimeout(() => setPrintToast(null), 3500);
+                                    updateOrderStatus(selectedOrder.id, nextStatus);
+                                    return;
+                                  }
+                                  if (isDirectPrinterOffline) {
+                                    setPrinterGuardAlert(
+                                      "الطابعة غير متصلة — وصّل الطابعة من تبويب الطابعة أو استخدم قبول بدون طباعة"
+                                    );
+                                    return;
+                                  }
+                                  const printed = await triggerPrint(selectedOrder, false, {
+                                    allowManualBrowserPrint: printerConnType === "system-print",
+                                  });
+                                  if (!printed) return;
+                                  setPrinterGuardAlert(null);
+                                  updateOrderStatus(selectedOrder.id, nextStatus);
+                                }}
+                                className={`flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-black transition ${
+                                  isDirectPrinterOffline
+                                    ? "border border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                                    : "bg-emerald-500 text-zinc-950 hover:brightness-110 shadow-lg shadow-emerald-500/20"
+                                }`}
+                              >
+                                {isDirectPrinterOffline ? (
+                                  <>
+                                    <Printer className="h-4 w-4 shrink-0 text-amber-300" />
+                                    <span>وصّل الطابعة للطباعة</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Check className="h-4 w-4 shrink-0" />
+                                    <span>قبول وطباعة</span>
+                                  </>
+                                )}
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => {
@@ -4864,41 +4849,6 @@ function CloudPOSInner() {
           </form>
         </div>
       )}
-      <PosQuickOrderModal
-        open={quickOrderOpen}
-        onClose={() => setQuickOrderOpen(false)}
-        restaurant={restaurant}
-        categories={categories}
-        menuItems={menuItems}
-        activeOrders={orders}
-        isOnline={isOnline}
-        isPrinterReady={isPrinterReady}
-        printerStatusLabel={printerStatusLabel}
-        isDemoMode={isDemoMode}
-        onOpenPrinterModal={() => setPrinterModalOpen(true)}
-        onSubmitOrder={async (orderInput, shouldPrint) => {
-          skipNextAutoPrintRef.current = true;
-          const willPrintDirectly = shouldPrint && !isDemoMode && isPrinterReady;
-          const created = placeOrder({
-            ...orderInput,
-            printStatus: willPrintDirectly ? undefined : "not_printed",
-          });
-          setSelectedOrderId(created.id);
-          if (shouldPrint && !isDemoMode) {
-            if (isPrinterReady) {
-              await triggerPrint(created, false);
-            } else {
-              setUnpairedPrintModal({ order: created });
-            }
-          } else {
-            setPrintToast(
-              `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
-            );
-            setTimeout(() => setPrintToast(null), 3500);
-          }
-        }}
-      />
-
       <PosAiMiniWidget
         restaurantSlug={restaurant.slug}
         restaurantName={restaurant.nameAr}
@@ -4909,6 +4859,8 @@ function CloudPOSInner() {
           deliveryPaused: Boolean(restaurant.deliveryPaused),
           isOpen: restaurant.isOpen,
         }}
+        allowDeliveryToggle={restaurant.allowCashierDeliveryToggle !== false}
+        onToggleDelivery={(paused) => updateRestaurant({ deliveryPaused: paused })}
       />
 
       {/* Bottom Manager Info & Quick Contact Strip */}

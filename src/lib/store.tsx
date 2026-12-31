@@ -563,7 +563,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             sandboxNextOrder = parsedSandbox.nextOrderNumber;
           }
           if (parsedSandbox.shift && typeof parsedSandbox.shift === "object") {
-            sandboxShift = parsedSandbox.shift;
+            sandboxShift = {
+              ...parsedSandbox.shift,
+              cashierName: parsedSandbox.shift.cashierName || "كريم حسن",
+            };
           }
         }
       } catch {
@@ -729,6 +732,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     }
 
     const onStorage = (e: StorageEvent) => {
+      if (isDemo) return;
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue) as PersistedState;

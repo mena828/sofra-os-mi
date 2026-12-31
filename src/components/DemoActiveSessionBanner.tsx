@@ -70,10 +70,14 @@ export function DemoActiveSessionBanner() {
 
   if (!isDemoRoute || !isDemo || !activeSession) return null;
 
+  const isPosRoute = pathname.startsWith("/pos");
+
   return (
     <div
       dir="rtl"
-      className="print:hidden no-print border-b border-amber-400/25 bg-amber-500/15 backdrop-blur-md px-3 py-1.5 text-[11px] font-bold text-amber-200"
+      className={`print:hidden no-print border-b border-amber-400/25 bg-amber-500/15 backdrop-blur-md px-3 py-1.5 text-[11px] font-bold text-amber-200 ${
+        isPosRoute ? "md:pr-[240px]" : ""
+      }`}
     >
       <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">

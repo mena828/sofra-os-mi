@@ -31,12 +31,16 @@ interface PosAiMiniWidgetProps {
     deliveryPaused: boolean;
     isOpen: boolean;
   };
+  allowDeliveryToggle?: boolean;
+  onToggleDelivery?: (paused: boolean) => void;
 }
 
 export function PosAiMiniWidget({
   restaurantSlug,
   restaurantName,
   posSnapshot,
+  allowDeliveryToggle = true,
+  onToggleDelivery,
 }: PosAiMiniWidgetProps) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -133,6 +137,39 @@ export function PosAiMiniWidget({
     };
     setMessages((prev) => [...prev, userMsg]);
     if (!custom) setInput("");
+
+    // Direct local POS action: pause or resume delivery immediately
+    const wantsPause = /إيقاف\s*الدليفري|اوقف\s*الدليفري|وقف\s*الدليفري|pause\s*delivery/i.test(q);
+    const wantsResume = /تشغيل\s*الدليفري|شغل\s*الدليفري|فتح\s*الدليفري|resume\s*delivery/i.test(q);
+    if ((wantsPause || wantsResume) && onToggleDelivery) {
+      if (!allowDeliveryToggle) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `b-${Date.now()}`,
+            role: "bot",
+            text: "تعديل حالة الدليفري مقفول حالياً من إعدادات المدير 🔒",
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        return;
+      }
+      const nextPaused = wantsPause ? true : false;
+      onToggleDelivery(nextPaused);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `b-${Date.now()}`,
+          role: "bot",
+          text: nextPaused
+            ? "✓ تم إيقاف الدليفري مؤقتاً الآن — تم تحديث الشريط العلوي ومنيو الأونلاين إلى «الدليفري متوقف»."
+            : "✓ تم تشغيل الدليفري الآن — المنيو أونلاين والكاشير جاهزان لاستقبال طلبات الدليفري.",
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -231,7 +268,11 @@ export function PosAiMiniWidget({
 
           {/* Quick POS Chips */}
           <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-black/25">
-            {["الطابعة لا تطبع", "كيف أعمل طلب أوفلاين؟", "إيقاف الدليفري مؤقتاً"].map((chip) => (
+            {[
+              "الطابعة لا تطبع",
+              "كيف أعمل طلب أوفلاين؟",
+              posSnapshot?.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً",
+            ].map((chip) => (
               <button
                 key={chip}
                 type="button"

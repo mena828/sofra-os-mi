@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra, rotateDeviceSessionId } from "@/lib/store";
@@ -17,7 +18,7 @@ import {
 } from "@/lib/contacts";
 import { PlanTier } from "@/lib/types";
 import { DEFAULT_PLATFORM_PLANS, PlatformPlansMap } from "@/lib/superAdminTypes";
-import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { SofraBrandLogo, SofraWordmark } from "@/components/SofraWordmark";
 import {
   X,
   Store,
@@ -180,6 +181,7 @@ export function AuthSubscriptionModal({
   const [password, setPassword] = useState("");
   const passwordInputRef = React.useRef<HTMLInputElement | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [dupField, setDupField] = useState<"phone" | "email" | "both" | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [googleSession, setGoogleSession] = useState<{
@@ -650,6 +652,10 @@ export function AuthSubscriptionModal({
     }
 
     // Registration validations: platform registration toggle + 11-digit Egyptian phone + valid email + strong password + duplicate check
+    if (!termsAccepted) {
+      setFormError("يرجى الموافقة على الشروط والأحكام وسياسة الخصوصية للمتابعة");
+      return;
+    }
     if (!platformCfg.allowRegistrations) {
       setFormError("التسجيل للمطاعم الجديدة مغلق مؤقتاً من إدارة المنصة — تواصل مع الإدارة.");
       return;
@@ -1079,43 +1085,42 @@ export function AuthSubscriptionModal({
     }
   };
 
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className={
-            fullPage
-              ? "min-h-screen w-full flex items-center justify-center bg-[#070709] p-3 sm:p-6"
-              : "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4"
-          }
-          onClick={fullPage ? undefined : onClose}
-        >
+  const cardBody = (
           <motion.div
-            initial={{ scale: 0.94, y: 16, opacity: 0 }}
+            initial={{ scale: fullPage ? 0.98 : 0.94, y: 16, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.94, y: 16, opacity: 0 }}
+            exit={{ scale: fullPage ? 0.98 : 0.94, y: 16, opacity: 0 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
             className={`no-scrollbar relative w-full ${
               mode === "register" ? "max-w-xl" : "max-w-lg"
             } ${
-              fullPage ? "" : "max-h-[92dvh] overflow-y-auto"
-            } rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 px-4 sm:px-6 pb-4 sm:pb-6 pt-0 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]`}
+              fullPage
+                ? "px-5 sm:px-8 pb-6 sm:pb-8 pt-6 bg-[#0E1016]/90 shadow-[0_30px_90px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)]"
+                : "max-h-[92dvh] overflow-y-auto px-4 sm:px-6 pb-4 sm:pb-6 pt-0 bg-[#0E1016]/95 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]"
+            } rounded-3xl backdrop-blur-2xl border border-white/15 text-zinc-100`}
           >
-            {/* Sticky Header & Top Tabs (never clip when scrolling on 375px mobile) */}
-            <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 bg-[#0E1016]/95 backdrop-blur-xl border-b border-white/10 mb-3">
-              <button
-                onClick={onClose}
-                className="absolute top-4 left-4 rounded-full bg-white/10 p-2 text-zinc-400 hover:bg-white/20 hover:text-white transition"
-              >
-                <X className="h-4 w-4" />
-              </button>
+            {/* Header & Top Tabs */}
+            <div
+              className={
+                fullPage
+                  ? "pb-4 border-b border-white/10 mb-4"
+                  : "sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 bg-[#0E1016]/95 backdrop-blur-xl border-b border-white/10 mb-3"
+              }
+            >
+              {!fullPage && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="إغلاق"
+                  className="absolute top-4 left-4 rounded-full bg-white/10 p-2 text-zinc-400 hover:bg-white/20 hover:text-white transition"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
 
               {/* Compact Brand Header */}
-              <div className="flex items-center gap-3 mb-3 pl-9">
+              <div className={`flex items-center gap-3 mb-3 ${fullPage ? "" : "pl-9"}`}>
                 <SofraBrandLogo className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" />
                 <div className="min-w-0">
                   <h2 className="text-sm sm:text-lg font-black text-white truncate">
@@ -1541,10 +1546,53 @@ export function AuthSubscriptionModal({
                     </div>
                   )}
 
+                  {mode === "register" && (
+                    <label className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 cursor-pointer hover:border-amber-400/35 transition select-none">
+                      <input
+                        type="checkbox"
+                        checked={termsAccepted}
+                        onChange={(e) => setTermsAccepted(e.target.checked)}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                          termsAccepted
+                            ? "border-emerald-400 bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/30"
+                            : "border-white/25 bg-zinc-950 text-transparent"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-zinc-300 leading-relaxed">
+                        أوافق على{" "}
+                        <a
+                          href="/terms"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-amber-300 font-bold underline hover:text-amber-200"
+                        >
+                          الشروط والأحكام
+                        </a>{" "}
+                        و{" "}
+                        <a
+                          href="/privacy"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-emerald-300 font-bold underline hover:text-emerald-200"
+                        >
+                          سياسة الخصوصية
+                        </a>
+                      </span>
+                    </label>
+                  )}
+
                   <button
                     type="submit"
-                    disabled={loginLoading}
-                    className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 py-3 text-sm font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2 disabled:opacity-60"
+                    disabled={loginLoading || (mode === "register" && !termsAccepted)}
+                    className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 py-3 text-sm font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {mode === "login" ? (
                       <>
@@ -2082,6 +2130,53 @@ export function AuthSubscriptionModal({
               </p>
             </div>
           </motion.div>
+  );
+
+  if (fullPage) {
+    if (!isOpen) return null;
+    return (
+      <div
+        dir="rtl"
+        className="relative min-h-screen w-full flex flex-col bg-[#070709] text-zinc-100 overflow-x-hidden"
+      >
+        <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+          <div className="absolute -top-40 right-1/4 h-[420px] w-[420px] rounded-full bg-amber-500/10 blur-[130px]" />
+          <div className="absolute -bottom-40 left-1/4 h-[420px] w-[420px] rounded-full bg-emerald-500/10 blur-[130px]" />
+        </div>
+
+        <header className="relative z-10 w-full border-b border-white/[0.08] bg-[#0B0D13]/80 backdrop-blur-xl">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <Link href="/" className="shrink-0">
+              <SofraWordmark />
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 hover:text-white transition"
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+              <span>العودة للرئيسية</span>
+            </Link>
+          </div>
+        </header>
+
+        <main className="relative z-10 flex-1 flex items-center justify-center px-3 sm:px-6 py-8 sm:py-12">
+          {cardBody}
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4"
+          onClick={onClose}
+        >
+          {cardBody}
         </motion.div>
       )}
     </AnimatePresence>
