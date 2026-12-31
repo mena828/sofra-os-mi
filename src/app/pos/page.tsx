@@ -99,6 +99,13 @@ import {
   Send,
   ExternalLink,
   Trash2,
+  Play,
+  Pause,
+  Square,
+  Timer,
+  Minus,
+  GitMerge,
+  Scissors,
 } from "lucide-react";
 
 export default function CloudPOSPage() {
@@ -131,6 +138,13 @@ function CloudPOSInner() {
     resolveWaiterCall,
     approvePaidAddOnCall,
     settleTableSession,
+    editOrVoidOrderItem,
+    mergeTableOrders,
+    applySplitBill,
+    roomSessions = {},
+    startRoomTimer,
+    pauseRoomTimer,
+    settleRoomSession,
     toggleShift,
     addShiftExpense,
     removeShiftExpenseWithAudit,
@@ -232,6 +246,34 @@ function CloudPOSInner() {
   const [inspectorTab, setInspectorTab] = useState<"details" | "receipt">("details");
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
   const [printIsDuplicate, setPrintIsDuplicate] = useState(false);
+  const [printDeltaOnly, setPrintDeltaOnly] = useState(false);
+  const [roomClockNow, setRoomClockNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const hasRunning = Object.values(roomSessions || {}).some((r) => r.status === "running");
+    if (!hasRunning) return;
+    const id = setInterval(() => setRoomClockNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [roomSessions]);
+  const [itemEditModal, setItemEditModal] = useState<{
+    order: Order;
+    itemIndex: number;
+    targetQty: number;
+    itemName: string;
+    oldQty: number;
+  } | null>(null);
+  const [itemEditReason, setItemEditReason] = useState("تغيير رأي العميل");
+  const [itemEditPin, setItemEditPin] = useState("");
+  const [itemEditError, setItemEditError] = useState<string | null>(null);
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [mergeSourceTable, setMergeSourceTable] = useState<number>(0);
+  const [mergeTargetTable, setMergeTargetTable] = useState<number>(0);
+  const [splitModalOrder, setSplitModalOrder] = useState<Order | null>(null);
+  const [splitMode, setSplitMode] = useState<"methods" | "equal" | "items">("methods");
+  const [splitGuests, setSplitGuests] = useState<number>(2);
+  const [splitCashAmt, setSplitCashAmt] = useState<string>("");
+  const [splitInstapayAmt, setSplitInstapayAmt] = useState<string>("");
+  const [splitCardAmt, setSplitCardAmt] = useState<string>("");
+  const [splitSelectedItemIdxs, setSplitSelectedItemIdxs] = useState<number[]>([]);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingOfflineSync, setPendingOfflineSync] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -734,9 +776,14 @@ function CloudPOSInner() {
   const triggerPrint = async (
     order: Order,
     isDuplicate = false,
-    options?: { allowManualBrowserPrint?: boolean }
+    options?: { allowManualBrowserPrint?: boolean; kitchenDeltaOnly?: boolean }
   ): Promise<boolean> => {
     setPrintError(null);
+    const deltaOnly =
+      Boolean(options?.kitchenDeltaOnly) &&
+      Array.isArray(order.deltaItems) &&
+      order.deltaItems.length > 0;
+    setPrintDeltaOnly(deltaOnly);
 
     if (isDemoMode) {
       setPrintError("الربط والطباعة الفعلية متاحة عند تفعيل حساب مطعمك — يمكنك استخدام محاكاة معاينة البون.");
@@ -788,6 +835,7 @@ function CloudPOSInner() {
           copyNumber: nextCopyNumber,
           cashierName: shift.cashierName,
           paperWidth,
+          kitchenDeltaOnly: deltaOnly,
         });
         await sendEscPosToBluetooth(bleChar, bytes);
         setPrintOrder(order);
@@ -829,6 +877,7 @@ function CloudPOSInner() {
           copyNumber: nextCopyNumber,
           cashierName: shift.cashierName,
           paperWidth,
+          kitchenDeltaOnly: deltaOnly,
         });
         if (serialPort) {
           await sendEscPosToSerial(serialPort, bytes);
@@ -875,6 +924,7 @@ function CloudPOSInner() {
           copyNumber: nextCopyNumber,
           cashierName: shift.cashierName,
           paperWidth,
+          kitchenDeltaOnly: deltaOnly,
         });
         const uri = buildRawBtUri(bytes);
         window.location.href = uri;
@@ -908,6 +958,7 @@ function CloudPOSInner() {
           copyNumber: nextCopyNumber,
           cashierName: shift.cashierName,
           paperWidth,
+          kitchenDeltaOnly: deltaOnly,
         });
         const a = document.createElement("a");
         a.href = pngUrl;
@@ -1253,7 +1304,8 @@ function CloudPOSInner() {
     orders,
     shift.openingCash || 0,
     shiftExpenses,
-    shift.openedAt
+    shift.openedAt,
+    restaurant.businessDayCutoffHour ?? 5
   );
   const shiftRevenue = shiftMetrics.grossSales;
   const outOfStockCount = menuItems.filter((m) => m.available === false).length;
@@ -1292,6 +1344,7 @@ function CloudPOSInner() {
         isDuplicate={printIsDuplicate}
         copyNumber={printCopyNumber}
         cashierName={shift.cashierName}
+        kitchenDeltaOnly={printDeltaOnly}
       />
       <CashierDirectMessagesBanner role="cashier" hideFloatingNoticeDrawer />
 
@@ -1999,7 +2052,12 @@ function CloudPOSInner() {
                         onClick={() => {
                           const added = approvePaidAddOnCall(wc.id);
                           if (added) {
-                            setPrintToast(`✓ تم اعتماد الإضافة على فاتورة ترابيزة ${wc.tableNumber} وإرسالها للمطبخ`);
+                            setPrintDeltaOnly(Boolean(added.deltaItems?.length));
+                            setPrintToast(
+                              added.isAddOnRound
+                                ? `➕ تم دمج الإضافة في فاتورة ترابيزة ${wc.tableNumber} (تذكرة الإضافة فقط للمطبخ)`
+                                : `✓ تم اعتماد الإضافة على فاتورة ترابيزة ${wc.tableNumber} وإرسالها للمطبخ`
+                            );
                             setSelectedOrderId(added.id);
                           }
                         }}
@@ -2264,23 +2322,28 @@ function CloudPOSInner() {
                   ...orderInput,
                   printStatus: willPrintDirectly ? undefined : "not_printed",
                 });
+                const isMergedAddOn = Boolean(created.isAddOnRound && created.deltaItems?.length);
                 setSelectedOrderId(created.id);
                 if (shouldPrint && !isDemoMode) {
                   if (isPrinterReady) {
-                    await triggerPrint(created, false);
+                    await triggerPrint(created, false, { kitchenDeltaOnly: isMergedAddOn });
                   } else {
+                    setPrintDeltaOnly(isMergedAddOn);
                     setUnpairedPrintModal({ order: created });
                   }
                 } else {
+                  setPrintDeltaOnly(isMergedAddOn);
                   setPrintToast(
-                    `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
+                    isMergedAddOn
+                      ? `➕ تم دمج الإضافة الجديدة في فاتورة طاولة #${created.tableNumber} (تذكرة الإضافة فقط للمطبخ)`
+                      : `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
                   );
                   pushPosNotification(
-                    `طلب جديد #${created.orderNumber}`,
-                    `تم حفظ الأوردر بقيمة ${created.total.toFixed(0)} ج.م`,
+                    isMergedAddOn ? `إضافة جديدة — طاولة #${created.tableNumber}` : `طلب جديد #${created.orderNumber}`,
+                    `إجمالي الفاتورة الآن: ${created.total.toFixed(0)} ج.م`,
                     "emerald"
                   );
-                  setTimeout(() => setPrintToast(null), 3000);
+                  setTimeout(() => setPrintToast(null), 3500);
                 }
               }}
             />
@@ -2344,16 +2407,32 @@ function CloudPOSInner() {
             </div>
 
             {/* Unified Open-Tables Strip */}
-            {openTablesList.length > 0 && (
+            {(openTablesList.length > 0 || activeSection === "tables") && (
               <div className="rounded-2xl border border-white/10 bg-[#11141B] p-3 space-y-2">
-                <div className="flex items-center justify-between text-xs font-black text-zinc-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-zinc-200">
                   <span className="flex items-center gap-1.5">
                     <Utensils className="h-3.5 w-3.5 text-amber-400" />
                     الطاولات المفتوحة ({openTablesList.length})
                   </span>
-                  <span className="text-[11px] text-zinc-400 font-bold">
-                    اضغط على أي طاولة لفتح تفاصيلها وتصفيتها
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {openTablesList.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMergeSourceTable(openTablesList[0].tableNumber);
+                          setMergeTargetTable(openTablesList[1].tableNumber);
+                          setMergeModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-black text-amber-300 hover:bg-amber-500/25 transition"
+                      >
+                        <GitMerge className="h-3 w-3" />
+                        <span>دمج طاولتين</span>
+                      </button>
+                    )}
+                    <span className="hidden sm:inline text-[11px] text-zinc-400 font-bold">
+                      اضغط على أي طاولة لفتح تفاصيلها وتصفيتها
+                    </span>
+                  </div>
                 </div>
                 <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
                   {openTablesList.map((tbl) => (
@@ -2400,6 +2479,129 @@ function CloudPOSInner() {
                       </p>
                     </button>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {/* Hourly Rooms (Cafes / Workspaces / PlayStation) Live Timers */}
+            {(restaurant.hourlyRooms || []).filter((r) => r.active !== false).length > 0 && (
+              <div className="rounded-2xl border border-emerald-500/25 bg-[#0C1412] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs font-black text-emerald-300">
+                  <span className="flex items-center gap-1.5">
+                    <Timer className="h-3.5 w-3.5 text-emerald-400" />
+                    الغرف بالساعة ({(restaurant.hourlyRooms || []).filter((r) => r.active !== false).length})
+                  </span>
+                  <span className="text-[10px] font-bold text-zinc-400">
+                    حساب تلقائي للدقائق × سعر الساعة عند التحصيل
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(restaurant.hourlyRooms || [])
+                    .filter((r) => r.active !== false)
+                    .map((room) => {
+                      const sess = roomSessions[room.id];
+                      const status = sess?.status || "idle";
+                      const liveMs =
+                        status === "running" && sess?.startedAt
+                          ? Math.max(0, roomClockNow - sess.startedAt)
+                          : 0;
+                      const elapsedMs = (sess?.accumulatedMs || 0) + liveMs;
+                      const totalSec = Math.floor(elapsedMs / 1000);
+                      const hh = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+                      const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+                      const ss = String(totalSec % 60).padStart(2, "0");
+                      const elapsedMins = Math.max(0, Math.round(elapsedMs / 60000));
+                      const accrued =
+                        status === "idle"
+                          ? 0
+                          : Math.round((Math.max(1, elapsedMins) / 60) * room.hourlyRate);
+                      return (
+                        <div
+                          key={room.id}
+                          className={`rounded-xl border p-2.5 flex flex-col gap-2 transition ${
+                            status === "running"
+                              ? "border-emerald-400/60 bg-emerald-500/10"
+                              : status === "paused"
+                              ? "border-amber-400/50 bg-amber-500/10"
+                              : "border-white/10 bg-[#0B0D12]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-black text-white truncate">{room.nameAr}</p>
+                              <p className="text-[10px] font-bold text-zinc-400 tabular-nums">
+                                {room.hourlyRate} ج.م/ساعة
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black border ${
+                                status === "running"
+                                  ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                                  : status === "paused"
+                                  ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
+                                  : "border-white/15 bg-white/5 text-zinc-400"
+                              }`}
+                            >
+                              {status === "running" ? "شغالة" : status === "paused" ? "موقوفة مؤقتاً" : "متاحة"}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                            <span dir="ltr" className="font-mono font-black text-white text-sm">
+                              {hh}:{mm}:{ss}
+                            </span>
+                            <span className="font-black text-amber-300">
+                              {accrued} ج.م
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {status !== "running" ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  startRoomTimer(room.id);
+                                  setPrintToast(`▶ تم بدء مؤقت ${room.nameAr}`);
+                                  setTimeout(() => setPrintToast(null), 2000);
+                                }}
+                                className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-500 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                              >
+                                <Play className="h-3 w-3" />
+                                <span>{status === "paused" ? "استئناف" : "بدء"}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => pauseRoomTimer(room.id)}
+                                className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-500/30 transition"
+                              >
+                                <Pause className="h-3 w-3" />
+                                <span>إيقاف مؤقت</span>
+                              </button>
+                            )}
+                            {status !== "idle" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const settled = settleRoomSession(room.id, "cash", shift.cashierName);
+                                  if (settled) {
+                                    setPrintDeltaOnly(false);
+                                    setPrintOrder(settled);
+                                    setSelectedOrderId(settled.id);
+                                    setPrintToast(
+                                      `✓ تم تحصيل ${room.nameAr}: ${settled.roomChargeAmount || 0} ج.م (${settled.roomElapsedMinutes || 1} دقيقة)`
+                                    );
+                                    setTimeout(() => setPrintToast(null), 4000);
+                                  }
+                                }}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                              >
+                                <Square className="h-3 w-3" />
+                                <span>تحصيل</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
             )}
@@ -2765,22 +2967,102 @@ function CloudPOSInner() {
                     )}
 
                     <div className="rounded-2xl border border-white/10 bg-[#111318] p-4 space-y-3">
+                      {selectedOrder.isAddOnRound && selectedOrder.deltaItems && selectedOrder.deltaItems.length > 0 && (
+                        <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-sky-200">
+                            ➕ آخر إضافة (دفعة {selectedOrder.roundNumber || 2}):{" "}
+                            {selectedOrder.deltaItems.map((d) => `${d.quantity}× ${d.nameAr}`).join("، ")}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void triggerPrint(selectedOrder, false, { kitchenDeltaOnly: true, allowManualBrowserPrint: true })}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-300/40 bg-sky-500/20 px-2.5 py-1 text-[10px] font-black text-sky-100 hover:bg-sky-500/30 transition"
+                          >
+                            <Printer className="h-3 w-3" />
+                            <span>طباعة الإضافة فقط</span>
+                          </button>
+                        </div>
+                      )}
                       {selectedOrder.items.map((item, idx) => {
                         const unit =
                           item.unitPrice +
                           item.selectedAddons.reduce((a, b) => a + b.price, 0);
+                        const isItemPrinted = Boolean(item.printedToKitchen || selectedOrder.printedAt);
+                        const canEditOrder =
+                          selectedOrder.status !== "completed" &&
+                          selectedOrder.status !== "rejected";
+                        const handleRequestItemChange = (nextQty: number) => {
+                          if (!isItemPrinted) {
+                            const res = editOrVoidOrderItem(selectedOrder.id, idx, nextQty, {
+                              approvedBy: "cashier",
+                              actorName: shift.cashierName,
+                            });
+                            if (res.removed) {
+                              setPrintToast(`✓ تم حذف ${item.nameAr} (غير مطبوع)`);
+                            } else {
+                              setPrintToast(`✓ تم تعديل كمية ${item.nameAr} إلى ${nextQty}`);
+                            }
+                            setTimeout(() => setPrintToast(null), 2500);
+                            return;
+                          }
+                          setItemEditReason("تغيير رأي العميل");
+                          setItemEditPin("");
+                          setItemEditError(null);
+                          setItemEditModal({
+                            order: selectedOrder,
+                            itemIndex: idx,
+                            targetQty: nextQty,
+                            itemName: item.nameAr,
+                            oldQty: item.quantity,
+                          });
+                        };
                         return (
                           <div
                             key={idx}
                             className="border-b border-white/5 pb-2.5 last:border-0 last:pb-0"
                           >
-                            <div className="flex justify-between text-sm font-bold text-white">
-                              <span>
-                                {item.quantity}× {item.nameAr}
-                              </span>
-                              <span className="text-zinc-300">
-                                {(unit * item.quantity).toFixed(0)} ج.م
-                              </span>
+                            <div className="flex items-center justify-between gap-2 text-sm font-bold text-white">
+                              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                <span>
+                                  {item.quantity}× {item.nameAr}
+                                </span>
+                                {canEditOrder && (
+                                  <span
+                                    className={`rounded-md px-1.5 py-0.5 text-[9px] font-black border ${
+                                      isItemPrinted
+                                        ? "border-amber-400/35 bg-amber-500/15 text-amber-300"
+                                        : "border-emerald-400/35 bg-emerald-500/15 text-emerald-300"
+                                    }`}
+                                  >
+                                    {isItemPrinted ? "أُرسل للمطبخ" : "غير مطبوع"}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {canEditOrder && (
+                                  <div className="flex items-center gap-1 ml-1">
+                                    <button
+                                      type="button"
+                                      title={isItemPrinted ? "تقليل (يتطلب PIN المدير)" : "تقليل الكمية"}
+                                      onClick={() => handleRequestItemChange(Math.max(0, item.quantity - 1))}
+                                      className="h-6 w-6 rounded-md border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10 flex items-center justify-center"
+                                    >
+                                      <Minus className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title={isItemPrinted ? "حذف الصنف (يتطلب PIN المدير)" : "حذف الصنف"}
+                                      onClick={() => handleRequestItemChange(0)}
+                                      className="h-6 w-6 rounded-md border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 flex items-center justify-center"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                )}
+                                <span className="text-zinc-300 tabular-nums">
+                                  {(unit * item.quantity).toFixed(0)} ج.م
+                                </span>
+                              </div>
                             </div>
                             {item.selectedAddons.length > 0 && (
                               <p className="text-xs text-amber-400 mt-0.5">
@@ -3043,22 +3325,44 @@ function CloudPOSInner() {
                         {/* ONE primary action: Settle Open Table OR Complete Order */}
                         <div className="flex items-stretch gap-2">
                           {isOpenDineInTable ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const tbl = selectedOrder.tableNumber as number;
-                                settleTableSession(tbl);
-                                setPrintToast(`✓ تم تحصيل وإغلاق ترابيزة ${tbl}`);
-                                setTimeout(() => setPrintToast(null), 3500);
-                              }}
-                              className="flex-1 min-h-[46px] rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
-                            >
-                              <Receipt className="h-4 w-4 shrink-0" />
-                              <span>
-                                تحصيل وإغلاق ترابيزة {selectedOrder.tableNumber} (
-                                {tableSummary?.total || selectedOrder.total} ج.م)
-                              </span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const tbl = selectedOrder.tableNumber as number;
+                                  setPrintDeltaOnly(false);
+                                  settleTableSession(tbl);
+                                  setPrintOrder({ ...selectedOrder, status: "completed" });
+                                  setPrintToast(`✓ تم تحصيل وإغلاق ترابيزة ${tbl} (جاهزة لطباعة الفاتورة المجمعة)`);
+                                  setTimeout(() => setPrintToast(null), 3500);
+                                }}
+                                className="flex-1 min-h-[46px] rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+                              >
+                                <Receipt className="h-4 w-4 shrink-0" />
+                                <span>
+                                  تحصيل وإغلاق الطاولة {selectedOrder.tableNumber} (
+                                  {tableSummary?.total || selectedOrder.total} ج.م)
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                title="تقسيم الفاتورة"
+                                onClick={() => {
+                                  const half = Math.floor(selectedOrder.total / 2);
+                                  setSplitCashAmt(String(half));
+                                  setSplitInstapayAmt(String(selectedOrder.total - half));
+                                  setSplitCardAmt("0");
+                                  setSplitGuests(2);
+                                  setSplitSelectedItemIdxs([]);
+                                  setSplitMode("methods");
+                                  setSplitModalOrder(selectedOrder);
+                                }}
+                                className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition flex items-center gap-1 shrink-0"
+                              >
+                                <Scissors className="h-4 w-4" />
+                                <span className="hidden sm:inline">تقسيم</span>
+                              </button>
+                            </>
                           ) : selectedOrder.status !== "completed" ? (
                             <button
                               type="button"
@@ -5376,6 +5680,391 @@ function CloudPOSInner() {
           </div>
         );
       })()}
+      {/* Safe Item Edit / Void Modal (Manager PIN + Reason for Printed Items) */}
+      {itemEditModal && (
+        <div
+          dir="rtl"
+          className="print:hidden no-print fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setItemEditModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-rose-500/40 bg-[#11141B] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-rose-400" />
+                <h3 className="text-sm font-black text-white">
+                  {itemEditModal.targetQty === 0 ? "إلغاء صنف مطبوع للمطبخ" : "تعديل صنف مطبوع للمطبخ"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setItemEditModal(null)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              الصنف <strong className="text-amber-300">{itemEditModal.itemName}</strong> تم إرساله للمطبخ بالفعل.{" "}
+              {itemEditModal.targetQty === 0
+                ? "لإلغائه"
+                : `لتعديله من ${itemEditModal.oldQty}× إلى ${itemEditModal.targetQty}×`}{" "}
+              أدخل سبب التعديل ورمز المدير (سيُسجّل في سجل الرقابة ويُخطر المطبخ KDS).
+            </p>
+            <select
+              value={itemEditReason}
+              onChange={(e) => setItemEditReason(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+            >
+              {VOID_COMP_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <NumericPinKeypad
+              value={itemEditPin}
+              onChange={(next) => {
+                setItemEditPin(next);
+                setItemEditError(null);
+              }}
+              maxLength={6}
+              minLength={4}
+              masked
+              accent="rose"
+              submitLabel={itemEditModal.targetQty === 0 ? "تأكيد الإلغاء وإخطار المطبخ" : "تأكيد التعديل وإخطار المطبخ"}
+              error={itemEditError}
+              onSubmit={async () => {
+                if (!itemEditReason.trim()) {
+                  setItemEditError("يرجى اختيار سبب التعديل/الإلغاء");
+                  return;
+                }
+                if (!isDemoMode && itemEditPin.trim() === "202600") {
+                  setItemEditError("غير مسموح باستخدام الرمز التجريبي لمطعم حقيقي");
+                  return;
+                }
+                const okPin = await verifyManagerPin(itemEditPin, restaurant.managerPasscode);
+                if (!okPin) {
+                  setItemEditError("رمز المدير غير صحيح");
+                  return;
+                }
+                editOrVoidOrderItem(
+                  itemEditModal.order.id,
+                  itemEditModal.itemIndex,
+                  itemEditModal.targetQty,
+                  {
+                    reason: itemEditReason,
+                    approvedBy: "manager_pin",
+                    actorName: shift.cashierName,
+                  }
+                );
+                setPrintToast(`✓ تم ${itemEditModal.targetQty === 0 ? "إلغاء" : "تعديل"} ${itemEditModal.itemName} وإخطار المطبخ وسجل الرقابة`);
+                setTimeout(() => setPrintToast(null), 3500);
+                setItemEditModal(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Merge Two Open Tables Modal */}
+      {mergeModalOpen && (
+        <div
+          dir="rtl"
+          className="print:hidden no-print fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setMergeModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-amber-400/40 bg-[#11141B] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <GitMerge className="h-5 w-5 text-amber-400" />
+                <h3 className="text-sm font-black text-white">دمج طاولتين في فاتورة واحدة</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMergeModalOpen(false)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-zinc-400 font-bold mb-1">الطاولة المصدر (ستُغلق وتُنقل أصنافها)</label>
+                <select
+                  value={mergeSourceTable}
+                  onChange={(e) => setMergeSourceTable(Number(e.target.value))}
+                  className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-white"
+                >
+                  {openTablesList.map((t) => (
+                    <option key={t.tableNumber} value={t.tableNumber}>
+                      ترابيزة {t.tableNumber} — {t.total} ج.م
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-zinc-400 font-bold mb-1">الطاولة المستهدفة (الفاتورة المجمعة)</label>
+                <select
+                  value={mergeTargetTable}
+                  onChange={(e) => setMergeTargetTable(Number(e.target.value))}
+                  className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-white"
+                >
+                  {openTablesList.map((t) => (
+                    <option key={t.tableNumber} value={t.tableNumber}>
+                      ترابيزة {t.tableNumber} — {t.total} ج.م
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={!mergeSourceTable || !mergeTargetTable || mergeSourceTable === mergeTargetTable}
+              onClick={() => {
+                const merged = mergeTableOrders(mergeSourceTable, mergeTargetTable, shift.cashierName);
+                if (merged) {
+                  setSelectedOrderId(merged.id);
+                  setPrintToast(`✓ تم دمج طاولة #${mergeSourceTable} في فاتورة طاولة #${mergeTargetTable}`);
+                  setTimeout(() => setPrintToast(null), 3500);
+                  setMergeModalOpen(false);
+                }
+              }}
+              className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-45"
+            >
+              تأكيد دمج الطاولتين
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Split Bill Modal (Items / Equal Guests / Mixed Payment Methods) */}
+      {splitModalOrder && (
+        <div
+          dir="rtl"
+          className="print:hidden no-print fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSplitModalOrder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-emerald-400/40 bg-[#11141B] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Scissors className="h-5 w-5 text-emerald-400" />
+                <h3 className="text-sm font-black text-white">
+                  تقسيم فاتورة #{splitModalOrder.orderNumber} ({splitModalOrder.total} ج.م)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSplitModalOrder(null)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 text-xs font-black">
+              {(
+                [
+                  { id: "methods", label: "كاش + إنستاباي" },
+                  { id: "equal", label: "بالتساوي" },
+                  { id: "items", label: "حسب الأصناف" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSplitMode(m.id)}
+                  className={`rounded-xl py-2 border transition ${
+                    splitMode === m.id
+                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                      : "border-white/10 bg-white/5 text-zinc-400"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {splitMode === "methods" && (
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-zinc-300 font-bold">كاش (ج.م)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitCashAmt}
+                    onChange={(e) => setSplitCashAmt(e.target.value)}
+                    className="w-32 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-white tabular-nums text-left"
+                    dir="ltr"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-zinc-300 font-bold">إنستاباي (ج.م)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitInstapayAmt}
+                    onChange={(e) => setSplitInstapayAmt(e.target.value)}
+                    className="w-32 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-white tabular-nums text-left"
+                    dir="ltr"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-zinc-300 font-bold">فيزا (ج.م)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitCardAmt}
+                    onChange={(e) => setSplitCardAmt(e.target.value)}
+                    className="w-32 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-white tabular-nums text-left"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+            )}
+
+            {splitMode === "equal" && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-zinc-300">عدد الأفراد</span>
+                  <div className="flex items-center gap-2">
+                    {[2, 3, 4, 5, 6].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setSplitGuests(n)}
+                        className={`h-8 w-8 rounded-lg border font-black tabular-nums ${
+                          splitGuests === n
+                            ? "border-emerald-400 bg-emerald-500 text-zinc-950"
+                            : "border-white/10 bg-white/5 text-zinc-300"
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-center">
+                  <p className="text-[11px] text-emerald-200 font-bold">نصيب كل فرد</p>
+                  <p className="text-xl font-black text-white tabular-nums">
+                    {Math.ceil(splitModalOrder.total / Math.max(1, splitGuests))} ج.م
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {splitMode === "items" && (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto text-xs">
+                {splitModalOrder.items.map((it, idx) => {
+                  const lineTotal =
+                    (it.unitPrice + it.selectedAddons.reduce((a, b) => a + b.price, 0)) * it.quantity;
+                  const checked = splitSelectedItemIdxs.includes(idx);
+                  return (
+                    <label
+                      key={idx}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 cursor-pointer ${
+                        checked
+                          ? "border-emerald-400/50 bg-emerald-500/15 text-white"
+                          : "border-white/10 bg-zinc-950/70 text-zinc-300"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSplitSelectedItemIdxs((prev) =>
+                              prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+                            )
+                          }
+                        />
+                        <span>
+                          {it.quantity}× {it.nameAr}
+                        </span>
+                      </span>
+                      <span className="font-bold tabular-nums">{lineTotal} ج.م</span>
+                    </label>
+                  );
+                })}
+                <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 flex justify-between font-black">
+                  <span>المحدد:</span>
+                  <span className="text-emerald-300 tabular-nums">
+                    {splitModalOrder.items
+                      .filter((_, idx) => splitSelectedItemIdxs.includes(idx))
+                      .reduce(
+                        (s, it) =>
+                          s +
+                          (it.unitPrice + it.selectedAddons.reduce((a, b) => a + b.price, 0)) *
+                            it.quantity,
+                        0
+                      )}{" "}
+                    ج.م
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (splitMode === "methods") {
+                  const cash = Math.max(0, Math.round(Number(splitCashAmt) || 0));
+                  const insta = Math.max(0, Math.round(Number(splitInstapayAmt) || 0));
+                  const card = Math.max(0, Math.round(Number(splitCardAmt) || 0));
+                  const parts = [
+                    ...(cash > 0 ? [{ method: "cash" as const, amount: cash }] : []),
+                    ...(insta > 0 ? [{ method: "instapay" as const, amount: insta }] : []),
+                    ...(card > 0 ? [{ method: "card" as const, amount: card }] : []),
+                  ];
+                  applySplitBill(splitModalOrder.id, parts, undefined, shift.cashierName);
+                } else if (splitMode === "equal") {
+                  const perGuest = Math.ceil(splitModalOrder.total / Math.max(1, splitGuests));
+                  applySplitBill(
+                    splitModalOrder.id,
+                    [{ method: splitModalOrder.paymentMethod, amount: splitModalOrder.total, label: `${splitGuests} × ${perGuest} ج.م` }],
+                    splitGuests,
+                    shift.cashierName
+                  );
+                } else {
+                  const selectedSum = splitModalOrder.items
+                    .filter((_, idx) => splitSelectedItemIdxs.includes(idx))
+                    .reduce(
+                      (s, it) =>
+                        s +
+                        (it.unitPrice + it.selectedAddons.reduce((a, b) => a + b.price, 0)) *
+                          it.quantity,
+                      0
+                    );
+                  const rest = Math.max(0, splitModalOrder.total - selectedSum);
+                  applySplitBill(
+                    splitModalOrder.id,
+                    [
+                      { method: "cash", amount: selectedSum, label: "أصناف محددة" },
+                      ...(rest > 0 ? [{ method: "instapay" as const, amount: rest, label: "باقي الفاتورة" }] : []),
+                    ],
+                    undefined,
+                    shift.cashierName
+                  );
+                }
+                setPrintToast(`✓ تم حفظ تقسيم الفاتورة #${splitModalOrder.orderNumber}`);
+                setTimeout(() => setPrintToast(null), 3000);
+                setSplitModalOrder(null);
+              }}
+              className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+            >
+              حفظ تقسيم الفاتورة
+            </button>
+          </div>
+        </div>
+      )}
+
       <PosAiMiniWidget
         restaurantSlug={restaurant.slug}
         restaurantName={restaurant.nameAr}

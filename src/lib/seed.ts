@@ -53,6 +53,11 @@ export const DEFAULT_RESTAURANT: RestaurantConfig = {
   workingHoursEnabled: true,
   openTime: "10:00",
   closeTime: "02:00",
+  businessDayCutoffHour: 5,
+  hourlyRooms: [
+    { id: "room-vip-1", nameAr: "غرفة VIP 1", nameEn: "VIP Room 1", hourlyRate: 100, active: true },
+    { id: "room-ps-1", nameAr: "بلايستيشن 1", nameEn: "PlayStation 1", hourlyRate: 80, active: true },
+  ],
   freeGiftEnabled: true,
   freeGiftThreshold: 300,
   freeGiftItemId: "m7",

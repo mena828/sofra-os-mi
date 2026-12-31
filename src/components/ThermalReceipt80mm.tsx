@@ -9,6 +9,7 @@ interface Props {
   isDuplicate?: boolean;
   copyNumber?: number;
   cashierName?: string;
+  kitchenDeltaOnly?: boolean;
 }
 
 function getCleanHeaderNote(headerNote: string | undefined, restaurantName: string): string {
@@ -28,6 +29,7 @@ export function ThermalReceipt80mm({
   isDuplicate = false,
   copyNumber,
   cashierName,
+  kitchenDeltaOnly = false,
 }: Props) {
   if (!order) return null;
 
@@ -90,6 +92,83 @@ export function ThermalReceipt80mm({
     : isPending
     ? "بانتظار القبول — غير مدفوع"
     : null;
+
+  const isDeltaOnly =
+    kitchenDeltaOnly && Array.isArray(order.deltaItems) && order.deltaItems.length > 0;
+
+  if (isDeltaOnly && order.deltaItems) {
+    return (
+      <div
+        className="print-only-80mm"
+        dir="rtl"
+        style={{ width: widthStyle, margin: "0 auto", fontSize: baseFontSize, background: "#fff", color: "#000" }}
+      >
+        <style>{`@media print { @page { size: ${pageWidthCss} auto; margin: 0; } }`}</style>
+        <div
+          style={{
+            background: "#000",
+            color: "#fff",
+            textAlign: "center",
+            fontWeight: 900,
+            fontSize: "14px",
+            padding: "6px",
+            marginBottom: "6px",
+          }}
+        >
+          ➕ إضافة جديدة — طاولة #{order.tableNumber || "-"}
+        </div>
+        <div style={{ textAlign: "center", borderBottom: "2px solid #000", paddingBottom: "6px" }}>
+          <div
+            dir="ltr"
+            style={{ fontSize: "26px", fontWeight: 900, lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}
+          >
+            #{order.orderNumber}
+          </div>
+          {order.roundNumber && (
+            <div style={{ fontSize: "12px", fontWeight: 800 }}>دفعة إضافة رقم {order.roundNumber}</div>
+          )}
+          <div dir="ltr" style={{ fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>
+            {dateStr}
+          </div>
+        </div>
+        <div style={{ marginTop: "8px" }}>
+          {order.deltaItems.map((item, idx) => (
+            <div
+              key={idx}
+              style={{
+                borderBottom: "1px dashed #000",
+                paddingBottom: "6px",
+                marginBottom: "6px",
+              }}
+            >
+              <div style={{ fontSize: "16px", fontWeight: 900 }}>
+                <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>{item.quantity}</span> × {item.nameAr}
+              </div>
+              {item.selectedAddons.length > 0 && (
+                <div style={{ fontSize: "12px", fontWeight: 700, paddingRight: "10px" }}>
+                  + {item.selectedAddons.map((a) => a.nameAr).join("، ")}
+                </div>
+              )}
+              {item.notes && (
+                <div
+                  style={{
+                    marginTop: "3px",
+                    background: "#000",
+                    color: "#fff",
+                    padding: "3px 6px",
+                    fontSize: "12px",
+                    fontWeight: 900,
+                  }}
+                >
+                  ملاحظة: {item.notes}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -167,11 +246,20 @@ export function ThermalReceipt80mm({
           </div>
           <div style={{ fontSize: "12px", fontWeight: 700 }}>
             {order.type === "dine-in"
-              ? `صالة — ترابيزة ${order.tableNumber}`
+              ? `صالة — ترابيزة ${order.tableNumber}${
+                  order.isMergedBill && order.mergedFromTables?.length
+                    ? ` (مدمجة: ${order.mergedFromTables.join(" + ")})`
+                    : ""
+                }`
               : order.type === "takeaway"
               ? "تيك أواي (استلام)"
               : `دليفري — ${order.deliveryZone || ""}`}
           </div>
+          {order.roomName && order.roomElapsedMinutes ? (
+            <div style={{ fontSize: "11px", fontWeight: 800 }}>
+              {order.roomName} — {order.roomElapsedMinutes} دقيقة
+            </div>
+          ) : null}
           <div dir="ltr" style={{ fontSize: "10px", fontVariantNumeric: "tabular-nums" }}>
             {dateStr}
           </div>
@@ -335,12 +423,36 @@ export function ThermalReceipt80mm({
             <strong>بانتظار القبول — غير مدفوع</strong>
           ) : (
             <>
-              الدفع:{" "}
-              {order.paymentMethod === "cash"
-                ? "كاش"
-                : order.paymentMethod === "card"
-                ? "فيزا"
-                : "إنستاباي"}
+              {order.splitPayments && order.splitPayments.length > 0 ? (
+                <div style={{ borderTop: "1px dashed #000", paddingTop: "4px", marginBottom: "4px", textAlign: "right" }}>
+                  <div style={{ fontWeight: 900, marginBottom: "2px", textAlign: "center" }}>تقسيم الدفع:</div>
+                  {order.splitPayments.map((sp, i) => (
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: "10px" }}>
+                      <span>
+                        {sp.method === "cash" ? "كاش" : sp.method === "card" ? "فيزا" : "إنستاباي"}
+                        {sp.label ? ` (${sp.label})` : ""}
+                      </span>
+                      <span dir="ltr" style={{ fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+                        {sp.amount.toFixed(0)} ج.م
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  الدفع:{" "}
+                  {order.paymentMethod === "cash"
+                    ? "كاش"
+                    : order.paymentMethod === "card"
+                    ? "فيزا"
+                    : "إنستاباي"}
+                </>
+              )}
+              {order.splitGuests && order.splitGuests > 1 && (
+                <div style={{ fontWeight: 800, marginTop: "2px" }}>
+                  تقسيم بالتساوي: {order.splitGuests} أفراد ({Math.ceil(order.total / order.splitGuests)} ج.م / فرد)
+                </div>
+              )}
             </>
           )}
           <br />

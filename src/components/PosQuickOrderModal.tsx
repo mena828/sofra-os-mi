@@ -765,14 +765,8 @@ export function PosQuickOrderModal({
                         <button
                           key={num}
                           type="button"
-                          onClick={() => {
-                            if (isOccupied && onOpenOccupiedTable) {
-                              onOpenOccupiedTable(num);
-                              return;
-                            }
-                            setTableNumber(num);
-                          }}
-                          title={isOccupied ? `ترابيزة ${num} — مشغولة (اضغط لفتح الطلب)` : `ترابيزة ${num} — متاحة`}
+                          onClick={() => setTableNumber(num)}
+                          title={isOccupied ? `ترابيزة ${num} — مشغولة (سيتم دمج الأصناف الجديدة تلقائياً في فاتورتها)` : `ترابيزة ${num} — متاحة`}
                           className={`rounded-lg py-1.5 text-[11px] font-black border transition tabular-nums ${
                             isSelected
                               ? "border-amber-400 bg-amber-400 text-zinc-950"
@@ -786,6 +780,22 @@ export function PosQuickOrderModal({
                       );
                     })}
                   </div>
+                  {occupiedTables.has(tableNumber) && (
+                    <div className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-sky-200 leading-snug">
+                        ➕ إضافة على طاولة #{tableNumber} المفتوحة — سيتم دمج الأصناف في الفاتورة الحالية وطباعة تذكرة الإضافة فقط للمطبخ.
+                      </span>
+                      {onOpenOccupiedTable && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenOccupiedTable(tableNumber)}
+                          className="shrink-0 rounded-lg border border-sky-300/40 bg-sky-500/20 px-2 py-1 text-[10px] font-black text-sky-100 hover:bg-sky-500/30 transition"
+                        >
+                          فتح الفاتورة
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

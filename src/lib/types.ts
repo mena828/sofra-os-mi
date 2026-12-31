@@ -104,6 +104,45 @@ export interface PromoCode {
   active: boolean;
 }
 
+export interface HourlyRoomConfig {
+  id: string;
+  nameAr: string;
+  nameEn?: string;
+  hourlyRate: number;
+  active?: boolean;
+}
+
+export interface HourlyRoomSession {
+  roomId: string;
+  roomNameAr: string;
+  hourlyRate: number;
+  status: "idle" | "running" | "paused";
+  startedAt?: number;
+  accumulatedMs: number;
+  pausedAt?: number;
+  linkedOrderId?: string;
+}
+
+export interface OrderSplitPayment {
+  method: PaymentMethod;
+  amount: number;
+  label?: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  action: "item_void" | "item_edit" | "table_merge" | "bill_split" | "room_settle";
+  orderId?: string;
+  orderNumber?: number;
+  tableNumber?: number;
+  itemName?: string;
+  detail: string;
+  reason: string;
+  actorName: string;
+  approvedBy: "cashier" | "manager_pin";
+  at: number;
+}
+
 export interface RestaurantConfig {
   slug: string;
   nameAr: string;
@@ -218,6 +257,9 @@ export interface RestaurantConfig {
   workingHoursEnabled?: boolean;
   openTime?: string;
   closeTime?: string;
+  businessDayCutoffHour?: number; // e.g. 5 for 05:00 AM - 04:59 AM operational day
+  // Hourly Rooms (Cafes / Workspaces / PlayStation)
+  hourlyRooms?: HourlyRoomConfig[];
   // Free gift progress bar
   freeGiftEnabled?: boolean;
   freeGiftThreshold?: number;
@@ -255,6 +297,9 @@ export interface OrderItem {
   quantity: number;
   selectedAddons: AddonOption[];
   notes?: string;
+  printedToKitchen?: boolean;
+  addedAt?: number;
+  isDeltaAddOn?: boolean;
 }
 
 export interface Order {
@@ -269,6 +314,18 @@ export interface Order {
   roundNumber?: number;
   parentOrderId?: string;
   isAddOnRound?: boolean;
+  deltaItems?: OrderItem[];
+  lastAddOnAt?: number;
+  isMergedBill?: boolean;
+  mergedFromTables?: number[];
+  roomId?: string;
+  roomName?: string;
+  roomElapsedMinutes?: number;
+  roomChargeAmount?: number;
+  splitPayments?: OrderSplitPayment[];
+  splitGuests?: number;
+  kitchenAlertNote?: string;
+  kitchenAlertAt?: number;
   status: OrderStatus;
   items: OrderItem[];
   subtotal: number;
@@ -462,7 +519,12 @@ export interface ShiftTimelineEvent {
     | "cancel_approved"
     | "cancel_rejected"
     | "shift_closed"
-    | "expense_deleted";
+    | "expense_deleted"
+    | "item_void"
+    | "item_edit"
+    | "table_merge"
+    | "bill_split"
+    | "room_settle";
   orderId: string;
   orderNumber?: number;
   reason: string;

@@ -1,4 +1,5 @@
 import { Order, RestaurantConfig, ShiftExpense, ShiftHandoverRecord } from "./types";
+import { formatBusinessDayWindow, normalizeCutoffHour } from "./shiftAnalytics";
 
 export interface PdfReportParams {
   restaurant: RestaurantConfig;
@@ -9,6 +10,7 @@ export interface PdfReportParams {
   cashVariance?: number;
   openingCash?: number;
   cashierName?: string;
+  businessDayCutoffHour?: number;
 }
 
 function escapeHtml(raw: string): string {
@@ -70,6 +72,10 @@ export function exportCorporatePdfReport(params: PdfReportParams): boolean {
     hour: "2-digit",
     minute: "2-digit",
   });
+  const cutoffHour = normalizeCutoffHour(
+    params.businessDayCutoffHour ?? restaurant.businessDayCutoffHour ?? 5
+  );
+  const businessDayWindow = formatBusinessDayWindow(cutoffHour);
 
   const varianceColor =
     Math.abs(totalVariance) < 0.5 ? "#047857" : totalVariance < 0 ? "#b91c1c" : "#b45309";
@@ -252,6 +258,7 @@ export function exportCorporatePdfReport(params: PdfReportParams): boolean {
     </div>
     <div class="meta">
       <div>تاريخ الإصدار: <span dir="ltr">${escapeHtml(generatedAt)}</span></div>
+      <div>اليوم التشغيلي: ${escapeHtml(businessDayWindow)}</div>
       <div>عدد الطلبات: ${activeOrders.length} (ملغي: ${rejectedCount} | ضيافة: ${compsCount})</div>
       ${params.cashierName ? `<div>الكاشير: ${escapeHtml(params.cashierName)}</div>` : ""}
     </div>

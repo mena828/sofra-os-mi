@@ -5,6 +5,7 @@ export interface ReceiptRenderOptions {
   paperWidth?: "58mm" | "80mm";
   copyNumber?: number;
   cashierName?: string;
+  kitchenDeltaOnly?: boolean;
 }
 
 export function detectPaperWidthFromDeviceName(name?: string | null): {
@@ -298,6 +299,41 @@ export function renderReceiptCanvas(
       ? "تيك أواي (استلام)"
       : `دليفري — ${order.deliveryZone || ""}`;
 
+  const isDeltaOnly =
+    Boolean(options.kitchenDeltaOnly) &&
+    Array.isArray(order.deltaItems) &&
+    order.deltaItems.length > 0;
+
+  // ===== DELTA-ONLY KITCHEN TICKET (NEVER RE-COOK EARLIER ITEMS) =====
+  if (isDeltaOnly && order.deltaItems) {
+    addBanner(`➕ إضافة جديدة — طاولة #${order.tableNumber || "-"}`, 19);
+    addCentered(`أوردر #${order.orderNumber}${order.roundNumber ? ` • دفعة ${order.roundNumber}` : ""}`, 28, true);
+    addCentered(dateStr, 16, false);
+    addDivider(true);
+    for (const item of order.deltaItems) {
+      addRight(`${item.quantity} × ${item.nameAr}`, 22, true);
+      if (item.selectedAddons.length > 0) {
+        addRight(`  + ${item.selectedAddons.map((a) => a.nameAr).join("، ")}`, 16, false);
+      }
+      if (item.notes) {
+        addRight(`  ملاحظة: ${item.notes}`, 18, true);
+      }
+    }
+    if (order.generalNotes) {
+      addDivider(false);
+      addRight(`ملاحظة عامة: ${order.generalNotes}`, 17, true);
+    }
+    addSpace(20);
+    const deltaCanvas = document.createElement("canvas");
+    deltaCanvas.width = width;
+    deltaCanvas.height = Math.max(180, y);
+    const dctx = deltaCanvas.getContext("2d")!;
+    dctx.fillStyle = "#ffffff";
+    dctx.fillRect(0, 0, deltaCanvas.width, deltaCanvas.height);
+    for (const cmd of cmds) cmd(dctx);
+    return deltaCanvas;
+  }
+
   // ===== COPY 1: CUSTOMER RECEIPT =====
   if (showReprintStamp) {
     addBanner(`*** إعادة طباعة — نسخة #${copyNumber} ***`, 18);
@@ -321,7 +357,16 @@ export function renderReceiptCanvas(
     addCentered(cleanHeader, 16, false);
   }
   addCentered(`أوردر #${order.orderNumber}`, 30, true);
-  addCentered(typeLabel, 19, true);
+  addCentered(
+    order.isMergedBill && order.mergedFromTables && order.mergedFromTables.length > 0
+      ? `${typeLabel} (فاتورة مدمجة: ${order.mergedFromTables.join(" + ")})`
+      : typeLabel,
+    19,
+    true
+  );
+  if (order.roomName && order.roomElapsedMinutes) {
+    addCentered(`${order.roomName} — ${order.roomElapsedMinutes} دقيقة`, 16, true);
+  }
   addCentered(dateStr, 16, false);
   addDivider(false);
 
@@ -380,13 +425,29 @@ export function renderReceiptCanvas(
   } else if (isPending) {
     addCentered("بانتظار القبول — غير مدفوع", 16, true);
   } else {
-    const payLabel =
-      order.paymentMethod === "cash"
-        ? "كاش"
-        : order.paymentMethod === "card"
-        ? "فيزا"
-        : "إنستاباي";
-    addCentered(`طريقة الدفع: ${payLabel}`, 16, false);
+    if (order.splitPayments && order.splitPayments.length > 0) {
+      addCentered("تقسيم الدفع:", 16, true);
+      for (const sp of order.splitPayments) {
+        const lbl =
+          sp.method === "cash" ? "كاش" : sp.method === "card" ? "فيزا" : "إنستاباي";
+        addRow(sp.label ? `${lbl} (${sp.label})` : lbl, `${sp.amount.toFixed(0)} ج.م`, 16, false);
+      }
+    } else {
+      const payLabel =
+        order.paymentMethod === "cash"
+          ? "كاش"
+          : order.paymentMethod === "card"
+          ? "فيزا"
+          : "إنستاباي";
+      addCentered(`طريقة الدفع: ${payLabel}`, 16, false);
+    }
+    if (order.splitGuests && order.splitGuests > 1) {
+      addCentered(
+        `تقسيم بالتساوي: ${order.splitGuests} أفراد (${Math.ceil(order.total / order.splitGuests)} ج.م / فرد)`,
+        15,
+        true
+      );
+    }
   }
   if (rc?.footerNote) addCentered(rc.footerNote, 16, false);
   addCentered("إيصال تشغيلي غير ضريبي", 13, false);

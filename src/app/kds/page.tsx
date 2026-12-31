@@ -411,6 +411,19 @@ function KDSInner() {
                           </button>
                         );
                       })}
+                      {order.isAddOnRound && order.deltaItems && order.deltaItems.length > 0 && (
+                        <div className="rounded-xl border border-sky-400/50 bg-sky-500/20 px-3 py-2 text-xs font-black text-sky-200 space-y-1">
+                          <p>➕ إضافة جديدة — طاولة #{order.tableNumber || "-"}</p>
+                          <p className="text-[11px] font-bold text-sky-100">
+                            {order.deltaItems.map((d) => `${d.quantity}× ${d.nameAr}`).join("، ")}
+                          </p>
+                        </div>
+                      )}
+                      {order.kitchenAlertNote && (
+                        <div className="rounded-xl border border-rose-400/60 bg-rose-600/25 px-3 py-2 text-xs font-black text-rose-100">
+                          ⚠️ تنبيه تعديل/إلغاء: {order.kitchenAlertNote}
+                        </div>
+                      )}
                       {order.generalNotes && (
                         <div className="rounded-xl border border-amber-400/45 bg-amber-500/20 px-3 py-2 text-xs font-black text-amber-200">
                           ملاحظة عامة: {order.generalNotes}

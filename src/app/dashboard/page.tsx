@@ -29,6 +29,7 @@ import {
 } from "@/lib/terminalPairing";
 import { useSofra } from "@/lib/store";
 import { exportCorporatePdfReport } from "@/lib/pdfReport";
+import { formatBusinessDayWindow, getBusinessDayStartMs } from "@/lib/shiftAnalytics";
 import { hashManagerPin, isHashedManagerPin } from "@/lib/pinSecurity";
 import {
   DEV_WHATSAPP,
@@ -1193,6 +1194,8 @@ export default function OwnerDashboardPage() {
 
   // Dynamic QR Tables State
   const [customTableNum, setCustomTableNum] = useState("");
+  const [newRoomName, setNewRoomName] = useState("");
+  const [newRoomRate, setNewRoomRate] = useState("100");
 
   // Online link copy state
   const [copiedOnlineLink, setCopiedOnlineLink] = useState(false);
@@ -2266,11 +2269,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               const nowMs = Date.now();
               const startCutoff =
                 period === "today"
-                  ? (() => {
-                      const d = new Date();
-                      d.setHours(0, 0, 0, 0);
-                      return d.getTime();
-                    })()
+                  ? getBusinessDayStartMs(nowMs, restaurant.businessDayCutoffHour ?? 5)
                   : period === "7d"
                   ? nowMs - 7 * 86400000
                   : period === "30d"
@@ -2605,7 +2604,10 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <div>
                       <h3 className="font-bold text-white">تقرير الوردية (Z-Report)</h3>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
-                        ملخص مبيعات الكاش وإنستاباي للوردية الحالية
+                        ملخص مبيعات الكاش وإنستاباي • اليوم التشغيلي:{" "}
+                        <span className="text-amber-300 font-bold">
+                          {formatBusinessDayWindow(restaurant.businessDayCutoffHour ?? 5)}
+                        </span>
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -4714,6 +4716,38 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </div>
                   </div>
 
+                  {/* Flexible Business-Day Cutoff (e.g. 05:00 AM - 04:59 AM) */}
+                  <div className="pt-2 border-t border-white/10 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="business-day-cutoff-hour"
+                        className="text-[11px] font-bold text-amber-300"
+                      >
+                        بداية اليوم التشغيلي (Business-Day Cutoff)
+                      </label>
+                      <span className="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                        {formatBusinessDayWindow(restaurant.businessDayCutoffHour ?? 5)}
+                      </span>
+                    </div>
+                    <select
+                      id="business-day-cutoff-hour"
+                      value={restaurant.businessDayCutoffHour ?? 5}
+                      onChange={(e) =>
+                        updateRestaurant({ businessDayCutoffHour: Number(e.target.value) })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+                    >
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, "0")}:00 صباحاً {h === 5 ? "(مُوصى به للمطاعم والكافيهات الساهرة)" : h === 0 ? "(منتصف الليل)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-zinc-400 leading-relaxed">
+                      طلبات ما بعد منتصف الليل (حتى قبل ساعة الإغلاق التشغيلي) تبقى مجمّعة في نفس يوم العمل داخل Z-Report وتقارير PDF.
+                    </p>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
                     <button
                       type="button"
@@ -6560,6 +6594,102 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       تطبيق
                     </button>
                   </div>
+              </div>
+
+              {/* Optional Hourly Rooms (Cafes / Workspaces / PlayStation) */}
+              <div className="rounded-2xl border border-emerald-500/25 bg-[#0C1412] p-5 space-y-4 no-print">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-emerald-400" />
+                      الغرف بالساعة (اختياري — كافيهات / مساحات عمل / بلايستيشن)
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      أضف غرفاً بتسعيرة ساعة (مثل 100 ج.م/ساعة) لتظهر في الكاشير بمؤقت حي ويُضاف بند «أجرة الغرفة» تلقائياً على الفاتورة عند التحصيل.
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-black text-emerald-300">
+                    {(restaurant.hourlyRooms || []).length} غرف مضافة
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex-1 min-w-[160px]">
+                    <label className="block text-[11px] text-zinc-400 font-bold mb-1">اسم الغرفة</label>
+                    <input
+                      type="text"
+                      value={newRoomName}
+                      onChange={(e) => setNewRoomName(e.target.value)}
+                      placeholder="مثال: غرفة VIP 1 أو PlayStation 2"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+                  <div className="w-36">
+                    <label className="block text-[11px] text-zinc-400 font-bold mb-1">سعر الساعة (ج.م)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={newRoomRate}
+                      onChange={(e) => setNewRoomRate(e.target.value)}
+                      dir="ltr"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-bold text-amber-300 tabular-nums focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const name = newRoomName.trim();
+                      const rate = Math.max(1, Math.round(Number(newRoomRate) || 100));
+                      if (!name) return;
+                      const nextRooms = [
+                        ...(restaurant.hourlyRooms || []),
+                        {
+                          id: `room-${Date.now().toString(36)}`,
+                          nameAr: name,
+                          hourlyRate: rate,
+                          active: true,
+                        },
+                      ];
+                      updateRestaurant({ hourlyRooms: nextRooms });
+                      setNewRoomName("");
+                      setNewRoomRate("100");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>إضافة غرفة</span>
+                  </button>
+                </div>
+
+                {(restaurant.hourlyRooms || []).length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {(restaurant.hourlyRooms || []).map((room) => (
+                      <div
+                        key={room.id}
+                        className="rounded-xl border border-white/10 bg-[#0B0D12] p-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-white truncate">{room.nameAr}</p>
+                          <p className="text-[11px] font-bold text-amber-300 tabular-nums">
+                            {room.hourlyRate} ج.م / ساعة
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRestaurant({
+                              hourlyRooms: (restaurant.hourlyRooms || []).filter((r) => r.id !== room.id),
+                            })
+                          }
+                          className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 transition"
+                          title="حذف الغرفة"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <QrStudioSection restaurant={restaurant} baseUrl={baseUrl} tableCount={tableCount} />

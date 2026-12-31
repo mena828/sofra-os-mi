@@ -3,13 +3,17 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
 import {
+  AuditLogRecord,
   CancellationRequest,
   CashierDirectMessage,
   ConnectedDeviceSession,
   DailyShiftSummary,
+  HourlyRoomSession,
   MenuCategory,
   MenuItem,
   Order,
+  OrderItem,
+  OrderSplitPayment,
   OrderStatus,
   PaymentMethod,
   PlanTier,
@@ -25,6 +29,7 @@ import {
   WaiterCallKind,
   WaiterCallReason,
 } from "./types";
+import { getBusinessDayKey as getCutoffBusinessDayKey } from "./shiftAnalytics";
 import { clearLastGuestMenu } from "./guestMenuGuard";
 import { readTerminalToken } from "./terminalPairing";
 import {
@@ -235,6 +240,8 @@ interface PersistedState {
   cashierMessages?: CashierDirectMessage[];
   deviceSessions?: ConnectedDeviceSession[];
   tableSessions?: Record<string, TableSessionRecord>;
+  roomSessions?: Record<string, HourlyRoomSession>;
+  auditLogs?: AuditLogRecord[];
   dailyShiftSummaries?: DailyShiftSummary[];
 }
 
@@ -305,6 +312,30 @@ interface SofraContextValue extends PersistedState {
   resolveWaiterCall: (callId: string, status?: "done" | "rejected") => void;
   approvePaidAddOnCall: (callId: string) => Order | null;
   settleTableSession: (tableNumber: number, paymentMethod?: PaymentMethod) => void;
+  editOrVoidOrderItem: (
+    orderId: string,
+    itemIndex: number,
+    newQuantity: number,
+    options?: { reason?: string; approvedBy?: "cashier" | "manager_pin"; actorName?: string }
+  ) => { updatedOrder: Order | null; removed: boolean; requiredPin: boolean };
+  mergeTableOrders: (
+    sourceTable: number,
+    targetTable: number,
+    actorName?: string
+  ) => Order | null;
+  applySplitBill: (
+    orderId: string,
+    splitPayments: OrderSplitPayment[],
+    splitGuests?: number,
+    actorName?: string
+  ) => Order | null;
+  startRoomTimer: (roomId: string) => void;
+  pauseRoomTimer: (roomId: string) => void;
+  settleRoomSession: (
+    roomId: string,
+    paymentMethod?: PaymentMethod,
+    actorName?: string
+  ) => Order | null;
   toggleShift: (
     openingCash?: number,
     cashierName?: string,
@@ -371,22 +402,43 @@ const initialPersistedState: PersistedState = {
   shiftTimeline: [],
   cashierMessages: [],
   deviceSessions: [],
+  roomSessions: {},
+  auditLogs: [],
 };
 
 const SofraContext = createContext<SofraContextValue | null>(null);
 
-function getBusinessDayKey(ts: number, openTime = "10:00", closeTime = "02:00"): string {
-  const [oh, om] = openTime.split(":").map(Number);
-  const [ch, cm] = closeTime.split(":").map(Number);
-  const openMins = (Number.isNaN(oh) ? 10 : oh) * 60 + (Number.isNaN(om) ? 0 : om);
-  const closeMins = (Number.isNaN(ch) ? 2 : ch) * 60 + (Number.isNaN(cm) ? 0 : cm);
-  const d = new Date(ts);
-  const curMins = d.getHours() * 60 + d.getMinutes();
-  // When closing time passes midnight (e.g. 10:00 -> 02:00), hours before openTime belong to yesterday's business day
-  const effectiveDate = closeMins < openMins && curMins < openMins ? new Date(ts - 86400000) : d;
-  return `${effectiveDate.getFullYear()}-${String(effectiveDate.getMonth() + 1).padStart(2, "0")}-${String(
-    effectiveDate.getDate()
-  ).padStart(2, "0")}`;
+function calcOrderTotals(
+  items: OrderItem[],
+  orderType: Order["type"],
+  discountAmount: number,
+  deliveryFee: number,
+  restaurant: RestaurantConfig
+) {
+  const subtotal = items.reduce((sum, item) => {
+    const addonsSum = (item.selectedAddons || []).reduce((a, b) => a + (Number(b.price) || 0), 0);
+    return sum + ((Number(item.unitPrice) || 0) + addonsSum) * Math.max(1, Number(item.quantity) || 1);
+  }, 0);
+  const safeDiscount = Math.min(subtotal, Math.max(0, Number(discountAmount) || 0));
+  const taxable = Math.max(0, subtotal - safeDiscount);
+  const vatEnabled = restaurant.vatEnabled === true;
+  const serviceEnabled = restaurant.serviceEnabled ?? restaurant.serviceRate > 0;
+  const vatAmount = vatEnabled ? Math.round((taxable * (restaurant.vatRate || 0)) / 100) : 0;
+  const serviceAmount =
+    orderType === "dine-in" && serviceEnabled
+      ? Math.round((taxable * (restaurant.serviceRate || 0)) / 100)
+      : 0;
+  const total = Math.max(0, taxable + vatAmount + serviceAmount + (orderType === "delivery" ? deliveryFee : 0));
+  return { subtotal, discountAmount: safeDiscount, vatAmount, serviceAmount, total };
+}
+
+function getBusinessDayKey(
+  ts: number,
+  _openTime = "10:00",
+  _closeTime = "02:00",
+  cutoffHour?: number
+): string {
+  return getCutoffBusinessDayKey(ts, cutoffHour ?? 5);
 }
 
 function pruneStateForStorage(raw: PersistedState): PersistedState {
@@ -1482,24 +1534,21 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           const currentDayKey = getBusinessDayKey(
             nowTs,
             prev.restaurant.openTime,
-            prev.restaurant.closeTime
+            prev.restaurant.closeTime,
+            prev.restaurant.businessDayCutoffHour
           );
           const lastOrder = prev.orders[0];
           const lastDayKey = lastOrder
             ? getBusinessDayKey(
                 lastOrder.createdAt,
                 prev.restaurant.openTime,
-                prev.restaurant.closeTime
+                prev.restaurant.closeTime,
+                prev.restaurant.businessDayCutoffHour
               )
             : "";
           const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
 
-          let tableSessionId = orderInput.tableSessionId;
-          let tableSessionPin = orderInput.tableSessionPin;
-          let roundNumber = orderInput.roundNumber;
-          let parentOrderId = orderInput.parentOrderId;
-          let isAddOnRound = orderInput.isAddOnRound;
-
+          // Auto-merge add-ons into the SINGLE active open dine-in order for this table
           if (orderInput.type === "dine-in" && orderInput.tableNumber) {
             const openTableOrders = prev.orders.filter(
               (o) =>
@@ -1508,40 +1557,74 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 o.status !== "completed" &&
                 o.status !== "rejected"
             );
-            const existingSession = prev.tableSessions?.[String(orderInput.tableNumber)];
             if (openTableOrders.length > 0) {
               const sorted = [...openTableOrders].sort((a, b) => a.createdAt - b.createdAt);
               const root = sorted[0];
-              const maxRound = openTableOrders.reduce(
-                (max, o) => Math.max(max, o.roundNumber || 1),
-                1
+              const existingItems = root.items.map((it) => ({
+                ...it,
+                printedToKitchen: it.printedToKitchen ?? Boolean(root.printedAt),
+              }));
+              const addedItems: OrderItem[] = orderInput.items.map((it) => ({
+                ...it,
+                printedToKitchen: false,
+                isDeltaAddOn: true,
+                addedAt: nowTs,
+              }));
+              const mergedItems = [...existingItems, ...addedItems];
+              const nextRound = (root.roundNumber || 1) + 1;
+              const totals = calcOrderTotals(
+                mergedItems,
+                "dine-in",
+                (root.discountAmount || 0) + (orderInput.discountAmount || 0),
+                0,
+                prev.restaurant
               );
-              tableSessionId = tableSessionId || root.tableSessionId || `tbl-${orderInput.tableNumber}-${root.createdAt}`;
-              tableSessionPin =
-                tableSessionPin ||
-                root.tableSessionPin ||
-                (existingSession?.status === "occupied" ? existingSession.sessionPin : undefined);
-              parentOrderId = parentOrderId || root.id;
-              roundNumber = maxRound + 1;
-              isAddOnRound = true;
-            } else {
-              tableSessionId = tableSessionId || `tbl-${orderInput.tableNumber}-${nowTs}`;
-              roundNumber = 1;
-              isAddOnRound = false;
+              const existingNote = (root.generalNotes || "").trim();
+              const addNote = (orderInput.generalNotes || "").trim();
+              const mergedNote =
+                existingNote && addNote
+                  ? `${existingNote} | إضافة ${nextRound}: ${addNote}`
+                  : existingNote || addNote || undefined;
+
+              const mergedOrder: Order = {
+                ...root,
+                items: mergedItems,
+                deltaItems: addedItems,
+                roundNumber: nextRound,
+                isAddOnRound: true,
+                lastAddOnAt: nowTs,
+                generalNotes: mergedNote,
+                ...totals,
+              };
+              createdOrder = mergedOrder;
+              return {
+                ...prev,
+                orders: prev.orders.map((o) => (o.id === root.id ? mergedOrder : o)),
+              };
             }
           }
 
+          const tableSessionId =
+            orderInput.type === "dine-in" && orderInput.tableNumber
+              ? orderInput.tableSessionId || `tbl-${orderInput.tableNumber}-${nowTs}`
+              : orderInput.tableSessionId;
+          const stampedItems: OrderItem[] = orderInput.items.map((it) => ({
+            ...it,
+            printedToKitchen: false,
+            addedAt: it.addedAt ?? nowTs,
+          }));
+
           createdOrder = {
             ...orderInput,
+            items: stampedItems,
             id: `ord-${nowTs}`,
             client_order_id: clientOrderId,
             orderNumber: nextNum,
             createdAt: nowTs,
             ...(tableSessionId ? { tableSessionId } : {}),
-            ...(tableSessionPin ? { tableSessionPin } : {}),
-            ...(roundNumber !== undefined ? { roundNumber } : {}),
-            ...(parentOrderId ? { parentOrderId } : {}),
-            ...(isAddOnRound !== undefined ? { isAddOnRound } : {}),
+            ...(orderInput.type === "dine-in" && orderInput.tableNumber
+              ? { roundNumber: 1, isAddOnRound: false }
+              : {}),
             ...(orderInput.status === "accepted" ? { acceptedAt: nowTs } : {}),
           };
           return {
@@ -1791,6 +1874,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           };
           return {
             ...o,
+            items:
+              copyType === "customer"
+                ? o.items
+                : o.items.map((it) => ({ ...it, printedToKitchen: true })),
             printedAt: o.printedAt ?? nowTs,
             printCount: nextPrintCount,
             kitchenPrintCount: nextKitchenCount,
@@ -1887,14 +1974,16 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           const currentDayKey = getBusinessDayKey(
             nowTs,
             prev.restaurant.openTime,
-            prev.restaurant.closeTime
+            prev.restaurant.closeTime,
+            prev.restaurant.businessDayCutoffHour
           );
           const lastOrder = prev.orders[0];
           const lastDayKey = lastOrder
             ? getBusinessDayKey(
                 lastOrder.createdAt,
                 prev.restaurant.openTime,
-                prev.restaurant.closeTime
+                prev.restaurant.closeTime,
+                prev.restaurant.businessDayCutoffHour
               )
             : "";
           const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
@@ -1908,10 +1997,54 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           );
           const sorted = [...openTableOrders].sort((a, b) => a.createdAt - b.createdAt);
           const root = sorted[0];
-          const maxRound = openTableOrders.reduce(
-            (max, o) => Math.max(max, o.roundNumber || 1),
-            0
-          );
+
+          const newDeltaItems: OrderItem[] = call.addOnItems.map((it) => ({
+            menuItemId: it.menuItemId,
+            nameAr: it.nameAr,
+            nameEn: it.nameEn,
+            unitPrice: it.unitPrice,
+            quantity: it.quantity,
+            selectedAddons: [],
+            printedToKitchen: false,
+            isDeltaAddOn: true,
+            addedAt: nowTs,
+          }));
+
+          // Auto-merge QR add-on into the active open table order bill
+          if (root) {
+            const existingItems = root.items.map((it) => ({
+              ...it,
+              printedToKitchen: it.printedToKitchen ?? Boolean(root.printedAt),
+            }));
+            const mergedItems = [...existingItems, ...newDeltaItems];
+            const nextRound = (root.roundNumber || 1) + 1;
+            const totals = calcOrderTotals(
+              mergedItems,
+              "dine-in",
+              root.discountAmount || 0,
+              0,
+              prev.restaurant
+            );
+            const mergedOrder: Order = {
+              ...root,
+              items: mergedItems,
+              deltaItems: newDeltaItems,
+              roundNumber: nextRound,
+              isAddOnRound: true,
+              lastAddOnAt: nowTs,
+              ...totals,
+            };
+            createdOrder = mergedOrder;
+            return {
+              ...prev,
+              orders: prev.orders.map((o) => (o.id === root.id ? mergedOrder : o)),
+              waiterCalls: prev.waiterCalls.map((c) =>
+                c.id === callId
+                  ? { ...c, resolved: true, status: "approved", approvedOrderId: root.id }
+                  : c
+              ),
+            };
+          }
 
           const subtotal = call.addOnItems.reduce(
             (sum, it) => sum + it.unitPrice * it.quantity,
@@ -1937,28 +2070,19 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             type: "dine-in",
             tableNumber: call.tableNumber,
             tableSessionId:
-              call.tableSessionId ||
-              root?.tableSessionId ||
-              `tbl-${call.tableNumber}-${root?.createdAt || nowTs}`,
-            parentOrderId: root?.id,
-            roundNumber: openTableOrders.length > 0 ? maxRound + 1 : 1,
-            isAddOnRound: openTableOrders.length > 0,
+              call.tableSessionId || `tbl-${call.tableNumber}-${nowTs}`,
+            roundNumber: 1,
+            isAddOnRound: false,
             status: "accepted",
-            items: call.addOnItems.map((it) => ({
-              menuItemId: it.menuItemId,
-              nameAr: it.nameAr,
-              nameEn: it.nameEn,
-              unitPrice: it.unitPrice,
-              quantity: it.quantity,
-              selectedAddons: [],
-            })),
+            items: newDeltaItems,
+            deltaItems: newDeltaItems,
             subtotal,
             discountAmount: 0,
             vatAmount,
             serviceAmount,
             deliveryFee: 0,
             total,
-            paymentMethod: root?.paymentMethod || "cash",
+            paymentMethod: "cash",
             generalNotes: call.note || "إضافة سريعة من الطاولة",
             securityVerified: { geofencePassed: true, pinPassed: true },
           };
@@ -2017,6 +2141,464 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           ),
         };
       });
+    },
+    [commitState]
+  );
+
+  const editOrVoidOrderItem = useCallback(
+    (
+      orderId: string,
+      itemIndex: number,
+      newQuantity: number,
+      options?: { reason?: string; approvedBy?: "cashier" | "manager_pin"; actorName?: string }
+    ): { updatedOrder: Order | null; removed: boolean; requiredPin: boolean } => {
+      let updatedOrder: Order | null = null;
+      let removed = false;
+      let requiredPin = false;
+      const nowTs = Date.now();
+
+      commitState((prev) => {
+        const target = prev.orders.find((o) => o.id === orderId);
+        if (!target || !target.items[itemIndex]) return prev;
+        const item = target.items[itemIndex];
+        const isPrinted = Boolean(item.printedToKitchen || target.printedAt);
+        if (isPrinted && options?.approvedBy !== "manager_pin") {
+          requiredPin = true;
+          return prev;
+        }
+        const safeQty = Math.max(0, Math.floor(newQuantity));
+        let nextItems: OrderItem[];
+        if (safeQty === 0) {
+          nextItems = target.items.filter((_, idx) => idx !== itemIndex);
+          removed = true;
+        } else {
+          nextItems = target.items.map((it, idx) =>
+            idx === itemIndex ? { ...it, quantity: safeQty } : it
+          );
+        }
+
+        const actor = options?.actorName || prev.shift?.cashierName || "الكاشير";
+        const reason = (options?.reason || "").trim() || (isPrinted ? "تعديل مدير" : "تعديل قبل الطباعة");
+        const alertText = removed
+          ? `تم إلغاء ${item.quantity}× ${item.nameAr} (${reason})`
+          : `تم تعديل ${item.nameAr} من ${item.quantity}× إلى ${safeQty}× (${reason})`;
+
+        const totals = calcOrderTotals(
+          nextItems,
+          target.type,
+          target.discountAmount || 0,
+          target.deliveryFee || 0,
+          prev.restaurant
+        );
+
+        const nextOrder: Order = {
+          ...target,
+          items: nextItems,
+          ...totals,
+          ...(isPrinted ? { kitchenAlertNote: alertText, kitchenAlertAt: nowTs } : {}),
+        };
+        updatedOrder = nextOrder;
+
+        const nextAudit: AuditLogRecord[] = isPrinted
+          ? [
+              {
+                id: `aud-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
+                action: removed ? ("item_void" as const) : ("item_edit" as const),
+                orderId: target.id,
+                orderNumber: target.orderNumber,
+                tableNumber: target.tableNumber,
+                itemName: item.nameAr,
+                detail: alertText,
+                reason,
+                actorName: actor,
+                approvedBy: "manager_pin" as const,
+                at: nowTs,
+              },
+              ...(prev.auditLogs || []),
+            ].slice(0, 200)
+          : prev.auditLogs || [];
+
+        const nextTimeline: ShiftTimelineEvent[] = isPrinted
+          ? [
+              {
+                id: `tl-${nowTs}-itm`,
+                action: removed ? ("item_void" as const) : ("item_edit" as const),
+                orderId: target.id,
+                orderNumber: target.orderNumber,
+                reason: alertText,
+                approvedBy: "manager_pin" as const,
+                actorName: actor,
+                atIso: new Date(nowTs).toISOString(),
+                needsReview: true,
+              },
+              ...(prev.shiftTimeline || []),
+            ].slice(0, 150)
+          : prev.shiftTimeline || [];
+
+        return {
+          ...prev,
+          orders: prev.orders.map((o) => (o.id === orderId ? nextOrder : o)),
+          auditLogs: nextAudit,
+          shiftTimeline: nextTimeline,
+        };
+      });
+
+      return { updatedOrder, removed, requiredPin };
+    },
+    [commitState]
+  );
+
+  const mergeTableOrders = useCallback(
+    (sourceTable: number, targetTable: number, actorName?: string): Order | null => {
+      if (!sourceTable || !targetTable || sourceTable === targetTable) return null;
+      let mergedResult: Order | null = null;
+      const nowTs = Date.now();
+      commitState((prev) => {
+        const openSrc = prev.orders.filter(
+          (o) =>
+            o.type === "dine-in" &&
+            o.tableNumber === sourceTable &&
+            o.status !== "completed" &&
+            o.status !== "rejected"
+        );
+        const openDst = prev.orders.filter(
+          (o) =>
+            o.type === "dine-in" &&
+            o.tableNumber === targetTable &&
+            o.status !== "completed" &&
+            o.status !== "rejected"
+        );
+        if (openSrc.length === 0 || openDst.length === 0) return prev;
+        const targetRoot = [...openDst].sort((a, b) => a.createdAt - b.createdAt)[0];
+        const allOtherOrders = [...openSrc, ...openDst.filter((o) => o.id !== targetRoot.id)];
+        const combinedItems: OrderItem[] = [
+          ...targetRoot.items,
+          ...allOtherOrders.flatMap((o) => o.items),
+        ];
+        const combinedDiscount =
+          (targetRoot.discountAmount || 0) +
+          allOtherOrders.reduce((s, o) => s + (o.discountAmount || 0), 0);
+        const totals = calcOrderTotals(combinedItems, "dine-in", combinedDiscount, 0, prev.restaurant);
+        const prevMerged = targetRoot.mergedFromTables || [targetTable];
+        const nextMerged = Array.from(new Set([...prevMerged, sourceTable]));
+
+        const mergedOrder: Order = {
+          ...targetRoot,
+          items: combinedItems,
+          ...totals,
+          isMergedBill: true,
+          mergedFromTables: nextMerged,
+          generalNotes: [
+            targetRoot.generalNotes,
+            `دمج مع طاولة #${sourceTable}`,
+          ]
+            .filter(Boolean)
+            .join(" | "),
+        };
+        mergedResult = mergedOrder;
+        const dropIds = new Set(allOtherOrders.map((o) => o.id));
+        const actor = actorName || prev.shift?.cashierName || "الكاشير";
+        const detail = `دمج طاولة #${sourceTable} في فاتورة طاولة #${targetTable} (أوردر #${targetRoot.orderNumber})`;
+
+        const nextTableSessions = { ...(prev.tableSessions || {}) };
+        if (nextTableSessions[String(sourceTable)]) {
+          nextTableSessions[String(sourceTable)] = {
+            ...nextTableSessions[String(sourceTable)],
+            status: "closed",
+            closedAt: nowTs,
+          };
+        }
+
+        return {
+          ...prev,
+          tableSessions: nextTableSessions,
+          orders: prev.orders
+            .filter((o) => !dropIds.has(o.id))
+            .map((o) => (o.id === targetRoot.id ? mergedOrder : o)),
+          auditLogs: [
+            {
+              id: `aud-${nowTs}-mrg`,
+              action: "table_merge" as const,
+              orderId: targetRoot.id,
+              orderNumber: targetRoot.orderNumber,
+              tableNumber: targetTable,
+              detail,
+              reason: "دمج طاولات",
+              actorName: actor,
+              approvedBy: "cashier" as const,
+              at: nowTs,
+            },
+            ...(prev.auditLogs || []),
+          ].slice(0, 200),
+          shiftTimeline: [
+            {
+              id: `tl-${nowTs}-mrg`,
+              action: "table_merge" as const,
+              orderId: targetRoot.id,
+              orderNumber: targetRoot.orderNumber,
+              reason: detail,
+              approvedBy: "cashier" as const,
+              actorName: actor,
+              atIso: new Date(nowTs).toISOString(),
+            },
+            ...(prev.shiftTimeline || []),
+          ].slice(0, 150),
+        };
+      });
+      return mergedResult;
+    },
+    [commitState]
+  );
+
+  const applySplitBill = useCallback(
+    (
+      orderId: string,
+      splitPayments: OrderSplitPayment[],
+      splitGuests?: number,
+      actorName?: string
+    ): Order | null => {
+      let updated: Order | null = null;
+      const nowTs = Date.now();
+      commitState((prev) => {
+        const target = prev.orders.find((o) => o.id === orderId);
+        if (!target) return prev;
+        const primaryMethod =
+          splitPayments.length > 0
+            ? [...splitPayments].sort((a, b) => b.amount - a.amount)[0].method
+            : target.paymentMethod;
+        const nextOrder: Order = {
+          ...target,
+          paymentMethod: primaryMethod,
+          splitPayments,
+          ...(splitGuests && splitGuests > 1 ? { splitGuests } : {}),
+        };
+        updated = nextOrder;
+        const actor = actorName || prev.shift?.cashierName || "الكاشير";
+        const detail = `تقسيم فاتورة #${target.orderNumber}: ${splitPayments
+          .map((p) => `${p.method === "cash" ? "كاش" : p.method === "card" ? "فيزا" : "إنستاباي"} ${p.amount} ج.م`)
+          .join(" + ")}${splitGuests && splitGuests > 1 ? ` (${splitGuests} أفراد)` : ""}`;
+        return {
+          ...prev,
+          orders: prev.orders.map((o) => (o.id === orderId ? nextOrder : o)),
+          auditLogs: [
+            {
+              id: `aud-${nowTs}-spl`,
+              action: "bill_split" as const,
+              orderId: target.id,
+              orderNumber: target.orderNumber,
+              tableNumber: target.tableNumber,
+              detail,
+              reason: "تقسيم الفاتورة",
+              actorName: actor,
+              approvedBy: "cashier" as const,
+              at: nowTs,
+            },
+            ...(prev.auditLogs || []),
+          ].slice(0, 200),
+          shiftTimeline: [
+            {
+              id: `tl-${nowTs}-spl`,
+              action: "bill_split" as const,
+              orderId: target.id,
+              orderNumber: target.orderNumber,
+              reason: detail,
+              approvedBy: "cashier" as const,
+              actorName: actor,
+              atIso: new Date(nowTs).toISOString(),
+            },
+            ...(prev.shiftTimeline || []),
+          ].slice(0, 150),
+        };
+      });
+      return updated;
+    },
+    [commitState]
+  );
+
+  const startRoomTimer = useCallback(
+    (roomId: string) => {
+      const nowTs = Date.now();
+      commitState((prev) => {
+        const room = (prev.restaurant.hourlyRooms || []).find((r) => r.id === roomId);
+        if (!room) return prev;
+        const cur = prev.roomSessions?.[roomId];
+        if (cur?.status === "running") return prev;
+        return {
+          ...prev,
+          roomSessions: {
+            ...(prev.roomSessions || {}),
+            [roomId]: {
+              roomId: room.id,
+              roomNameAr: room.nameAr,
+              hourlyRate: room.hourlyRate,
+              status: "running",
+              startedAt: nowTs,
+              accumulatedMs: cur?.accumulatedMs || 0,
+              linkedOrderId: cur?.linkedOrderId,
+            },
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const pauseRoomTimer = useCallback(
+    (roomId: string) => {
+      const nowTs = Date.now();
+      commitState((prev) => {
+        const cur = prev.roomSessions?.[roomId];
+        if (!cur || cur.status !== "running") return prev;
+        const segmentMs = cur.startedAt ? Math.max(0, nowTs - cur.startedAt) : 0;
+        return {
+          ...prev,
+          roomSessions: {
+            ...(prev.roomSessions || {}),
+            [roomId]: {
+              ...cur,
+              status: "paused",
+              startedAt: undefined,
+              pausedAt: nowTs,
+              accumulatedMs: (cur.accumulatedMs || 0) + segmentMs,
+            },
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const settleRoomSession = useCallback(
+    (roomId: string, paymentMethod: PaymentMethod = "cash", actorName?: string): Order | null => {
+      let settledOrder: Order | null = null;
+      const nowTs = Date.now();
+      commitState((prev) => {
+        const room = (prev.restaurant.hourlyRooms || []).find((r) => r.id === roomId);
+        const cur = prev.roomSessions?.[roomId];
+        if (!room || !cur) return prev;
+        const liveMs =
+          cur.status === "running" && cur.startedAt ? Math.max(0, nowTs - cur.startedAt) : 0;
+        const totalMs = (cur.accumulatedMs || 0) + liveMs;
+        const elapsedMinutes = Math.max(1, Math.round(totalMs / 60000));
+        const roomCharge = Math.round((elapsedMinutes / 60) * (room.hourlyRate || 0));
+
+        const roomLineItem: OrderItem = {
+          menuItemId: `room-charge-${room.id}`,
+          nameAr: `أجرة الغرفة — ${room.nameAr} (${elapsedMinutes} د)`,
+          nameEn: `Room Charge - ${room.nameEn || room.nameAr} (${elapsedMinutes} min)`,
+          unitPrice: roomCharge,
+          quantity: 1,
+          selectedAddons: [],
+          printedToKitchen: true,
+          addedAt: nowTs,
+        };
+
+        const currentDayKey = getBusinessDayKey(
+          nowTs,
+          prev.restaurant.openTime,
+          prev.restaurant.closeTime,
+          prev.restaurant.businessDayCutoffHour
+        );
+        const lastOrder = prev.orders[0];
+        const lastDayKey = lastOrder
+          ? getBusinessDayKey(
+              lastOrder.createdAt,
+              prev.restaurant.openTime,
+              prev.restaurant.closeTime,
+              prev.restaurant.businessDayCutoffHour
+            )
+          : "";
+        const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
+
+        const existingOrder = cur.linkedOrderId
+          ? prev.orders.find((o) => o.id === cur.linkedOrderId)
+          : undefined;
+        const baseItems = existingOrder ? [...existingOrder.items, roomLineItem] : [roomLineItem];
+        const totals = calcOrderTotals(
+          baseItems,
+          "dine-in",
+          existingOrder?.discountAmount || 0,
+          0,
+          prev.restaurant
+        );
+
+        const nextOrder: Order = existingOrder
+          ? {
+              ...existingOrder,
+              items: baseItems,
+              ...totals,
+              status: "completed",
+              completedAt: nowTs,
+              paymentMethod,
+              roomId: room.id,
+              roomName: room.nameAr,
+              roomElapsedMinutes: elapsedMinutes,
+              roomChargeAmount: roomCharge,
+            }
+          : {
+              id: `ord-room-${nowTs}`,
+              client_order_id: generateClientOrderId(),
+              orderNumber: nextNum,
+              createdAt: nowTs,
+              acceptedAt: nowTs,
+              completedAt: nowTs,
+              type: "dine-in",
+              status: "completed",
+              items: baseItems,
+              ...totals,
+              deliveryFee: 0,
+              paymentMethod,
+              roomId: room.id,
+              roomName: room.nameAr,
+              roomElapsedMinutes: elapsedMinutes,
+              roomChargeAmount: roomCharge,
+              generalNotes: `تحصيل غرفة بالساعة: ${room.nameAr} (${elapsedMinutes} دقيقة × ${room.hourlyRate} ج.م/ساعة)`,
+              securityVerified: { geofencePassed: true, pinPassed: true, otpPassed: true },
+            };
+
+        settledOrder = nextOrder;
+        const nextRooms = { ...(prev.roomSessions || {}) };
+        delete nextRooms[roomId];
+        const actor = actorName || prev.shift?.cashierName || "الكاشير";
+        const detail = `تحصيل ${room.nameAr}: ${elapsedMinutes} دقيقة — ${roomCharge} ج.م`;
+
+        return {
+          ...prev,
+          roomSessions: nextRooms,
+          orders: existingOrder
+            ? prev.orders.map((o) => (o.id === existingOrder.id ? nextOrder : o))
+            : [nextOrder, ...prev.orders],
+          nextOrderNumber: existingOrder ? prev.nextOrderNumber : nextNum + 1,
+          auditLogs: [
+            {
+              id: `aud-${nowTs}-rm`,
+              action: "room_settle" as const,
+              orderId: nextOrder.id,
+              orderNumber: nextOrder.orderNumber,
+              detail,
+              reason: "تحصيل غرفة بالساعة",
+              actorName: actor,
+              approvedBy: "cashier" as const,
+              at: nowTs,
+            },
+            ...(prev.auditLogs || []),
+          ].slice(0, 200),
+          shiftTimeline: [
+            {
+              id: `tl-${nowTs}-rm`,
+              action: "room_settle" as const,
+              orderId: nextOrder.id,
+              orderNumber: nextOrder.orderNumber,
+              reason: detail,
+              approvedBy: "cashier" as const,
+              actorName: actor,
+              atIso: new Date(nowTs).toISOString(),
+            },
+            ...(prev.shiftTimeline || []),
+          ].slice(0, 150),
+        };
+      });
+      return settledOrder;
     },
     [commitState]
   );
@@ -2628,6 +3210,12 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
         resolveWaiterCall,
         approvePaidAddOnCall,
         settleTableSession,
+        editOrVoidOrderItem,
+        mergeTableOrders,
+        applySplitBill,
+        startRoomTimer,
+        pauseRoomTimer,
+        settleRoomSession,
         toggleShift,
         addShiftExpense,
         removeShiftExpenseWithAudit,

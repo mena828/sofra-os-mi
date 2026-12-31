@@ -18,6 +18,47 @@ export const VOID_COMP_REASONS = [
   "أخرى",
 ] as const;
 
+export function normalizeCutoffHour(cutoffHour?: number): number {
+  const num = Number(cutoffHour);
+  if (!Number.isFinite(num)) return 5;
+  return Math.max(0, Math.min(23, Math.floor(num)));
+}
+
+export function getBusinessDayKey(ts: number, cutoffHour = 5): string {
+  const cutoff = normalizeCutoffHour(cutoffHour);
+  const d = new Date(ts);
+  const effectiveDate = d.getHours() < cutoff ? new Date(ts - 86400000) : d;
+  return `${effectiveDate.getFullYear()}-${String(effectiveDate.getMonth() + 1).padStart(2, "0")}-${String(
+    effectiveDate.getDate()
+  ).padStart(2, "0")}`;
+}
+
+export function getBusinessDayStartMs(nowMs = Date.now(), cutoffHour = 5): number {
+  const cutoff = normalizeCutoffHour(cutoffHour);
+  const start = new Date(nowMs);
+  start.setHours(cutoff, 0, 0, 0);
+  if (nowMs < start.getTime()) {
+    start.setDate(start.getDate() - 1);
+  }
+  return start.getTime();
+}
+
+export function formatBusinessDayWindow(cutoffHour = 5): string {
+  const cutoff = normalizeCutoffHour(cutoffHour);
+  const endHour = (cutoff + 23) % 24;
+  const fmt = (h: number) => {
+    const suffix = h < 12 ? "ص" : "م";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, "0")}:00 ${suffix}`;
+  };
+  const fmtEnd = (h: number) => {
+    const suffix = h < 12 ? "ص" : "م";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, "0")}:59 ${suffix}`;
+  };
+  return `${fmt(cutoff)} – ${fmtEnd(endHour)}`;
+}
+
 export interface ShiftMetricsSummary {
   ordersCount: number;
   grossSales: number;
@@ -40,11 +81,13 @@ export function computeShiftMetrics(
   orders: Order[],
   openingCash: number,
   expenses: ShiftExpense[],
-  shiftOpenedAt?: number
+  shiftOpenedAt?: number,
+  cutoffHour = 5
 ): ShiftMetricsSummary {
+  const todayBizKey = getBusinessDayKey(Date.now(), cutoffHour);
   const shiftOrders = shiftOpenedAt
     ? orders.filter((o) => o.createdAt >= shiftOpenedAt)
-    : orders;
+    : orders.filter((o) => getBusinessDayKey(o.createdAt, cutoffHour) === todayBizKey);
   const activeOrders = shiftOrders.filter((o) => o.status !== "rejected" && !o.isComp);
   const rejectedOrders = shiftOrders.filter((o) => o.status === "rejected");
   const compOrders = shiftOrders.filter(
