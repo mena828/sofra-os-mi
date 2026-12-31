@@ -29,11 +29,19 @@ interface VersionPayload {
   builtAt?: string;
 }
 
-export const PROJECT_START_DATE = "2026-12-23";
+export const PROJECT_START_DATE = "2026-11-25";
 const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "2.1.1";
 const CURRENT_SHA = process.env.NEXT_PUBLIC_BUILD_SHA || "local";
 
-export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {
+export function VersionBadge({
+  inline = true,
+  guestMode = false,
+  hideSupportReport = false,
+}: {
+  inline?: boolean;
+  guestMode?: boolean;
+  hideSupportReport?: boolean;
+} = {}) {
   const pathname = usePathname() || "/";
   const isInternalRoute = INTERNAL_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -43,10 +51,21 @@ export function VersionBadge({ inline = true }: { inline?: boolean } = {}) {
     return null;
   }
 
-  return <VersionBadgeInner pathname={pathname} />;
+  return (
+    <VersionBadgeInner
+      pathname={pathname}
+      hideSupport={guestMode || hideSupportReport}
+    />
+  );
 }
 
-function VersionBadgeInner({ pathname }: { pathname: string }) {
+function VersionBadgeInner({
+  pathname,
+  hideSupport = false,
+}: {
+  pathname: string;
+  hideSupport?: boolean;
+}) {
   const { restaurant } = useSofra();
   const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
   const [gitMeta, setGitMeta] = useState<{
@@ -184,8 +203,11 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
       ? adminVc.versionOverride.trim().replace(/^v/i, "")
       : CURRENT_VERSION;
 
-  const waMessage = `مرحباً دعم سُفرة، أحتاج مساعدة بخصوص:\nالإصدار: v${displayVersion} (${CURRENT_SHA})\nالشاشة: ${pathname}\nالمطعم: ${restaurant.slug || "غير محدد"}\n\nتفاصيل المشكلة:\n`;
-  const waHref = `https://wa.me/${SUPPORT_WHATSAPP_INTL}?text=${encodeURIComponent(waMessage)}`;
+  const waHref = hideSupport
+    ? ""
+    : `https://wa.me/${SUPPORT_WHATSAPP_INTL}?text=${encodeURIComponent(
+        `مرحباً دعم سُفرة، أحتاج مساعدة بخصوص:\nالإصدار: v${displayVersion} (${CURRENT_SHA})\nالشاشة: ${pathname}\nالمطعم: ${restaurant.slug || "غير محدد"}\n\nتفاصيل المشكلة:\n`
+      )}`;
 
   const modalNode =
     modalOpen && typeof document !== "undefined"
@@ -269,7 +291,10 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
                         {entry.date}
                       </span>
                     </div>
-                    <p className="text-[11px] font-bold text-white">{entry.title}</p>
+                    <p className="text-[11px] font-bold text-white leading-snug">{entry.title}</p>
+                    {entry.summary && (
+                      <p className="text-[10.5px] text-amber-200/85 leading-snug">{entry.summary}</p>
+                    )}
                     <ul className="space-y-1 text-[11px] text-zinc-300 leading-relaxed list-disc list-inside">
                       {entry.highlights.map((h, i) => (
                         <li key={i}>{h}</li>
@@ -297,15 +322,17 @@ function VersionBadgeInner({ pathname }: { pathname: string }) {
                   <span>{checking ? "جاري الفحص..." : "فحص التحديثات"}</span>
                 </button>
 
-                <a
-                  href={waHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  <span>إبلاغ عن مشكلة</span>
-                </a>
+                {!hideSupport && (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>إبلاغ عن مشكلة</span>
+                  </a>
+                )}
               </div>
             </div>
           </div>,

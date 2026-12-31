@@ -233,7 +233,7 @@ function CloudPOSInner() {
     if (autoToastTimerRef.current) clearTimeout(autoToastTimerRef.current);
     autoToastTimerRef.current = setTimeout(() => {
       setActiveAutoToast(null);
-    }, 4000);
+    }, 3500);
   };
 
   useEffect(() => {
@@ -251,7 +251,7 @@ function CloudPOSInner() {
         if (autoToastTimerRef.current) clearTimeout(autoToastTimerRef.current);
         autoToastTimerRef.current = setTimeout(() => {
           setActiveAutoToast(null);
-        }, 4000);
+        }, 3500);
       }
     }
   }, [cashierMessages]);
@@ -955,17 +955,33 @@ function CloudPOSInner() {
       order.deltaItems.length > 0;
     setPrintDeltaOnly(deltaOnly);
 
-    if (isDemoMode) {
-      setPrintError("الربط والطباعة الفعلية متاحة عند تفعيل حساب مطعمك — يمكنك استخدام محاكاة معاينة البون.");
-      openReceiptPreview(order, isDuplicate);
-      setTimeout(() => setPrintError(null), 5000);
-      return false;
-    }
-
     const paperWidth = restaurant.receiptConfig?.paperWidth === "58mm" ? "58mm" : "80mm";
     const alreadyPrinted = Boolean(order.printedAt || (order.printCount || 0) >= 1);
     const nextCopyNumber = alreadyPrinted ? Math.max(2, (order.printCount || 1) + 1) : 1;
     const effectiveIsDup = isDuplicate || alreadyPrinted || nextCopyNumber >= 2;
+
+    if (isDemoMode) {
+      if (printerConnType === "system-print") {
+        setPrintOrder(order);
+        setPrintIsDuplicate(effectiveIsDup);
+        setPrintCopyNumber(nextCopyNumber);
+        setTimeout(() => {
+          window.print();
+        }, 150);
+        pushPosNotification(
+          effectiveIsDup
+            ? `إعادة طباعة أوردر #${order.orderNumber} (نسخة #${nextCopyNumber})`
+            : `جاري طباعة أوردر #${order.orderNumber}`,
+          `طباعة مباشرة عبر المتصفح (${paperWidth})`,
+          "emerald",
+          { targetSection: "history" }
+        );
+        return true;
+      }
+      setPrintError("الربط المباشر بالطابعة متاح عند تفعيل حساب مطعمك — استخدم «طباعة المتصفح» أو زر «معاينة».");
+      setTimeout(() => setPrintError(null), 4000);
+      return false;
+    }
 
     // Hard guard: block direct printer modes when disconnected
     const isDirectMode =
@@ -2097,68 +2113,15 @@ function CloudPOSInner() {
           </div>
         </header>
 
-        {/* Non-blocking 4-Second Auto-Dismiss Bottom Toast for Incoming Alerts & Bill Requests */}
-        {activeAutoToast && (
+        {/* Single Unified Non-Blocking Bottom-Left Toast (auto-dismiss ~3.5s, never covers cart header) */}
+        {(printerGuardAlert || printError || activeAutoToast || printToast || newOrderAlert) && (
           <div
             role="status"
             aria-live="polite"
             className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-4 md:bottom-5 md:w-[380px] z-[75] pointer-events-auto no-print"
           >
-            <div
-              className={`rounded-2xl border px-3.5 py-2.5 shadow-2xl backdrop-blur-xl flex items-center justify-between gap-2.5 text-xs ${
-                activeAutoToast.tone === "rose"
-                  ? "border-rose-500/50 bg-[#1B090C]/95 text-rose-200"
-                  : activeAutoToast.tone === "emerald"
-                  ? "border-emerald-500/45 bg-[#091510]/95 text-emerald-200"
-                  : "border-amber-400/50 bg-[#11141B]/95 text-amber-200"
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <Bell className="h-4 w-4 shrink-0 text-amber-400" />
-                <div className="min-w-0">
-                  <span className="font-black block truncate">{activeAutoToast.title}</span>
-                  <span className="text-zinc-200 block truncate text-[11px]">{activeAutoToast.message}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const sec = activeAutoToast.targetSection || "notifications";
-                    const tbl = activeAutoToast.targetTable;
-                    setActiveAutoToast(null);
-                    setActiveSection(sec);
-                    if (sec === "tables") {
-                      setChannelFilter("dine-in");
-                      setFilter("all");
-                      if (tbl) {
-                        const match = openTablesList.find((t) => t.tableNumber === tbl);
-                        if (match?.orders[0]) setSelectedOrderId(match.orders[0].id);
-                      }
-                    }
-                  }}
-                  className="rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
-                >
-                  عرض
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveAutoToast(null)}
-                  className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white shrink-0"
-                  aria-label="إغلاق التنبيه"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Non-blocking System Toasts Stack: bottom on mobile (zero overlap with header/search), top-left on desktop */}
-        {(printerGuardAlert || printError || newOrderAlert || printToast) && (
-          <div className="fixed bottom-20 inset-x-3 md:bottom-auto md:top-24 md:inset-x-auto md:left-4 z-50 md:w-[360px] space-y-2 pointer-events-none no-print">
-            {printerGuardAlert && (
-              <div className="pointer-events-auto rounded-2xl border border-rose-500/60 bg-[#1B090C]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-rose-200 shadow-2xl space-y-2">
+            {printerGuardAlert ? (
+              <div className="rounded-2xl border border-rose-500/60 bg-[#1B090C]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-rose-200 shadow-2xl space-y-2">
                 <p>{printerGuardAlert}</p>
                 <div className="flex items-center gap-2">
                   <button
@@ -2180,22 +2143,103 @@ function CloudPOSInner() {
                   </button>
                 </div>
               </div>
-            )}
-            {printError && (
-              <div className="pointer-events-auto rounded-2xl border border-rose-500/60 bg-[#1B090C]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-rose-200 shadow-2xl">
-                {printError}
+            ) : printError ? (
+              <div className="rounded-2xl border border-rose-500/60 bg-[#1B090C]/95 backdrop-blur-xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2 text-xs font-black text-rose-200">
+                <span className="min-w-0 flex-1 leading-snug">{printError}</span>
+                <button
+                  type="button"
+                  onClick={() => setPrintError(null)}
+                  className="rounded-lg p-1 text-rose-200/80 hover:bg-white/10 hover:text-white shrink-0"
+                  aria-label="إغلاق التنبيه"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
-            )}
-            {newOrderAlert && (
-              <div className="pointer-events-auto rounded-2xl border border-amber-400/50 bg-[#14110B]/95 backdrop-blur-xl px-4 py-3 text-xs font-black text-amber-300 shadow-2xl animate-pulse">
-                {newOrderAlert}
+            ) : activeAutoToast ? (
+              <div
+                className={`rounded-2xl border px-3.5 py-2.5 shadow-2xl backdrop-blur-xl flex items-center justify-between gap-2.5 text-xs ${
+                  activeAutoToast.tone === "rose"
+                    ? "border-rose-500/50 bg-[#1B090C]/95 text-rose-200"
+                    : activeAutoToast.tone === "emerald"
+                    ? "border-emerald-500/45 bg-[#091510]/95 text-emerald-200"
+                    : "border-amber-400/50 bg-[#11141B]/95 text-amber-200"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <Bell className="h-4 w-4 shrink-0 text-amber-400" />
+                  <div className="min-w-0">
+                    <span className="font-black block truncate">{activeAutoToast.title}</span>
+                    <span className="text-zinc-200 block truncate text-[11px]">{activeAutoToast.message}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sec = activeAutoToast.targetSection || "notifications";
+                      const tbl = activeAutoToast.targetTable;
+                      setActiveAutoToast(null);
+                      setActiveSection(sec);
+                      if (sec === "tables") {
+                        setChannelFilter("dine-in");
+                        setFilter("all");
+                        if (tbl) {
+                          const match = openTablesList.find((t) => t.tableNumber === tbl);
+                          if (match?.orders[0]) setSelectedOrderId(match.orders[0].id);
+                        }
+                      }
+                    }}
+                    className="rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    عرض
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAutoToast(null)}
+                    className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white shrink-0"
+                    aria-label="إغلاق التنبيه"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-            )}
-            {printToast && (
-              <div className="pointer-events-auto rounded-2xl border border-emerald-500/45 bg-[#091510]/95 backdrop-blur-xl px-4 py-3 text-xs font-extrabold text-emerald-300 shadow-2xl">
-                {printToast}
+            ) : printToast ? (
+              <div className="rounded-2xl border border-emerald-500/45 bg-[#091510]/95 backdrop-blur-xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-200">
+                <span className="min-w-0 flex-1 leading-snug">{printToast}</span>
+                <button
+                  type="button"
+                  onClick={() => setPrintToast(null)}
+                  className="rounded-lg p-1 text-emerald-200/80 hover:bg-white/10 hover:text-white shrink-0"
+                  aria-label="إغلاق التنبيه"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
-            )}
+            ) : newOrderAlert ? (
+              <div className="rounded-2xl border border-amber-400/50 bg-[#14110B]/95 backdrop-blur-xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2 text-xs font-black text-amber-300">
+                <span className="min-w-0 flex-1 truncate">{newOrderAlert}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewOrderAlert(null);
+                      setActiveSection("incoming");
+                    }}
+                    className="rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                  >
+                    عرض
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewOrderAlert(null)}
+                    className="rounded-lg p-1 text-amber-200/80 hover:bg-white/10 hover:text-white shrink-0"
+                    aria-label="إغلاق التنبيه"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -2374,10 +2418,15 @@ function CloudPOSInner() {
                               const added = approvePaidAddOnCall(wc.id);
                               if (added) {
                                 setPrintDeltaOnly(Boolean(added.deltaItems?.length));
-                                setPrintToast(
+                                pushPosNotification(
                                   added.isAddOnRound
-                                    ? `➕ تم دمج الإضافة في فاتورة ترابيزة ${wc.tableNumber} (تذكرة الإضافة فقط للمطبخ)`
-                                    : `✓ تم اعتماد الإضافة على فاتورة ترابيزة ${wc.tableNumber} وإرسالها للمطبخ`
+                                    ? `تم دمج الإضافة — ترابيزة ${wc.tableNumber}`
+                                    : `تم اعتماد الإضافة — ترابيزة ${wc.tableNumber}`,
+                                  added.isAddOnRound
+                                    ? "تذكرة الإضافة فقط للمطبخ"
+                                    : "تم إرسال الإضافة للمطبخ",
+                                  "emerald",
+                                  { targetSection: "tables", targetTable: wc.tableNumber }
                                 );
                                 setSelectedOrderId(added.id);
                               }
@@ -2644,8 +2693,14 @@ function CloudPOSInner() {
             <PosOrderHistoryPanel
               orders={orders}
               isDemoMode={isDemoMode}
-              onPreviewDuplicate={(o) => openReceiptPreview(o, true)}
-              onReprint={(o) => void triggerPrint(o, true)}
+              onPreviewDuplicate={(o) =>
+                openReceiptPreview(o, Boolean(o.printedAt || (o.printCount || 0) >= 1))
+              }
+              onReprint={(o) =>
+                void triggerPrint(o, Boolean(o.printedAt || (o.printCount || 0) >= 1), {
+                  allowManualBrowserPrint: printerConnType === "system-print",
+                })
+              }
             />
           </div>
         ) : activeSection === "drawer" ? (
@@ -2735,26 +2790,38 @@ function CloudPOSInner() {
                 });
                 const isMergedAddOn = Boolean(created.isAddOnRound && created.deltaItems?.length);
                 setSelectedOrderId(created.id);
-                if (shouldPrint && !isDemoMode) {
-                  if (isPrinterReady) {
-                    await triggerPrint(created, false, { kitchenDeltaOnly: isMergedAddOn });
+                if (shouldPrint) {
+                  if (isPrinterReady || printerConnType === "system-print") {
+                    await triggerPrint(created, false, {
+                      kitchenDeltaOnly: isMergedAddOn,
+                      allowManualBrowserPrint: printerConnType === "system-print",
+                    });
+                    if (isMergedAddOn) {
+                      pushPosNotification(
+                        `تم دمج الإضافة الجديدة — طاولة #${created.tableNumber}`,
+                        `تذكرة الإضافة فقط للمطبخ • الإجمالي الآن: ${created.total.toFixed(0)} ج.م`,
+                        "emerald",
+                        { targetSection: "tables", targetTable: created.tableNumber }
+                      );
+                    }
                   } else {
                     setPrintDeltaOnly(isMergedAddOn);
                     setUnpairedPrintModal({ order: created });
                   }
                 } else {
                   setPrintDeltaOnly(isMergedAddOn);
-                  setPrintToast(
-                    isMergedAddOn
-                      ? `➕ تم دمج الإضافة الجديدة في فاتورة طاولة #${created.tableNumber} (تذكرة الإضافة فقط للمطبخ)`
-                      : `✓ تم حفظ أوردر #${created.orderNumber} وإرساله للمطبخ${shouldPrint && isDemoMode ? " (الطباعة الفعلية متاحة خارج الديمو)" : ""}`
-                  );
                   pushPosNotification(
-                    isMergedAddOn ? `إضافة جديدة — طاولة #${created.tableNumber}` : `طلب جديد #${created.orderNumber}`,
-                    `إجمالي الفاتورة الآن: ${created.total.toFixed(0)} ج.م`,
-                    "emerald"
+                    isMergedAddOn
+                      ? `تم دمج الإضافة الجديدة — طاولة #${created.tableNumber}`
+                      : `طلب جديد #${created.orderNumber}`,
+                    isMergedAddOn
+                      ? `تذكرة الإضافة فقط للمطبخ • الإجمالي الآن: ${created.total.toFixed(0)} ج.م`
+                      : `تم الحفظ وإرساله للمطبخ • الإجمالي: ${created.total.toFixed(0)} ج.م`,
+                    "emerald",
+                    isMergedAddOn
+                      ? { targetSection: "tables", targetTable: created.tableNumber }
+                      : { targetSection: "incoming" }
                   );
-                  setTimeout(() => setPrintToast(null), 3500);
                 }
               }}
             />

@@ -124,8 +124,18 @@ export function PosOrderHistoryPanel({
                   return (
                     <tr
                       key={o.id}
-                      className={`transition hover:bg-white/[0.03] ${
-                        o.status === "rejected" ? "bg-rose-950/10" : ""
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onPreviewDuplicate(o)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onPreviewDuplicate(o);
+                        }
+                      }}
+                      title="اضغط لعرض تفاصيل الفاتورة والمعاينة"
+                      className={`cursor-pointer transition hover:bg-white/[0.06] active:bg-white/[0.08] focus:outline-none focus:bg-white/[0.06] ${
+                        o.status === "rejected" ? "bg-rose-950/10 hover:bg-rose-950/20" : ""
                       }`}
                     >
                       <td className="py-3 px-3.5 font-mono font-black text-white whitespace-nowrap">
@@ -175,10 +185,17 @@ export function PosOrderHistoryPanel({
                         </span>
                       </td>
                       <td className="py-3 px-3.5 whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div
+                          className="flex items-center justify-end gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
-                            onClick={() => onPreviewDuplicate(o)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPreviewDuplicate(o);
+                            }}
                             className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -190,7 +207,10 @@ export function PosOrderHistoryPanel({
                               isDemoMode &&
                               Boolean(o.printedAt || (o.printCount || 0) >= 1)
                             }
-                            onClick={() => onReprint(o)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onReprint(o);
+                            }}
                             className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition"
                           >
                             <Printer className="h-3.5 w-3.5" />
@@ -219,7 +239,19 @@ export function PosOrderHistoryPanel({
                   ? "دليفري"
                   : "تيك أواي";
               return (
-                <div key={o.id} className="p-3 space-y-2">
+                <div
+                  key={o.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onPreviewDuplicate(o)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onPreviewDuplicate(o);
+                    }
+                  }}
+                  className="p-3 space-y-2 cursor-pointer transition hover:bg-white/[0.05] active:bg-white/[0.08] focus:outline-none focus:bg-white/[0.05]"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-black text-white">#{o.orderNumber}</span>
@@ -258,11 +290,18 @@ export function PosOrderHistoryPanel({
                         month: "2-digit",
                       })}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div
+                      className="flex items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
-                        onClick={() => onPreviewDuplicate(o)}
-                        className="min-h-[34px] flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPreviewDuplicate(o);
+                        }}
+                        className="min-h-[34px] flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:bg-white/10 transition"
                       >
                         <Eye className="h-3 w-3" />
                         <span>معاينة</span>
@@ -273,8 +312,11 @@ export function PosOrderHistoryPanel({
                           isDemoMode &&
                           Boolean(o.printedAt || (o.printCount || 0) >= 1)
                         }
-                        onClick={() => onReprint(o)}
-                        className="min-h-[34px] flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 disabled:opacity-40"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onReprint(o);
+                        }}
+                        className="min-h-[34px] flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1 text-[11px] font-black text-amber-300 disabled:opacity-40 hover:bg-amber-500/25 transition"
                       >
                         <Printer className="h-3 w-3" />
                         <span>

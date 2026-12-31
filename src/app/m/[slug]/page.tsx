@@ -1690,7 +1690,7 @@ function CustomerMenuPage() {
             <span>تم إنشاء المنيو بواسطة سُفرة</span>
           </a>
         )}
-        <VersionBadge inline />
+        <VersionBadge inline guestMode hideSupportReport />
       </footer>
 
       {/* Floating Smart Sofra AI Assistant */}
