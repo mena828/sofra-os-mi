@@ -10,6 +10,7 @@ interface MelorBody {
   memory?: string[];
   history?: { role: "user" | "bot"; text: string }[];
   context?: "melor" | "dashboard" | "pos";
+  lang?: "ar" | "en";
   activeSection?: string;
   tenantSlug?: string;
   restaurantSnapshot?: {
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
       memory = [],
       history = [],
       context = "melor",
+      lang = "ar",
       activeSection,
       tenantSlug,
       restaurantSnapshot,
@@ -169,6 +171,10 @@ export async function POST(req: NextRequest) {
 
 رد بصيغة JSON فقط بدون markdown:
 {"reply": "ردك المختصر الطبيعي", "learnedTag": "معلومة قصيرة أو فارغ", "recommendedPlan": "free | growth | business | null"}`;
+    }
+
+    if (lang === "en") {
+      systemInstruction += `\n\nLANGUAGE OVERRIDE: The user interface is currently in English (LTR). Always write the JSON "reply" value in concise, friendly, natural English (not Arabic).`;
     }
 
     const routerMessages = [

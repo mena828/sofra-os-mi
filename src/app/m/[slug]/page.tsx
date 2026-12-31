@@ -1767,6 +1767,7 @@ function CustomerMenuPage() {
             {orderType === "dine-in" && hasExplicitTableQr && !isRestaurantClosedNow && (
               <button
                 type="button"
+                aria-label={isAr ? "نداء الويتر" : "Call Waiter"}
                 onClick={() => {
                   setDrawerTab("service");
                   setIsWaiterOpen(true);

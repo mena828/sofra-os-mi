@@ -16,10 +16,10 @@ interface ChatMsg {
   retryPrompt?: string;
 }
 
-function formatChatTime(iso?: string): string {
+function formatChatTime(iso?: string, isAr = true): string {
   if (!iso) return "";
   try {
-    return new Intl.DateTimeFormat("ar-EG", {
+    return new Intl.DateTimeFormat(isAr ? "ar-EG" : "en-US", {
       hour: "2-digit",
       minute: "2-digit",
       day: "numeric",
@@ -45,6 +45,7 @@ export function MelorAiWidget({
   orbBottomClass = "bottom-3 sm:bottom-4",
   windowBottomClass = "bottom-20 sm:bottom-24",
   context = "melor",
+  lang = "ar",
   activeSection,
   tenantSlug,
   restaurantSnapshot,
@@ -52,6 +53,7 @@ export function MelorAiWidget({
   orbBottomClass?: string;
   windowBottomClass?: string;
   context?: "melor" | "dashboard";
+  lang?: "ar" | "en";
   activeSection?: string;
   tenantSlug?: string;
   restaurantSnapshot?: {
@@ -67,6 +69,7 @@ export function MelorAiWidget({
     deliveryPaused?: boolean;
   };
 }) {
+  const isAr = lang === "ar";
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -76,15 +79,28 @@ export function MelorAiWidget({
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const isDashboard = context === "dashboard";
+  const getWelcomeText = (arabic: boolean) =>
+    isDashboard
+      ? arabic
+        ? `أهلاً بيك في لوحة تحكم «${restaurantSnapshot?.name || "مطعمك"}» 📊\nأنا مساعدك الإداري — اسألني عن مبيعاتك اليومية، أكتر صنف مطلوب، أو أي قسم مفتوح قدامك.`
+        : `Welcome to the "${restaurantSnapshot?.name || "your restaurant"}" dashboard 📊\nI'm your management assistant — ask me about daily sales, top items, or the active section.`
+      : arabic
+        ? "أهلاً بيك! أنا «ميلور» مستشارك الذكي في سُفرة ✨\nقولي نوع مكانك إيه (مطعم، كافيه، مشويات، فاست فود) وأنا أرشحلك الأنسب ليك."
+        : "Welcome! I'm Melor, your smart SofraOS advisor ✨\nTell me your venue type (restaurant, cafe, grill, fast food) and I'll recommend the best setup.";
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     {
       id: "welcome",
       role: "bot",
-      text: isDashboard
-        ? `أهلاً بيك في لوحة تحكم «${restaurantSnapshot?.name || "مطعمك"}» 📊\nأنا مساعدك الإداري — اسألني عن مبيعاتك اليومية، أكتر صنف مطلوب، أو أي قسم مفتوح قدامك.`
-        : "أهلاً بيك! أنا «ميلور» مستشارك الذكي في سُفرة ✨\nقولي نوع مكانك إيه (مطعم، كافيه، مشويات، فاست فود) وأنا أرشحلك الأنسب ليك.",
+      text: getWelcomeText(isAr),
     },
   ]);
+
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === "welcome" ? { ...m, text: getWelcomeText(isAr) } : m))
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAr, isDashboard]);
 
   useEffect(() => {
     setMounted(true);
@@ -183,7 +199,11 @@ export function MelorAiWidget({
   const handleGoogleLogin = () => {
     setAuthError(null);
     if (!SUPABASE_URL) {
-      setAuthError("خدمة Google OAuth غير مهيأة حالياً — تأكد من إعداد Supabase.");
+      setAuthError(
+        isAr
+          ? "خدمة Google OAuth غير مهيأة حالياً — تأكد من إعداد Supabase."
+          : "Google OAuth is not configured right now — please check Supabase settings."
+      );
       return;
     }
     try {
@@ -217,6 +237,7 @@ export function MelorAiWidget({
           memory,
           history: messages,
           context,
+          lang,
           activeSection,
           tenantSlug,
           restaurantSnapshot,
@@ -230,7 +251,11 @@ export function MelorAiWidget({
           {
             id: `err-${Date.now()}`,
             role: "bot",
-            text: data.reply || "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+            text:
+              data.reply ||
+              (isAr
+                ? "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات."
+                : "Assistant is temporarily unavailable — please try again in a moment."),
             createdAt: new Date().toISOString(),
             isError: true,
             retryPrompt: query,
@@ -270,7 +295,9 @@ export function MelorAiWidget({
         {
           id: `err-${Date.now()}`,
           role: "bot",
-          text: "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات.",
+          text: isAr
+            ? "في عطل مؤقت في خدمة المساعد، جرّب تاني بعد لحظات."
+            : "Assistant is temporarily unavailable — please try again in a moment.",
           createdAt: new Date().toISOString(),
           isError: true,
           retryPrompt: query,
@@ -287,6 +314,7 @@ export function MelorAiWidget({
       <AnimatePresence>
         {open && (
           <motion.div
+            dir={isAr ? "rtl" : "ltr"}
             initial={{ opacity: 0, y: 16, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
@@ -305,12 +333,18 @@ export function MelorAiWidget({
                 <div className="min-w-0">
                   <h3 className="text-xs font-black flex items-center gap-1.5">
                     <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-300 bg-clip-text text-transparent">
-                      ميلور — مستشار سُفرة
+                      {isAr ? "ميلور — مستشار سُفرة" : "Melor — Sofra Advisor"}
                     </span>
                     <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
                   </h3>
                   <p className="text-[10px] text-emerald-400/90 truncate">
-                    {memory.length > 0 ? `الذاكرة: ${memory[memory.length - 1]}` : "متاح 24/7 للرد على استفساراتك"}
+                    {memory.length > 0
+                      ? isAr
+                        ? `الذاكرة: ${memory[memory.length - 1]}`
+                        : `Memory: ${memory[memory.length - 1]}`
+                      : isAr
+                        ? "متاح 24/7 للرد على استفساراتك"
+                        : "Available 24/7 to answer your questions"}
                   </p>
                 </div>
               </div>
@@ -323,7 +357,7 @@ export function MelorAiWidget({
                       localStorage.removeItem("sofra_google_access_token");
                       setGoogleUser(null);
                     }}
-                    title={`تسجيل خروج (${googleUser.email})`}
+                    title={isAr ? `تسجيل خروج (${googleUser.email})` : `Sign out (${googleUser.email})`}
                     className="rounded-full bg-white/10 p-1.5 text-zinc-300 hover:bg-rose-500/20 hover:text-rose-300 transition"
                   >
                     <LogOut className="h-3.5 w-3.5" />
@@ -331,6 +365,7 @@ export function MelorAiWidget({
                 )}
                 <button
                   onClick={() => setOpen(false)}
+                  aria-label={isAr ? "إغلاق" : "Close"}
                   className="rounded-full bg-white/10 p-1.5 text-zinc-300 hover:bg-white/20 hover:text-white transition"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -348,20 +383,38 @@ export function MelorAiWidget({
                 </div>
                 <div className="space-y-1.5">
                   <h4 className="text-sm font-black text-white">
-                    افتح مستشار <span className="text-amber-400">«ميلور AI»</span> بحساب Google
+                    {isAr ? (
+                      <>
+                        افتح مستشار <span className="text-amber-400">«ميلور AI»</span> بحساب Google
+                      </>
+                    ) : (
+                      <>
+                        Open <span className="text-amber-400">Melor AI</span> with Google
+                      </>
+                    )}
                   </h4>
                   <p className="text-[11px] text-zinc-400 leading-relaxed max-w-[270px] mx-auto">
-                    تصفح الموقع والمنيو مفتوح للجميع؛ وبمجرد دخولك بـ Google بتستفيد من:
+                    {isAr
+                      ? "تصفح الموقع والمنيو مفتوح للجميع؛ وبمجرد دخولك بـ Google بتستفيد من:"
+                      : "Browsing the site and menu is open to everyone. Sign in with Google to unlock:"}
                   </p>
                 </div>
-                <div className="w-full space-y-1.5 text-right">
+                <div className="w-full space-y-1.5 text-start">
                   <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-zinc-200">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                    <span>حفظ محادثاتك وتوصيات الباقات لمشروعك تلقائياً</span>
+                    <span>
+                      {isAr
+                        ? "حفظ محادثاتك وتوصيات الباقات لمشروعك تلقائياً"
+                        : "Automatically save your chats and plan recommendations"}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-zinc-200">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
-                    <span>ربط فوري لتسجيل مطعمك بدون انتظار كود OTP</span>
+                    <span>
+                      {isAr
+                        ? "ربط فوري لتسجيل مطعمك بدون انتظار كود OTP"
+                        : "Instant link for restaurant signup without waiting for OTP"}
+                    </span>
                   </div>
                 </div>
                 {authError && (
@@ -378,7 +431,7 @@ export function MelorAiWidget({
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
                   </svg>
-                  <span>المتابعة بحساب Google</span>
+                  <span>{isAr ? "المتابعة بحساب Google" : "Continue with Google"}</span>
                 </button>
               </div>
             ) : (
@@ -387,21 +440,38 @@ export function MelorAiWidget({
             {/* Context-Aware Quick Questions (Wrapped, Unclipped) */}
             <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5 border-b border-white/10 bg-black/30">
               {(isDashboard
-                ? [
-                    "مبيعاتي كام النهارده؟",
-                    "إيه أكتر صنف مطلوب؟",
-                    "إزاي أزود أوردرات الدليفري؟",
-                    "اشرحلي القسم المفتوح ده",
-                  ]
-                : [
-                    "بدون شاشة مطبخ؟",
-                    "إزاي بتمنعوا الطلبات الوهمية؟",
-                    "الفرق بين الباقات؟",
-                    "التوفير ضد التطبيقات؟",
-                    "إزاي بتطبع 80mm تلقائي؟",
-                    "تحديث الأسعار بيسمع إمتى؟",
-                    "إزاي أرفع المنيو بالـ AI؟",
-                  ]
+                ? isAr
+                  ? [
+                      "مبيعاتي كام النهارده؟",
+                      "إيه أكتر صنف مطلوب؟",
+                      "إزاي أزود أوردرات الدليفري؟",
+                      "اشرحلي القسم المفتوح ده",
+                    ]
+                  : [
+                      "What are my sales today?",
+                      "Top-selling item?",
+                      "How to grow delivery orders?",
+                      "Explain this section",
+                    ]
+                : isAr
+                  ? [
+                      "بدون شاشة مطبخ؟",
+                      "إزاي بتمنعوا الطلبات الوهمية؟",
+                      "الفرق بين الباقات؟",
+                      "التوفير ضد التطبيقات؟",
+                      "إزاي بتطبع 80mm تلقائي؟",
+                      "تحديث الأسعار بيسمع إمتى؟",
+                      "إزاي أرفع المنيو بالـ AI؟",
+                    ]
+                  : [
+                      "No kitchen screen?",
+                      "Block fake orders?",
+                      "Compare plans?",
+                      "Savings vs apps?",
+                      "Auto 80mm print?",
+                      "Live price sync?",
+                      "Import menu with AI?",
+                    ]
               ).map((chip) => (
                 <button
                   key={chip}
@@ -439,7 +509,7 @@ export function MelorAiWidget({
                         onClick={() => handleAsk(m.retryPrompt)}
                         className="mt-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 transition"
                       >
-                        إعادة المحاولة ↻
+                        {isAr ? "إعادة المحاولة ↻" : "Retry ↻"}
                       </button>
                     )}
                     {m.recommendedPlan && (
@@ -458,16 +528,22 @@ export function MelorAiWidget({
                         <Sparkles className="h-3.5 w-3.5" />
                         <span>
                           {m.recommendedPlan === "free"
-                            ? "افتح التسجيل على باقة ستارتر المجانية ←"
+                            ? isAr
+                              ? "افتح التسجيل على باقة ستارتر المجانية ←"
+                              : "Start Free with Sofra Starter →"
                             : m.recommendedPlan === "business"
-                            ? "افتح التسجيل على باقة سُفرة ULTRA ←"
-                            : "افتح التسجيل على باقة سُفرة PRO ←"}
+                              ? isAr
+                                ? "افتح التسجيل على باقة سُفرة ULTRA ←"
+                                : "Sign up for Sofra ULTRA →"
+                              : isAr
+                                ? "افتح التسجيل على باقة سُفرة PRO ←"
+                                : "Sign up for Sofra PRO →"}
                         </span>
                       </button>
                     )}
                     {mounted && m.createdAt && (
-                      <div className="mt-1 text-[9.5px] text-zinc-400/80 tabular-nums text-left">
-                        {formatChatTime(m.createdAt)}
+                      <div className="mt-1 text-[9.5px] text-zinc-400/80 tabular-nums text-end">
+                        {formatChatTime(m.createdAt, isAr)}
                       </div>
                     )}
                   </div>
@@ -475,7 +551,17 @@ export function MelorAiWidget({
               ))}
               {loading && (
                 <div className="flex justify-end">
-                  <AiTypingDots label={context === "dashboard" ? "سُفرة يكتب" : "ميلور يكتب"} />
+                  <AiTypingDots
+                    label={
+                      isAr
+                        ? context === "dashboard"
+                          ? "سُفرة يكتب"
+                          : "ميلور يكتب"
+                        : context === "dashboard"
+                          ? "Sofra is typing"
+                          : "Melor is typing"
+                    }
+                  />
                 </div>
               )}
               <div ref={bottomRef} />
@@ -499,7 +585,7 @@ export function MelorAiWidget({
                     handleAsk();
                   }
                 }}
-                placeholder="اسأل ميلور أي سؤال عن السيستم..."
+                placeholder={isAr ? "اسأل ميلور أي سؤال عن السيستم..." : "Ask Melor anything about SofraOS..."}
                 className="flex-1 resize-none max-h-24 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
               />
               <button
@@ -519,7 +605,7 @@ export function MelorAiWidget({
       {/* 3D Concave Rotating Glass Orb Button for Melor */}
       <button
         type="button"
-        aria-label="اسأل ميلور"
+        aria-label={isAr ? "اسأل ميلور" : "Ask Melor"}
         onClick={() => setOpen((v) => !v)}
         className={`fixed ${orbBottomClass} left-3 sm:left-4 z-40 group flex flex-col items-center gap-1 sm:gap-1.5 focus:outline-none`}
       >
@@ -545,7 +631,7 @@ export function MelorAiWidget({
         <span
           className="hidden sm:inline-flex rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg"
         >
-          اسأل ميلور
+          {isAr ? "اسأل ميلور" : "Ask Melor"}
         </span>
       </button>
     </>

@@ -212,9 +212,42 @@ export default function LandingPage() {
   const priceBusiness = billingCycle === "monthly" ? businessCfg.monthlyPrice : businessCfg.yearlyPerMonth;
   const growthSavings = Math.max(0, growthCfg.monthlyPrice * 12 - growthCfg.yearlyTotal);
   const businessSavings = Math.max(0, businessCfg.monthlyPrice * 12 - businessCfg.yearlyTotal);
-  const freeFeatures = freeCfg.features?.length ? freeCfg.features : DEFAULT_PLATFORM_PLANS.free.features || [];
-  const growthFeatures = growthCfg.features?.length ? growthCfg.features : DEFAULT_PLATFORM_PLANS.growth.features || [];
-  const businessFeatures = businessCfg.features?.length ? businessCfg.features : DEFAULT_PLATFORM_PLANS.business.features || [];
+  const freeFeatures = isAr
+    ? freeCfg.features?.length
+      ? freeCfg.features
+      : DEFAULT_PLATFORM_PLANS.free.features || []
+    : [
+        "3D QR Menu (up to 15 items & 3 tables) + 3 templates & 2 Arabic fonts",
+        "Cloud POS & Quick Order (F2) with offline support",
+        "Thermal receipt + peak-hour delivery pause + manual delivery zones",
+        "Dine-in GPS protection + waiter call, order ratings & Z-Reports",
+        "Menu import via Gemini prompt + auto image compression (0% fee)",
+        "Instant Google sign-in (no OTP) + password recovery",
+      ];
+  const growthFeatures = isAr
+    ? growthCfg.features?.length
+      ? growthCfg.features
+      : DEFAULT_PLATFORM_PLANS.growth.features || []
+    : [
+        "Everything in Starter + unlimited menu items & up to 12 QR tables",
+        "All 4 Arabic fonts + item/category sorting + direct AI menu import",
+        "Custom 80mm thermal receipt designer (logo + QR + kitchen ticket)",
+        "Sofra AI assistant + real-time Web Push alerts + promo coupons",
+        "Reprint tracking + comp/hospitality guard + CSV/JSON exports",
+        "Cash & InstaPay + delivery OTP + order gift rules & cashier auth",
+      ];
+  const businessFeatures = isAr
+    ? businessCfg.features?.length
+      ? businessCfg.features
+      : DEFAULT_PLATFORM_PLANS.business.features || []
+    : [
+        "Multi-branch management (isolated dashboard, menu & delivery per branch)",
+        "Unlimited QR tables + one-click branch switcher in the header",
+        "Live interactive Kitchen Display System (KDS) with PIN & delay timers",
+        "Customer Queue TV display with ready-order callouts",
+        "Strict 4-digit cancel PIN + full shift governance + all Sofra PRO features",
+        "Priority direct technical support & instant platform updates",
+      ];
 
   const toggleLang = () => {
     const next = lang === "ar" ? "en" : "ar";
@@ -281,7 +314,10 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen w-full max-w-full bg-[#070709] text-zinc-100 overflow-x-clip">
+    <div
+      dir={isAr ? "rtl" : "ltr"}
+      className="min-h-screen w-full max-w-full bg-[#070709] text-zinc-100 overflow-x-clip"
+    >
       <PwaEntryRedirect onLoggedOutStandalone={() => setStandaloneLoggedOut(true)} />
       {/* Executive Subtle Ambient Grid & Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -304,8 +340,17 @@ export default function LandingPage() {
             <div className="flex items-center gap-2 min-w-0">
               <QrCode className="h-4 w-4 text-amber-400 shrink-0" />
               <span className="truncate sm:whitespace-normal">
-                كنت تتصفح منيو <strong>{lastGuestMenu.name}</strong>
-                {lastGuestMenu.tableNumber ? ` (ترابيزة ${lastGuestMenu.tableNumber})` : ""} — هل تود العودة لإكمال طلبك؟
+                {isAr ? (
+                  <>
+                    كنت تتصفح منيو <strong>{lastGuestMenu.name}</strong>
+                    {lastGuestMenu.tableNumber ? ` (ترابيزة ${lastGuestMenu.tableNumber})` : ""} — هل تود العودة لإكمال طلبك؟
+                  </>
+                ) : (
+                  <>
+                    You were browsing <strong>{lastGuestMenu.name}</strong>
+                    {lastGuestMenu.tableNumber ? ` (Table ${lastGuestMenu.tableNumber})` : ""} — return to complete your order?
+                  </>
+                )}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -315,12 +360,12 @@ export default function LandingPage() {
                 }`}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
               >
-                <span>العودة إلى المنيو</span>
-                <ArrowUpLeft className="h-3.5 w-3.5" />
+                <span>{isAr ? "العودة إلى المنيو" : "Return to Menu"}</span>
+                <ArrowUpLeft className="h-3.5 w-3.5 ltr:rotate-90" />
               </Link>
               <button
                 type="button"
-                aria-label="إغلاق التنبيه"
+                aria-label={isAr ? "إغلاق التنبيه" : "Dismiss notice"}
                 onClick={() => setGuestBannerDismissed(true)}
                 className="rounded-lg border border-white/15 bg-white/5 p-1 text-zinc-300 hover:bg-white/15 hover:text-white transition"
               >
@@ -334,7 +379,7 @@ export default function LandingPage() {
         <div className="flex items-center justify-between rounded-2xl border border-white/15 border-t-white/25 bg-[#0C0E14]/75 px-4 py-2.5 backdrop-blur-2xl shadow-[0_18px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
           <div className="flex items-center gap-1.5 sm:gap-3">
             <SofraBrandLogo className="h-11 w-11 sm:h-12 sm:w-12" />
-            <div className="flex items-center gap-2.5 -mr-1 sm:mr-0">
+            <div className={`flex items-center gap-2.5 ${isAr ? "-mr-1 sm:mr-0" : ""}`}>
               {isAr ? (
                 <SofraWordmark className="text-[24px] sm:text-[26px]" />
               ) : (
@@ -419,7 +464,7 @@ export default function LandingPage() {
             className="lg:col-span-6 min-w-0 space-y-6"
           >
             <div className="flex flex-col items-center w-full lg:w-fit space-y-5">
-              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3.5 py-1.5 text-[9.5px] sm:text-xs font-bold text-amber-300 text-center whitespace-nowrap self-center mx-auto">
+              <div className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 sm:px-3.5 py-1.5 text-[10px] sm:text-xs font-bold text-amber-300 text-center leading-snug sm:whitespace-nowrap self-center mx-auto">
                 <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" />
                 <span>
                   {isAr
@@ -482,20 +527,54 @@ export default function LandingPage() {
               </Link>
             </div>
 
-            {/* Trust Metrics (Preset 1 vs Preset 2 Overlapping Depth Effect) */}
-            {HERO_STYLE_PRESET === 1 ? (
+            {/* Trust Metrics (Preset 1 vs Preset 2 Overlapping Depth Effect in AR; clean vertical stack in EN) */}
+            {!isAr ? (
+              <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-6 border-t border-white/10">
+                {[
+                  {
+                    num: "0%",
+                    label: "Order Commission",
+                    color: "text-zinc-100",
+                  },
+                  {
+                    num: "80mm",
+                    label: "Auto Thermal Print",
+                    color: "text-amber-400",
+                  },
+                  {
+                    num: "+22%",
+                    label: "Avg Ticket Lift",
+                    color: "text-emerald-400",
+                  },
+                ].map((m) => (
+                  <div
+                    key={m.num}
+                    className="flex flex-col items-center lg:items-start gap-1.5 min-w-0 text-center lg:text-start"
+                  >
+                    <span
+                      className={`text-2xl sm:text-3xl lg:text-4xl font-black leading-[1.1] tracking-tight tabular-nums ${m.color}`}
+                    >
+                      {m.num}
+                    </span>
+                    <p className="text-[11px] sm:text-xs font-semibold text-zinc-400 leading-snug">
+                      {m.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : HERO_STYLE_PRESET === 1 ? (
               <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10">
                 <div>
                   <p className="text-xl sm:text-2xl font-black text-white">0%</p>
-                  <p className="text-[11px] text-zinc-400">{isAr ? "عمولة على الأوردرات" : "Order Commission"}</p>
+                  <p className="text-[11px] text-zinc-400">عمولة على الأوردرات</p>
                 </div>
                 <div>
                   <p className="text-xl sm:text-2xl font-black text-amber-400">80mm</p>
-                  <p className="text-[11px] text-zinc-400">{isAr ? "طباعة حرارية تلقائية" : "Auto Thermal Print"}</p>
+                  <p className="text-[11px] text-zinc-400">طباعة حرارية تلقائية</p>
                 </div>
                 <div>
                   <p className="text-xl sm:text-2xl font-black text-emerald-400">+22%</p>
-                  <p className="text-[11px] text-zinc-400">{isAr ? "زيادة متوسط الفاتورة" : "Avg Ticket Lift"}</p>
+                  <p className="text-[11px] text-zinc-400">زيادة متوسط الفاتورة</p>
                 </div>
               </div>
             ) : (
@@ -503,17 +582,17 @@ export default function LandingPage() {
                 {[
                   {
                     num: "0%",
-                    label: isAr ? "عمولة على الأوردرات" : "Order Commission",
+                    label: "عمولة على الأوردرات",
                     color: "text-zinc-200",
                   },
                   {
                     num: "80mm",
-                    label: isAr ? "طباعة حرارية تلقائية" : "Auto Thermal Print",
+                    label: "طباعة حرارية تلقائية",
                     color: "text-amber-400",
                   },
                   {
                     num: "+22%",
-                    label: isAr ? "زيادة متوسط الفاتورة" : "Avg Ticket Lift",
+                    label: "زيادة متوسط الفاتورة",
                     color: "text-emerald-400",
                   },
                 ].map((m) => (
@@ -585,35 +664,45 @@ export default function LandingPage() {
               {activeSimTab === "pos" && (
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-white/10 bg-[#13161E] p-4 space-y-3">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-black text-zinc-950">
+                    <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-black text-zinc-950 shrink-0">
                           #104
                         </span>
-                        <div>
-                          <p className="text-xs font-extrabold text-white">صالة • ترابيزة 4</p>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-white truncate">
+                            {isAr ? "صالة • ترابيزة 4" : "Dine-in • Table 4"}
+                          </p>
                           <p className="text-[10px] text-zinc-400">Geofencing ✓ • PIN ✓</p>
                         </div>
                       </div>
-                      <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
-                        طُبع 80mm تلقائياً
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
+                        {isAr ? "طُبع 80mm تلقائياً" : "Auto-prints 80mm"}
                       </span>
                     </div>
 
                     <div className="space-y-1.5 text-xs text-zinc-300">
-                      <div className="flex justify-between">
-                        <span>1× ميكس جريل النيل الملكي</span>
-                        <span className="font-bold text-white">385 ج.م</span>
+                      <div className="flex justify-between gap-2">
+                        <span>{isAr ? "1× ميكس جريل النيل الملكي" : "1× Royal Nile Mix Grill"}</span>
+                        <span className="font-bold text-white shrink-0 tabular-nums">
+                          {isAr ? "385 ج.م" : "385 EGP"}
+                        </span>
                       </div>
-                      <div className="flex justify-between">
-                        <span>2× كركديه أسواني مثلج</span>
-                        <span className="font-bold text-white">90 ج.م</span>
+                      <div className="flex justify-between gap-2">
+                        <span>{isAr ? "2× كركديه أسواني مثلج" : "2× Iced Aswan Hibiscus"}</span>
+                        <span className="font-bold text-white shrink-0 tabular-nums">
+                          {isAr ? "90 ج.م" : "90 EGP"}
+                        </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
-                      <span className="text-zinc-400">الإجمالي شامل الضريبة</span>
-                      <span className="text-sm font-black text-amber-400">599 ج.م</span>
+                      <span className="text-zinc-400">
+                        {isAr ? "الإجمالي شامل الضريبة" : "Total incl. VAT"}
+                      </span>
+                      <span className="text-sm font-black text-amber-400 tabular-nums">
+                        {isAr ? "599 ج.م" : "599 EGP"}
+                      </span>
                     </div>
                   </div>
 
@@ -624,18 +713,22 @@ export default function LandingPage() {
                       </div>
                       <div className="min-w-0">
                         <p className="text-xs font-extrabold text-white truncate">
-                          طباعة حرارية نسختين (عميل + مطبخ بدون أسعار)
+                          {isAr
+                            ? "طباعة حرارية نسختين (عميل + مطبخ بدون أسعار)"
+                            : "Dual Thermal Print (Customer + Kitchen w/o prices)"}
                         </p>
                         <p className="text-[11px] text-zinc-400 truncate">
-                          يعمل مباشرة بدون الحاجة لشاشة في المطبخ
+                          {isAr
+                            ? "يعمل مباشرة بدون الحاجة لشاشة في المطبخ"
+                            : "Works instantly without a kitchen display"}
                         </p>
                       </div>
                     </div>
                     <Link
                       href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })}
-                      className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 hover:text-zinc-950 transition"
+                      className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 hover:text-zinc-950 transition whitespace-nowrap"
                     >
-                      افتح الكاشير
+                      {isAr ? "افتح الكاشير" : "Open POS"}
                     </Link>
                   </div>
                 </div>
@@ -645,14 +738,20 @@ export default function LandingPage() {
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-white/10 bg-[#13161E] p-3.5 flex items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
-                      <span className="text-[10px] font-bold text-amber-400">الأكثر طلباً</span>
+                      <span className="text-[10px] font-bold text-amber-400">
+                        {isAr ? "الأكثر طلباً" : "Most Popular"}
+                      </span>
                       <h4 className="font-extrabold text-white text-sm truncate">
-                        ميكس جريل النيل الملكي
+                        {isAr ? "ميكس جريل النيل الملكي" : "Royal Nile Mix Grill"}
                       </h4>
                       <p className="text-[11px] text-zinc-400 truncate">
-                        كفتة + شيش طاووق + ريش ضاني + أرز بسمتي
+                        {isAr
+                          ? "كفتة + شيش طاووق + ريش ضاني + أرز بسمتي"
+                          : "Kofta + Shish Tawook + Lamb Chops + Basmati Rice"}
                       </p>
-                      <p className="text-sm font-black text-amber-400 pt-0.5">385 ج.م</p>
+                      <p className="text-sm font-black text-amber-400 pt-0.5 tabular-nums">
+                        {isAr ? "385 ج.م" : "385 EGP"}
+                      </p>
                     </div>
                     <img
                       src="/images/dish-mix-grill.jpg"
@@ -660,11 +759,15 @@ export default function LandingPage() {
                       className="h-20 w-24 rounded-xl object-cover border border-white/10 shrink-0"
                     />
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-[#13161E] px-3.5 py-2.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-zinc-300">
-                      اقتراح Upsell: كركديه أسواني مثلج
+                  <div className="rounded-xl border border-white/10 bg-[#13161E] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-zinc-300 truncate">
+                      {isAr
+                        ? "اقتراح Upsell: كركديه أسواني مثلج"
+                        : "Upsell Pick: Iced Aswan Hibiscus"}
                     </span>
-                    <span className="font-black text-emerald-400">+45 ج.م</span>
+                    <span className="font-black text-emerald-400 shrink-0 tabular-nums">
+                      {isAr ? "+45 ج.م" : "+45 EGP"}
+                    </span>
                   </div>
                 </div>
               )}
@@ -673,13 +776,15 @@ export default function LandingPage() {
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-white/10 bg-[#13161E] overflow-hidden">
                     <div className="bg-amber-500 text-zinc-950 px-3.5 py-2 flex justify-between items-center text-xs font-black">
-                      <span>#104 • صالة ترابيزة 4</span>
-                      <span>8 دقائق</span>
+                      <span>{isAr ? "#104 • صالة ترابيزة 4" : "#104 • Dine-in Table 4"}</span>
+                      <span>{isAr ? "8 دقائق" : "8 min"}</span>
                     </div>
                     <div className="p-3.5 space-y-2 text-xs">
-                      <p className="font-bold text-white">1× ميكس جريل النيل الملكي</p>
+                      <p className="font-bold text-white">
+                        {isAr ? "1× ميكس جريل النيل الملكي" : "1× Royal Nile Mix Grill"}
+                      </p>
                       <p className="rounded bg-rose-500/20 border border-rose-500/30 px-2 py-1 text-[11px] font-bold text-rose-200">
-                        ملاحظة: بدون بصل في السلطة
+                        {isAr ? "ملاحظة: بدون بصل في السلطة" : "Note: No onions in salad"}
                       </p>
                     </div>
                   </div>
@@ -697,33 +802,45 @@ export default function LandingPage() {
             <div className="lg:col-span-7 min-w-0 relative h-56 sm:h-80 lg:h-[380px]">
               <img
                 src="/images/hero-system.jpg"
-                alt="منظومة سُفرة للكاشير والمنيو والطباعة الحرارية"
+                alt={
+                  isAr
+                    ? "منظومة سُفرة للكاشير والمنيو والطباعة الحرارية"
+                    : "SofraOS POS, Menu & Thermal Printing Ecosystem"
+                }
                 className="h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-l from-[#070709] via-transparent to-transparent hidden lg:block" />
+              <div
+                className={`absolute inset-0 ${
+                  isAr ? "bg-gradient-to-l" : "bg-gradient-to-r"
+                } from-[#070709] via-transparent to-transparent hidden lg:block`}
+              />
             </div>
             <div className="lg:col-span-5 min-w-0 p-6 sm:p-8 space-y-4">
               <span className="inline-block rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-[11px] font-extrabold text-amber-400">
-                جاهز للتشغيل في أي مطعم
+                {isAr ? "جاهز للتشغيل في أي مطعم" : "Ready for Any Restaurant"}
               </span>
               <h2 className="text-2xl font-black text-white leading-snug">
-                تابلت الكاشير + موبايل العميل + طابعة 80mm في تناغم لحظي
+                {isAr
+                  ? "تابلت الكاشير + موبايل العميل + طابعة 80mm في تناغم لحظي"
+                  : "Cashier Tablet + Guest Phone + 80mm Printer in Real-Time Sync"}
               </h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                كل ترابيزة ليها QR Code خاص بيها؛ بمجرد ما العميل يطلب، الأوردر بيوصل للكاشير برقم الترابيزة تلقائياً بصوت تنبيه، والطابعة الحرارية بتطبع بون العميل وبون المطبخ فوراً بدون أي تدخل يدوي.
+                {isAr
+                  ? "كل ترابيزة ليها QR Code خاص بيها؛ بمجرد ما العميل يطلب، الأوردر بيوصل للكاشير برقم الترابيزة تلقائياً بصوت تنبيه، والطابعة الحرارية بتطبع بون العميل وبون المطبخ فوراً بدون أي تدخل يدوي."
+                  : "Every table has its own QR code. The moment a guest orders, it alerts your POS with the table number and prints both customer and kitchen receipts automatically."}
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Link
                   href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })}
                   className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                 >
-                  افتح شاشة الكاشير الآن
+                  {isAr ? "افتح شاشة الكاشير الآن" : "Open Cloud POS"}
                 </Link>
                 <Link
                   href="/m/nile-grill?table=4&demo=1"
                   className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10 transition"
                 >
-                  جرب المنيو
+                  {isAr ? "جرب المنيو" : "Try Live Menu"}
                 </Link>
               </div>
             </div>
@@ -760,29 +877,43 @@ export default function LandingPage() {
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-amber-400">01 • منيو العميل 3D</span>
-                <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-amber-400">
+                  {isAr ? "01 • منيو العميل 3D" : "01 • 3D Customer Menu"}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
                     <LivePulseDot size="sm" />
-                    مباشر
+                    {isAr ? "مباشر" : "Live"}
                   </span>
-                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition ltr:rotate-90" />
                 </div>
               </div>
               {/* Mini UI Preview */}
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-white">ميكس جريل النيل</span>
-                  <span className="text-[11px] font-black text-amber-400">385 ج.م</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-white truncate">
+                    {isAr ? "ميكس جريل النيل" : "Nile Mix Grill"}
+                  </span>
+                  <span className="text-[11px] font-black text-amber-400 shrink-0 tabular-nums">
+                    {isAr ? "385 ج.م" : "385 EGP"}
+                  </span>
                 </div>
                 <div className="flex gap-1.5 text-[10px]">
-                  <span className="rounded bg-amber-500 px-2 py-0.5 font-bold text-zinc-950">صالة (4)</span>
-                  <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400">دليفري</span>
-                  <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400 mr-auto">سُفرة AI</span>
+                  <span className="rounded bg-amber-500 px-2 py-0.5 font-bold text-zinc-950">
+                    {isAr ? "صالة (4)" : "Dine-in (4)"}
+                  </span>
+                  <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400">
+                    {isAr ? "دليفري" : "Delivery"}
+                  </span>
+                  <span className="rounded bg-white/5 px-2 py-0.5 text-zinc-400 ms-auto">
+                    {isAr ? "سُفرة AI" : "Sofra AI"}
+                  </span>
                 </div>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                المنيو الرقمي الذي يتصفحه العميل ويطلب منه مباشرة من موبايله
+                {isAr
+                  ? "المنيو الرقمي الذي يتصفحه العميل ويطلب منه مباشرة من موبايله"
+                  : "Interactive digital menu guests browse and order from right on their phones."}
               </p>
             </Link>
 
@@ -792,28 +923,32 @@ export default function LandingPage() {
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-emerald-400">02 • شاشة الكاشير POS</span>
-                <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-emerald-400">
+                  {isAr ? "02 • شاشة الكاشير POS" : "02 • Cloud POS Terminal"}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
                     <LivePulseDot size="sm" />
-                    مباشر
+                    {isAr ? "مباشر" : "Live"}
                   </span>
-                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-emerald-400 transition" />
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-emerald-400 transition ltr:rotate-90" />
                 </div>
               </div>
               {/* Mini Split-Pane Preview */}
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-[10px]">
                 <div className="rounded-lg bg-white/5 p-2 space-y-1">
-                  <p className="font-black text-white">#107 • صالة 4</p>
-                  <p className="text-emerald-400 font-bold">422 ج.م</p>
+                  <p className="font-black text-white">{isAr ? "#107 • صالة 4" : "#107 • Table 4"}</p>
+                  <p className="text-emerald-400 font-bold tabular-nums">{isAr ? "422 ج.م" : "422 EGP"}</p>
                 </div>
                 <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 p-2 flex flex-col justify-between">
-                  <p className="font-bold text-emerald-300">بون 80mm</p>
-                  <p className="text-zinc-300">عميل + مطبخ</p>
+                  <p className="font-bold text-emerald-300">{isAr ? "بون 80mm" : "80mm Ticket"}</p>
+                  <p className="text-zinc-300">{isAr ? "عميل + مطبخ" : "Guest + Kitchen"}</p>
                 </div>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                استقبال الطلبات، تنبيه صوتي، وطباعة بون حراري تلقائياً
+                {isAr
+                  ? "استقبال الطلبات، تنبيه صوتي، وطباعة بون حراري تلقائياً"
+                  : "Receive orders with sound alerts and automatic thermal receipt printing."}
               </p>
             </Link>
 
@@ -823,13 +958,15 @@ export default function LandingPage() {
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-sky-400">03 • لوحة تحكم المدير</span>
-                <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-sky-400">
+                  {isAr ? "03 • لوحة تحكم المدير" : "03 • Owner Dashboard"}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
                     <LivePulseDot size="sm" />
-                    مباشر
+                    {isAr ? "مباشر" : "Live"}
                   </span>
-                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-sky-400 transition" />
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-sky-400 transition ltr:rotate-90" />
                 </div>
               </div>
               {/* Mini Chart + QR Preview */}
@@ -840,13 +977,15 @@ export default function LandingPage() {
                   <div className="w-2.5 h-[100%] rounded-t bg-amber-400" />
                   <div className="w-2.5 h-[60%] rounded-t bg-sky-500/60" />
                 </div>
-                <div className="text-left">
-                  <p className="text-[10px] text-zinc-400">موبايل 3D + QR</p>
+                <div className="text-end">
+                  <p className="text-[10px] text-zinc-400">{isAr ? "موبايل 3D + QR" : "3D Mobile + QR"}</p>
                   <p className="text-xs font-black text-white">Z-Report</p>
                 </div>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                متابعة المبيعات والأرباح، تعديل المنيو، وتوليد الـ QR لايف
+                {isAr
+                  ? "متابعة المبيعات والأرباح، تعديل المنيو، وتوليد الـ QR لايف"
+                  : "Track sales & profits, edit menus, and generate QR codes in real time."}
               </p>
             </Link>
 
@@ -856,33 +995,41 @@ export default function LandingPage() {
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-rose-400">04 • شاشة المطبخ KDS (اختيارية)</span>
-                <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-rose-400">
+                  {isAr ? "04 • شاشة المطبخ KDS (اختيارية)" : "04 • Kitchen Display KDS (Optional)"}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
                     <LivePulseDot size="sm" />
-                    مباشر
+                    {isAr ? "مباشر" : "Live"}
                   </span>
-                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-rose-400 transition" />
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-rose-400 transition ltr:rotate-90" />
                 </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-[10px]">
                 <div className="rounded-lg overflow-hidden border border-white/10">
                   <div className="bg-emerald-500 text-zinc-950 px-2 py-1 font-black flex justify-between">
                     <span>#105</span>
-                    <span>3 د</span>
+                    <span>{isAr ? "3 د" : "3m"}</span>
                   </div>
-                  <div className="p-2 text-zinc-300 font-bold">1× ميكس جريل</div>
+                  <div className="p-2 text-zinc-300 font-bold">
+                    {isAr ? "1× ميكس جريل" : "1× Mix Grill"}
+                  </div>
                 </div>
                 <div className="rounded-lg overflow-hidden border border-white/10">
                   <div className="bg-amber-500 text-zinc-950 px-2 py-1 font-black flex justify-between">
                     <span>#104</span>
-                    <span>12 د</span>
+                    <span>{isAr ? "12 د" : "12m"}</span>
                   </div>
-                  <div className="p-2 text-zinc-300 font-bold">2× شيش طاووق</div>
+                  <div className="p-2 text-zinc-300 font-bold">
+                    {isAr ? "2× شيش طاووق" : "2× Shish Tawook"}
+                  </div>
                 </div>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                تنظيم تحضير الأوردرات للشيف بمؤقت تأخير وإجمالي المطلوب
+                {isAr
+                  ? "تنظيم تحضير الأوردرات للشيف بمؤقت تأخير وإجمالي المطلوب"
+                  : "Keep kitchen prep organized with delay timers and order totals."}
               </p>
             </Link>
 
@@ -892,25 +1039,29 @@ export default function LandingPage() {
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-amber-300">05 • شاشة النداء الصوتي للعملاء (TV)</span>
-                <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-amber-300">
+                  {isAr ? "05 • شاشة النداء الصوتي للعملاء (TV)" : "05 • Queue Display TV"}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black text-emerald-300">
                     <LivePulseDot size="sm" />
-                    مباشر
+                    {isAr ? "مباشر" : "Live"}
                   </span>
-                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition" />
+                  <ArrowUpLeft className="h-4 w-4 text-zinc-500 group-hover:text-amber-400 transition ltr:rotate-90" />
                 </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-zinc-950 p-3 grid grid-cols-2 gap-2 text-center text-[11px] font-black">
                 <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 py-2 text-amber-300">
-                  جاري التجهيز: #105
+                  {isAr ? "جاري التجهيز: #105" : "Preparing: #105"}
                 </div>
                 <div className="rounded-lg bg-emerald-500 py-2 text-zinc-950">
-                  جاهز للاستلام: #102
+                  {isAr ? "جاهز للاستلام: #102" : "Ready: #102"}
                 </div>
               </div>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                شاشة تلفزيون في صالة المطعم لنداء أرقام الطلبات الجاهزة بالصوت والضوء
+                {isAr
+                  ? "شاشة تلفزيون في صالة المطعم لنداء أرقام الطلبات الجاهزة بالصوت والضوء"
+                  : "Lobby TV display calling out ready order numbers with audio and visual cues."}
               </p>
             </Link>
           </div>
@@ -985,9 +1136,9 @@ export default function LandingPage() {
                   {isAr ? "توفيرك الصافي مع سُفرة (0% عمولة)" : "Your Net Savings"}
                 </p>
                 <div>
-                  <p className="text-4xl font-black text-white sm:text-5xl">
+                  <p className="text-4xl font-black text-white sm:text-5xl tabular-nums">
                     {monthlySaved.toLocaleString("en-US")}{" "}
-                    <span className="text-lg text-emerald-400">ج.م</span>
+                    <span className="text-lg text-emerald-400">{isAr ? "ج.م" : "EGP"}</span>
                   </p>
                   <p className="text-xs text-zinc-400 mt-1">{isAr ? "شهرياً في جيبك" : "Saved monthly"}</p>
                 </div>
@@ -1114,19 +1265,35 @@ export default function LandingPage() {
             <ul className="space-y-3.5 text-xs sm:text-sm text-zinc-400">
               <li className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
-                <span>سيستم تقليدي غالي ومصاريف صيانة وأجهزة وهاردوير مكلفة.</span>
+                <span>
+                  {isAr
+                    ? "سيستم تقليدي غالي ومصاريف صيانة وأجهزة وهاردوير مكلفة."
+                    : "Expensive legacy POS systems with costly hardware and maintenance fees."}
+                </span>
               </li>
               <li className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
-                <span>العميل يتصل، الكاشير يسيب شغله ويكتب الأوردر يدوي ويطبعه ويديه للمطبخ.</span>
+                <span>
+                  {isAr
+                    ? "العميل يتصل، الكاشير يسيب شغله ويكتب الأوردر يدوي ويطبعه ويديه للمطبخ."
+                    : "Guests call in while the cashier stops working to write and print orders manually."}
+                </span>
               </li>
               <li className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
-                <span>في الصالة: الويتر يروح للترابيزة، يكتب الطلب في ورقة، يرجع للكاشير، وبعدها الكاشير يطبع للمطبخ!</span>
+                <span>
+                  {isAr
+                    ? "في الصالة: الويتر يروح للترابيزة، يكتب الطلب في ورقة، يرجع للكاشير، وبعدها الكاشير يطبع للمطبخ!"
+                    : "Dine-in: Waiters take paper notes, walk to the POS, then re-enter and print for the kitchen."}
+                </span>
               </li>
               <li className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 text-xs font-bold">✕</span>
-                <span>عمولات تطبيقات التوصيل بتاكل حتى 25% من أرباحك كل شهر.</span>
+                <span>
+                  {isAr
+                    ? "عمولات تطبيقات التوصيل بتاكل حتى 25% من أرباحك كل شهر."
+                    : "Delivery app commissions eat up to 25% of your profits every month."}
+                </span>
               </li>
             </ul>
           </div>
@@ -1147,19 +1314,35 @@ export default function LandingPage() {
             <ul className="space-y-3.5 text-xs sm:text-sm text-zinc-100 font-medium">
               <li className="flex items-start gap-3">
                 <AnimatedCheck3D variant="emerald" index={0} />
-                <span>العميل يمسح الـ QR من موبايله، يتصفح منيو 3D، ويبعت الأوردر بنفسه في ثواني.</span>
+                <span>
+                  {isAr
+                    ? "العميل يمسح الـ QR من موبايله، يتصفح منيو 3D، ويبعت الأوردر بنفسه في ثواني."
+                    : "Guests scan the QR code, browse a 3D menu, and place orders themselves in seconds."}
+                </span>
               </li>
               <li className="flex items-start gap-3">
                 <AnimatedCheck3D variant="emerald" index={1} />
-                <span>الأوردر بيرن عند الكاشير ويطبع بون حراري 80mm تلقائياً (نسخة عميل + نسخة مطبخ) بدون أي تدخل.</span>
+                <span>
+                  {isAr
+                    ? "الأوردر بيرن عند الكاشير ويطبع بون حراري 80mm تلقائياً (نسخة عميل + نسخة مطبخ) بدون أي تدخل."
+                    : "Orders chime at the POS and auto-print 80mm dual receipts (customer + kitchen) hands-free."}
+                </span>
               </li>
               <li className="flex items-start gap-3">
                 <AnimatedCheck3D variant="emerald" index={2} />
-                <span>في الصالة: حماية GPS تلقائية + نداء الويتر وطلب الفاتورة بضغطة زر واحدة.</span>
+                <span>
+                  {isAr
+                    ? "في الصالة: حماية GPS تلقائية + نداء الويتر وطلب الفاتورة بضغطة زر واحدة."
+                    : "Dine-in: Built-in GPS protection plus one-tap waiter call and check request."}
+                </span>
               </li>
               <li className="flex items-start gap-3">
                 <AnimatedCheck3D variant="emerald" index={3} />
-                <span>وفر 100% من عمولات تطبيقات التوصيل + مساعد ذكي وكوبونات خصم تضاعف مبيعاتك.</span>
+                <span>
+                  {isAr
+                    ? "وفر 100% من عمولات تطبيقات التوصيل + مساعد ذكي وكوبونات خصم تضاعف مبيعاتك."
+                    : "Keep 100% of delivery app fees plus AI assistance and promo codes to lift sales."}
+                </span>
               </li>
             </ul>
           </div>
@@ -1277,11 +1460,15 @@ export default function LandingPage() {
                 </div>
                 {billingCycle === "yearly" ? (
                   <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    الإجمالي السنوي: {growthCfg.yearlyTotal.toLocaleString("en-US")} ج.م{growthSavings > 0 ? ` (وفر ${growthSavings.toLocaleString("en-US")} ج.م)` : ""}
+                    {isAr
+                      ? `الإجمالي السنوي: ${growthCfg.yearlyTotal.toLocaleString("en-US")} ج.م${growthSavings > 0 ? ` (وفر ${growthSavings.toLocaleString("en-US")} ج.م)` : ""}`
+                      : `Billed yearly: ${growthCfg.yearlyTotal.toLocaleString("en-US")} EGP${growthSavings > 0 ? ` (save ${growthSavings.toLocaleString("en-US")} EGP)` : ""}`}
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-semibold text-amber-300/90">
-                    تغطي تكلفتها من أول 3 أوردرات دليفري!
+                    {isAr
+                      ? "تغطي تكلفتها من أول 3 أوردرات دليفري!"
+                      : "Pays for itself in your first 3 delivery orders!"}
                   </p>
                 )}
               </div>
@@ -1331,11 +1518,15 @@ export default function LandingPage() {
                 </div>
                 {billingCycle === "yearly" ? (
                   <p className="mt-3 inline-block rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                    الإجمالي السنوي: {businessCfg.yearlyTotal.toLocaleString("en-US")} ج.م{businessSavings > 0 ? ` (وفر ${businessSavings.toLocaleString("en-US")} ج.م)` : ""}
+                    {isAr
+                      ? `الإجمالي السنوي: ${businessCfg.yearlyTotal.toLocaleString("en-US")} ج.م${businessSavings > 0 ? ` (وفر ${businessSavings.toLocaleString("en-US")} ج.م)` : ""}`
+                      : `Billed yearly: ${businessCfg.yearlyTotal.toLocaleString("en-US")} EGP${businessSavings > 0 ? ` (save ${businessSavings.toLocaleString("en-US")} EGP)` : ""}`}
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-semibold text-zinc-400">
-                    النظام المتكامل للمطاعم الكبيرة والسلاسل
+                    {isAr
+                      ? "النظام المتكامل للمطاعم الكبيرة والسلاسل"
+                      : "Complete suite for high-volume venues & chains"}
                   </p>
                 )}
               </div>
@@ -1366,7 +1557,7 @@ export default function LandingPage() {
           <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-emerald-500/10 blur-[90px]" />
 
           <div className="relative flex flex-col lg:flex-row items-center justify-between gap-7 lg:gap-10">
-            <div className="space-y-4 text-center lg:text-right flex-1">
+            <div className="space-y-4 text-center lg:text-start flex-1">
               {/* Brand Lockup Pill */}
               <div className="inline-flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2">
                 <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
@@ -1467,15 +1658,31 @@ export default function LandingPage() {
                 <span className="font-agoka text-base text-[#E5B85B]">Sofra</span>
               )}
             </button>
-            <p>© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي.</p>
+            <p>
+              {isAr
+                ? "© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي."
+                : "© 2026 SofraOS — All rights reserved. Built for restaurants in Egypt & MENA."}
+            </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 font-semibold text-zinc-400">
-            <Link href="/m/nile-grill?table=4&demo=1" className="hover:text-amber-400 transition-colors">المنيو</Link>
-            <Link href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">الكاشير</Link>
-            <Link href={buildScreenUrl("/dashboard", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">لوحة المدير</Link>
-            <Link href={buildScreenUrl("/kds", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">المطبخ</Link>
-            <Link href="/privacy" className="hover:text-amber-400 transition-colors">سياسة الخصوصية</Link>
-            <Link href="/terms" className="hover:text-amber-400 transition-colors">الشروط والأحكام</Link>
+            <Link href="/m/nile-grill?table=4&demo=1" className="hover:text-amber-400 transition-colors">
+              {isAr ? "المنيو" : "Menu"}
+            </Link>
+            <Link href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">
+              {isAr ? "الكاشير" : "POS"}
+            </Link>
+            <Link href={buildScreenUrl("/dashboard", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">
+              {isAr ? "لوحة المدير" : "Dashboard"}
+            </Link>
+            <Link href={buildScreenUrl("/kds", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">
+              {isAr ? "المطبخ" : "KDS"}
+            </Link>
+            <Link href="/privacy" className="hover:text-amber-400 transition-colors">
+              {isAr ? "سياسة الخصوصية" : "Privacy"}
+            </Link>
+            <Link href="/terms" className="hover:text-amber-400 transition-colors">
+              {isAr ? "الشروط والأحكام" : "Terms"}
+            </Link>
             <VersionBadge inline />
           </div>
         </div>
@@ -1483,6 +1690,7 @@ export default function LandingPage() {
 
       {/* Melor AI Floating Consultant */}
       <MelorAiWidget
+        lang={lang}
         orbBottomClass="bottom-3 sm:bottom-4"
         windowBottomClass="bottom-20 sm:bottom-24"
       />
