@@ -13,7 +13,7 @@ import {
   createSessionToken,
   hashPassword,
   sanitizeTenantState,
-  verifySessionToken,
+  verifySessionFromRequest,
   verifyTerminalToken,
 } from "@/lib/security";
 import { sendCorporateWelcomeEmail } from "@/lib/welcomeEmail";
@@ -420,7 +420,7 @@ export async function GET(req: Request) {
 
   if (actionParam === "history") {
     const cookieHeader = req.headers.get("cookie");
-    const isOwner = verifySessionToken(cookieHeader, slug);
+    const isOwner = verifySessionFromRequest(req, slug);
     const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
     if (!isOwner && !isAdmin) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -460,7 +460,7 @@ export async function GET(req: Request) {
   }
   const cookieHeader = req.headers.get("cookie");
   const serverVer = Number((remote.state as TenantSyncState)?.restaurant?.sessionVersion) || 1;
-  const isOwner = verifySessionToken(cookieHeader, slug, serverVer);
+  const isOwner = verifySessionFromRequest(req, slug, serverVer);
   const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
   const rawTermToken = req.headers.get("x-sofra-terminal-token");
   const verifiedTerm = !isOwner && !isAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
@@ -559,7 +559,7 @@ export async function POST(req: Request) {
           ? (existing.state.restaurant as Record<string, unknown>)
           : {};
       const hbServerVer = Number(existingRest.sessionVersion) || 1;
-      const hbOwner = verifySessionToken(cookieHeader, slug, hbServerVer);
+      const hbOwner = verifySessionFromRequest(req, slug, hbServerVer);
       const hbAdmin = hbOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
       const hbTerm = !hbOwner && !hbAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
       const hbPaired = Array.isArray((existing.state as { pairedTerminals?: PairedTerminalRecord[] }).pairedTerminals)
@@ -587,7 +587,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ configured: true, ok, ts: now });
     }
 
-    const isOwner = verifySessionToken(cookieHeader, slug);
+    const isOwner = verifySessionFromRequest(req, slug);
     const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
     const verifiedTermHeader = !isOwner && !isAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
     const isAuthenticated = isOwner || isAdmin;
@@ -1069,7 +1069,7 @@ export async function POST(req: Request) {
       const devId = deviceSessionId || req.headers.get("x-sofra-device-id") || "";
       const rawVer = clientSessionVersion ?? Number(req.headers.get("x-sofra-session-version") || "0");
       const serverVer = Number((existing.state.restaurant as { sessionVersion?: number } | undefined)?.sessionVersion) || 1;
-      if (!verifySessionToken(cookieHeader, slug, serverVer)) {
+      if (!verifySessionFromRequest(req, slug, serverVer)) {
         return NextResponse.json(
           { ok: false, sessionRevoked: true, error: "تم إنهاء الجلسة — يرجى إعادة تسجيل الدخول" },
           { status: 401 }

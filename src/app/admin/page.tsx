@@ -27,10 +27,12 @@ import {
   BillingRequest,
   DEFAULT_KILL_SWITCHES,
   DEFAULT_LANDING_CMS,
+  DEFAULT_MOBILE_APP_CONFIG,
   DEFAULT_PLATFORM_PLANS,
   DEFAULT_VERSION_CONTROL,
   KillSwitches,
   LandingCmsConfig,
+  MobileAppConfig,
   PlatformBroadcast,
   PlatformCoupon,
   PlatformPlansMap,
@@ -308,6 +310,7 @@ export default function SuperAdminPage() {
   const [graceDays, setGraceDays] = useState(3);
   const [versionControl, setVersionControl] = useState<VersionControlConfig>(DEFAULT_VERSION_CONTROL);
   const [vcBulletsText, setVcBulletsText] = useState("");
+  const [mobileAppConfig, setMobileAppConfig] = useState<MobileAppConfig>(DEFAULT_MOBILE_APP_CONFIG);
   const [landingCms, setLandingCms] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
   const [landingCmsDraft, setLandingCmsDraft] = useState<LandingCmsConfig>(DEFAULT_LANDING_CMS);
   const [hasLandingRollback, setHasLandingRollback] = useState(false);
@@ -519,6 +522,9 @@ export default function SuperAdminPage() {
               ? data.versionControl.releaseBullets.join("\n")
               : ""
           );
+        }
+        if (data.mobileAppConfig) {
+          setMobileAppConfig({ ...DEFAULT_MOBILE_APP_CONFIG, ...data.mobileAppConfig });
         }
         if (data.landingCms) setLandingCms(data.landingCms);
         if (data.landingCmsDraft) setLandingCmsDraft(data.landingCmsDraft);
@@ -3770,6 +3776,165 @@ export default function SuperAdminPage() {
                           className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110"
                         >
                           حفظ إعدادات الإصدار
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Mobile App Control Panel (Sofra Owner) */}
+                    <div className="rounded-xl border border-emerald-500/25 bg-black/45 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-black text-emerald-300">
+                            إدارة تطبيق الموبايل (Sofra Owner)
+                          </h3>
+                          <p className="text-[11px] text-zinc-400">
+                            التحكم في إصدارات التطبيق وإجبار التحديث ورابط تحميل APK / Play Store وإشعار التشغيل (متاح عبر{" "}
+                            <span dir="ltr" className="font-mono text-zinc-300">/api/mobile-config</span>)
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-white">
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={mobileAppConfig.ownerAppEnabled}
+                              onChange={(e) =>
+                                setMobileAppConfig((prev) => ({
+                                  ...prev,
+                                  ownerAppEnabled: e.target.checked,
+                                }))
+                              }
+                              className="accent-emerald-500"
+                            />
+                            تفعيل التطبيق
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={mobileAppConfig.forceUpdate}
+                              onChange={(e) =>
+                                setMobileAppConfig((prev) => ({
+                                  ...prev,
+                                  forceUpdate: e.target.checked,
+                                }))
+                              }
+                              className="accent-amber-500"
+                            />
+                            تحديث إجباري
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[11px] text-zinc-400 font-bold">
+                            أحدث إصدار (latestVersion)
+                          </span>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={mobileAppConfig.latestVersion}
+                            onChange={(e) =>
+                              setMobileAppConfig((prev) => ({
+                                ...prev,
+                                latestVersion: e.target.value,
+                              }))
+                            }
+                            placeholder="1.0.0"
+                            className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-emerald-300"
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[11px] text-zinc-400 font-bold">
+                            الحد الأدنى المسموح (minVersion)
+                          </span>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={mobileAppConfig.minVersion}
+                            onChange={(e) =>
+                              setMobileAppConfig((prev) => ({
+                                ...prev,
+                                minVersion: e.target.value,
+                              }))
+                            }
+                            placeholder="1.0.0"
+                            className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-amber-300"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[11px] text-zinc-400 font-bold">
+                            رابط تحميل ملف APK المباشر
+                          </span>
+                          <input
+                            type="url"
+                            dir="ltr"
+                            value={mobileAppConfig.apkDownloadUrl}
+                            onChange={(e) =>
+                              setMobileAppConfig((prev) => ({
+                                ...prev,
+                                apkDownloadUrl: e.target.value,
+                              }))
+                            }
+                            placeholder="https://expo.dev/artifacts/eas/..."
+                            className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-200"
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[11px] text-zinc-400 font-bold">
+                            رابط Google Play Store
+                          </span>
+                          <input
+                            type="url"
+                            dir="ltr"
+                            value={mobileAppConfig.playStoreUrl}
+                            onChange={(e) =>
+                              setMobileAppConfig((prev) => ({
+                                ...prev,
+                                playStoreUrl: e.target.value,
+                              }))
+                            }
+                            placeholder="https://play.google.com/store/apps/details?id=..."
+                            className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-200"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="text-[11px] text-zinc-400 font-bold">
+                          إعلان داخل التطبيق (اختياري)
+                        </span>
+                        <input
+                          type="text"
+                          value={mobileAppConfig.appAnnouncement}
+                          onChange={(e) =>
+                            setMobileAppConfig((prev) => ({
+                              ...prev,
+                              appAnnouncement: e.target.value,
+                            }))
+                          }
+                          placeholder="مثال: يتوفر تحديث جديد يتضمن تنبيهات الوردية الفورية"
+                          className="w-full rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs text-white"
+                        />
+                      </label>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminPostAction(
+                              {
+                                action: "save-mobile-app-config",
+                                mobileAppConfig,
+                              },
+                              "تم حفظ إعدادات تطبيق Sofra Owner ✓"
+                            );
+                          }}
+                          className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110"
+                        >
+                          حفظ إعدادات التطبيق
                         </button>
                       </div>
                     </div>

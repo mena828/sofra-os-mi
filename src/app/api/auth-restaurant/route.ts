@@ -4,7 +4,15 @@ import { sendSofraEmail } from "@/lib/mailer";
 import { sendCorporateWelcomeEmail } from "@/lib/welcomeEmail";
 import { formatPlanDisplayName } from "@/lib/types";
 import { checkDuplicateOwner, findTenantByEmailOrSlug, insertSecurityEvent, upsertTenantState } from "@/lib/supabaseRest";
-import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword, verifySessionToken } from "@/lib/security";
+import {
+  createSessionToken,
+  extractBearerToken,
+  hashPassword,
+  sanitizeTenantState,
+  verifyPassword,
+  verifySessionFromRequest,
+  verifySessionToken,
+} from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
 import { checkMultiWindowRateLimit } from "@/lib/rateLimit";
 import { extractRequestTelemetry } from "@/lib/requestTelemetry";
@@ -292,6 +300,9 @@ export async function POST(req: Request) {
       const res = NextResponse.json({
         ok: true,
         slug: match.slug,
+        sessionToken: token,
+        ownerEmail: verifiedEmail,
+        restaurantName: match.state.restaurant.nameAr || match.slug,
         mustChangePassword: Boolean(match.state.restaurant.mustChangePassword),
         state: sanitizeTenantState(match.state, true),
       });
@@ -305,9 +316,34 @@ export async function POST(req: Request) {
       return res;
     }
 
+    if (body.action === "verify-session") {
+      const targetSlug = String((body as { slug?: string }).slug || "").trim().toLowerCase();
+      if (!targetSlug || targetSlug === ADMIN_ROW_SLUG) {
+        return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
+      }
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(targetSlug);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "الحساب غير موجود" }, { status: 404 });
+      }
+      const serverVer = Number(match.state.restaurant.sessionVersion) || 1;
+      const bearer = extractBearerToken(req);
+      const authed =
+        (bearer && verifySessionToken(`sofra_session=${bearer}`, match.slug, serverVer)) ||
+        verifySessionToken(req.headers.get("cookie"), match.slug, serverVer);
+      if (!authed) {
+        return NextResponse.json({ ok: false, error: "انتهت صلاحية الجلسة" }, { status: 401 });
+      }
+      return NextResponse.json({
+        ok: true,
+        slug: match.slug,
+        restaurantName: match.state.restaurant.nameAr || match.slug,
+        state: sanitizeTenantState(match.state, true),
+      });
+    }
+
     if (body.action === "change-owner-credentials") {
       const slug = String((body as { slug?: string }).slug || "").trim();
-      if (!slug || !verifySessionToken(req.headers.get("cookie"), slug)) {
+      if (!slug || !verifySessionFromRequest(req, slug)) {
         return NextResponse.json({ ok: false, error: "غير مصرح — يرجى إعادة تسجيل الدخول" }, { status: 401 });
       }
       const match = await findTenantByEmailOrSlug<TenantPersisted>(slug);
@@ -315,7 +351,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "الحساب غير موجود" }, { status: 404 });
       }
       const serverVer = Number(match.state.restaurant.sessionVersion) || 1;
-      if (!verifySessionToken(req.headers.get("cookie"), slug, serverVer)) {
+      if (!verifySessionFromRequest(req, slug, serverVer)) {
         return NextResponse.json({ ok: false, error: "غير مصرح — يرجى إعادة تسجيل الدخول" }, { status: 401 });
       }
       const currentPassword = String((body as { currentPassword?: string }).currentPassword || "");
@@ -473,7 +509,7 @@ export async function POST(req: Request) {
       if (!targetSlug || targetSlug === "nile-grill" || targetSlug === ADMIN_ROW_SLUG) {
         return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
       }
-      if (!verifySessionToken(req.headers.get("cookie"), targetSlug)) {
+      if (!verifySessionFromRequest(req, targetSlug)) {
         return NextResponse.json({ ok: false, error: "غير مصرح" }, { status: 401 });
       }
       const match = await findTenantByEmailOrSlug<TenantPersisted>(targetSlug);
@@ -580,6 +616,9 @@ export async function POST(req: Request) {
     const res = NextResponse.json({
       ok: true,
       slug: match.slug,
+      sessionToken: token,
+      ownerEmail: match.state.restaurant.ownerEmail || cleanEmail,
+      restaurantName: match.state.restaurant.nameAr || match.slug,
       mustChangePassword: Boolean(match.state.restaurant.mustChangePassword),
       state: sanitizeTenantState(match.state, true),
     });

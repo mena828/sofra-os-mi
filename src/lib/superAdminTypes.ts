@@ -194,6 +194,27 @@ export const DEFAULT_VERSION_CONTROL: VersionControlConfig = {
   releaseBullets: [],
 };
 
+export interface MobileAppConfig {
+  latestVersion: string;
+  minVersion: string;
+  apkDownloadUrl: string;
+  playStoreUrl: string;
+  appAnnouncement: string;
+  forceUpdate: boolean;
+  ownerAppEnabled: boolean;
+  updatedAt?: number;
+}
+
+export const DEFAULT_MOBILE_APP_CONFIG: MobileAppConfig = {
+  latestVersion: "1.0.0",
+  minVersion: "1.0.0",
+  apkDownloadUrl: "",
+  playStoreUrl: "",
+  appAnnouncement: "",
+  forceUpdate: false,
+  ownerAppEnabled: true,
+};
+
 export type PlatformPlansMap = Record<PlanTier, PlanRuleConfig>;
 
 export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {

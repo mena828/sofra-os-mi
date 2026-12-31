@@ -9,7 +9,7 @@ import {
 import {
   createTerminalToken,
   sanitizeTenantState,
-  verifySessionToken,
+  verifySessionFromRequest,
   verifyTerminalToken,
 } from "@/lib/security";
 import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
@@ -139,7 +139,7 @@ export async function POST(req: Request) {
       if (slug === "nile-grill") {
         return NextResponse.json({ ok: true, isDemo: true, activeCodes: [], terminals: [] });
       }
-      const isOwner = verifySessionToken(cookieHeader, slug);
+      const isOwner = verifySessionFromRequest(req, slug);
       const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
       if (!isOwner && !isAdmin) {
         return NextResponse.json({ ok: false, error: "غير مصرح" }, { status: 401 });
@@ -189,7 +189,7 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      const isOwner = verifySessionToken(cookieHeader, slug);
+      const isOwner = verifySessionFromRequest(req, slug);
       const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
       if (!isOwner && !isAdmin) {
         return NextResponse.json({ ok: false, error: "غير مصرح — سجل دخول المدير أولاً" }, { status: 401 });
@@ -246,7 +246,7 @@ export async function POST(req: Request) {
       if (!slug || slug === ADMIN_ROW_SLUG) {
         return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
       }
-      const isOwner = verifySessionToken(cookieHeader, slug);
+      const isOwner = verifySessionFromRequest(req, slug);
       const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
       if (!isOwner && !isAdmin) {
         return NextResponse.json({ ok: false, error: "غير مصرح" }, { status: 401 });
@@ -521,7 +521,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "المطعم غير موجود" }, { status: 404 });
       }
 
-      const isOwner = verifySessionToken(cookieHeader, slug);
+      const isOwner = verifySessionFromRequest(req, slug);
       const isTerminal = Boolean(checkIsActivePairedTerminal(remote.state, rawToken, slug));
       if (!isOwner && !isTerminal) {
         return NextResponse.json({ ok: false, error: "جهاز غير مصرح له" }, { status: 401 });
@@ -632,7 +632,7 @@ export async function POST(req: Request) {
       if (!remote?.state?.restaurant) {
         return NextResponse.json({ ok: false, error: "المطعم غير موجود" }, { status: 404 });
       }
-      const isOwner = verifySessionToken(cookieHeader, slug);
+      const isOwner = verifySessionFromRequest(req, slug);
       const isTerminal = Boolean(checkIsActivePairedTerminal(remote.state, rawToken, slug));
       if (!isOwner && !isTerminal) {
         return NextResponse.json({ ok: false, error: "جهاز غير مصرح له" }, { status: 401 });

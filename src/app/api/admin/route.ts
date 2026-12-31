@@ -49,10 +49,12 @@ import {
   BillingRequestMeta,
   DEFAULT_KILL_SWITCHES,
   DEFAULT_LANDING_CMS,
+  DEFAULT_MOBILE_APP_CONFIG,
   DEFAULT_PLATFORM_PLANS,
   DEFAULT_VERSION_CONTROL,
   KillSwitches,
   LandingCmsConfig,
+  MobileAppConfig,
   PlanApplyMode,
   PlatformBroadcast,
   PlatformCoupon,
@@ -109,6 +111,7 @@ interface AdminConfig {
   landingCmsDraft?: LandingCmsConfig;
   landingCmsPrev?: LandingCmsConfig;
   versionControl?: VersionControlConfig;
+  mobileAppConfig?: MobileAppConfig;
   ipUnlockCutoffs?: Record<string, number>;
   ownerOtp?: {
     codeHash: string;
@@ -792,6 +795,10 @@ export async function GET(req: Request) {
     versionControl: {
       ...DEFAULT_VERSION_CONTROL,
       ...(activeCfg.versionControl || {}),
+    },
+    mobileAppConfig: {
+      ...DEFAULT_MOBILE_APP_CONFIG,
+      ...(activeCfg.mobileAppConfig || {}),
     },
     landingCms: { ...DEFAULT_LANDING_CMS, ...(activeCfg.landingCms || {}) },
     landingCmsDraft: {
@@ -2214,6 +2221,44 @@ export async function POST(req: Request) {
         updatedAt: Date.now(),
       });
       return NextResponse.json({ ok: true, versionControl: nextVc });
+    }
+
+    if (body.action === "save-mobile-app-config") {
+      if (!(await isAuthorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rawMc = (body.mobileAppConfig || {}) as Partial<MobileAppConfig>;
+      const nextMc: MobileAppConfig = {
+        latestVersion:
+          String(rawMc.latestVersion || DEFAULT_MOBILE_APP_CONFIG.latestVersion)
+            .trim()
+            .replace(/^v/i, "")
+            .slice(0, 32) || "1.0.0",
+        minVersion:
+          String(rawMc.minVersion || DEFAULT_MOBILE_APP_CONFIG.minVersion)
+            .trim()
+            .replace(/^v/i, "")
+            .slice(0, 32) || "1.0.0",
+        apkDownloadUrl: String(rawMc.apkDownloadUrl || "").trim().slice(0, 500),
+        playStoreUrl: String(rawMc.playStoreUrl || "").trim().slice(0, 500),
+        appAnnouncement: String(rawMc.appAnnouncement || "").trim().slice(0, 400),
+        forceUpdate: Boolean(rawMc.forceUpdate),
+        ownerAppEnabled: rawMc.ownerAppEnabled !== false,
+        updatedAt: Date.now(),
+      };
+      const audit: AuditLogEntry = {
+        id: `aud-${Date.now()}`,
+        timestamp: Date.now(),
+        actor: cfg.username,
+        action: "save_mobile_app_config",
+        details: `تحديث إعدادات تطبيق Sofra Owner (latest=${nextMc.latestVersion}, min=${nextMc.minVersion}, enabled=${nextMc.ownerAppEnabled})`,
+      };
+      await upsertTenantState(ADMIN_ROW_SLUG, {
+        ...cfg,
+        mobileAppConfig: nextMc,
+        auditLogs: [audit, ...(cfg.auditLogs || [])].slice(0, 100),
+        updatedAt: Date.now(),
+      });
+      await publishRealtimeConfigEvent("mobile_config");
+      return NextResponse.json({ ok: true, mobileAppConfig: nextMc });
     }
 
     if (body.action === "save-kill-switches") {

@@ -8,7 +8,8 @@ export type RealtimeTopic =
   | "homepage_cms"
   | "pos_governance"
   | "tenant_sync"
-  | "session_revoked";
+  | "session_revoked"
+  | "mobile_config";
 
 export interface RealtimeConfigEvent {
   topic: RealtimeTopic;

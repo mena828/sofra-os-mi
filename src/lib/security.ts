@@ -93,6 +93,35 @@ export function verifySessionToken(
 }
 
 /**
+ * Extract Bearer token from `Authorization: Bearer ...` header when present (used by mobile clients).
+ */
+export function extractBearerToken(req: Request): string | null {
+  const auth = req.headers.get("authorization") || "";
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1]?.trim() || "";
+  return token || null;
+}
+
+/**
+ * Verify a session from either `Authorization: Bearer <token>` (Expo mobile app)
+ * or `sofra_session` HttpOnly cookie (web browser).
+ */
+export function verifySessionFromRequest(
+  req: Request,
+  expectedSlug: string,
+  expectedSessionVersion?: number
+): boolean {
+  const bearer = extractBearerToken(req);
+  if (
+    bearer &&
+    verifySessionToken(`sofra_session=${bearer}`, expectedSlug, expectedSessionVersion)
+  ) {
+    return true;
+  }
+  return verifySessionToken(req.headers.get("cookie"), expectedSlug, expectedSessionVersion);
+}
+
+/**
  * Extract and verify the tenant slug from a `sofra_session` cookie without knowing the slug beforehand.
  */
 export function extractVerifiedSessionSlug(cookieHeader: string | null): string | null {

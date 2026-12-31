@@ -1736,7 +1736,7 @@ export default function LandingPage() {
             <Link href="/terms" className="hover:text-amber-400 transition-colors">
               {isAr ? "الشروط والأحكام" : "Terms"}
             </Link>
-            <VersionBadge inline />
+            <VersionBadge inline hideSupportReport />
           </div>
         </div>
       </footer>
