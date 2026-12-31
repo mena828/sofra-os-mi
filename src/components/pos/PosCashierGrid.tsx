@@ -30,7 +30,7 @@ export function PosCashierGrid({
   }, [menuItems, selectedCatId]);
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#11141B] p-3 sm:p-4 space-y-3">
+    <div className="rounded-2xl border border-white/10 bg-[#11141B] p-3 sm:p-4 pb-20 sm:pb-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-black text-white">شبكة الكاشير السريعة</h2>

@@ -1339,58 +1339,60 @@ function CloudPOSInner() {
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#11141B]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
           <div className="mx-auto max-w-[1440px]">
             {/* Row 1: Brand, Shift & Status Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
               {/* Right side (RTL start): Mobile Menu + Back + Logo + Name + POS TERMINAL + Cashier */}
-              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => setMobileSidebarOpen(true)}
                   aria-label="فتح قائمة أقسام الكاشير"
-                  className="md:hidden flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10 shrink-0"
+                  className="md:hidden flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10 shrink-0"
                 >
-                  <Menu className="h-5 w-5" />
+                  <Menu className="h-4.5 w-4.5" />
                 </button>
                 <Link
                   href="/"
-                  className="rounded-lg border border-white/10 bg-white/5 p-1.5 sm:p-2 text-zinc-400 hover:text-white transition shrink-0"
+                  className="hidden sm:inline-flex rounded-lg border border-white/10 bg-white/5 p-2 text-zinc-400 hover:text-white transition shrink-0"
                   title="العودة للرئيسية"
                 >
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9 shrink-0" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 sm:gap-2">
-                    <h1 className="text-xs sm:text-sm lg:text-base font-extrabold text-white truncate max-w-[130px] sm:max-w-[200px] lg:max-w-none">
-                      {restaurant.nameAr}
-                    </h1>
-                    <span className="hidden sm:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
-                      POS TERMINAL
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-zinc-400 truncate">
-                    <span className="hidden sm:inline truncate">
-                      الكاشير:{" "}
-                      <strong className="text-zinc-200 font-bold">
-                        {isDemoMode
-                          ? shift.cashierName &&
-                            shift.cashierName !== "المدير" &&
-                            shift.cashierName !== restaurant.ownerName &&
-                            !shift.cashierName.includes("السرايا")
+                <div className="flex items-center gap-2 min-w-0">
+                  <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9 shrink-0" />
+                  <div className="min-w-0 leading-tight">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <h1 className="text-[13px] sm:text-sm lg:text-base font-extrabold text-white truncate max-w-[140px] sm:max-w-[200px] lg:max-w-none">
+                        {restaurant.nameAr}
+                      </h1>
+                      <span className="hidden sm:inline-block rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-300 shrink-0">
+                        POS TERMINAL
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-zinc-400 truncate mt-0.5">
+                      <span className="hidden sm:inline truncate">
+                        الكاشير:{" "}
+                        <strong className="text-zinc-200 font-bold">
+                          {isDemoMode
+                            ? shift.cashierName &&
+                              shift.cashierName !== "المدير" &&
+                              shift.cashierName !== restaurant.ownerName &&
+                              !shift.cashierName.includes("السرايا")
+                              ? shift.cashierName
+                              : "كريم حسن"
+                            : shift.cashierName &&
+                              shift.cashierName !== "المدير" &&
+                              shift.cashierName !== restaurant.nameAr
                             ? shift.cashierName
-                            : "كريم حسن"
-                          : shift.cashierName &&
-                            shift.cashierName !== "المدير" &&
-                            shift.cashierName !== restaurant.nameAr
-                          ? shift.cashierName
-                          : restaurant.ownerName && restaurant.ownerName !== restaurant.nameAr
-                          ? restaurant.ownerName
-                          : "المدير (المالك)"}
-                      </strong>
-                    </span>
-                    <span className="md:hidden">
-                      الوردية:{" "}
-                      <strong className="text-emerald-400">{shiftRevenue.toFixed(0)} ج.م</strong>
-                    </span>
+                            : restaurant.ownerName && restaurant.ownerName !== restaurant.nameAr
+                            ? restaurant.ownerName
+                            : "المدير (المالك)"}
+                        </strong>
+                      </span>
+                      <span className="md:hidden font-bold tabular-nums">
+                        الوردية:{" "}
+                        <strong className="text-emerald-400">{shiftRevenue.toFixed(0)} ج.م</strong>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1488,7 +1490,7 @@ function CloudPOSInner() {
               </div>
 
               {/* Mobile Compact Controls (< md) */}
-              <div className="flex md:hidden items-center gap-1.5 shrink-0">
+              <div className="flex md:hidden items-center gap-1 rounded-xl border border-white/10 bg-[#0B0D12]/80 p-1 shrink-0">
                 <PosPrinterStatusPill
                   isDemoMode={isDemoMode}
                   printerConnType={printerConnType}
@@ -1501,7 +1503,7 @@ function CloudPOSInner() {
                   <button
                     type="button"
                     onClick={() => setMobileToolsOpen((v) => !v)}
-                    className="flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-1.5 text-zinc-200 hover:bg-white/10"
+                    className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10 transition"
                     aria-label="أدوات الكاشير"
                   >
                     <MoreHorizontal className="h-4 w-4" />
@@ -1514,9 +1516,16 @@ function CloudPOSInner() {
                         aria-hidden="true"
                       />
                       <div
-                        className="fixed left-3 top-14 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                        className="absolute left-0 top-full mt-2 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520]/95 backdrop-blur-xl p-2 shadow-2xl z-50 space-y-1 text-xs"
                         onClick={() => setMobileToolsOpen(false)}
                       >
+                      <Link
+                        href="/"
+                        className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5 text-zinc-400" />
+                        <span>العودة للرئيسية</span>
+                      </Link>
                       <button
                         type="button"
                         disabled={!shift.isOpen}

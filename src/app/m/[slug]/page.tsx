@@ -200,9 +200,7 @@ function CustomerMenuPage() {
   const [deliveryGpsLoading, setDeliveryGpsLoading] = useState(false);
   const [deliveryGpsError, setDeliveryGpsError] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [deliveryFloor, setDeliveryFloor] = useState("");
-  const [deliveryApartment, setDeliveryApartment] = useState("");
-  const [deliveryLandmark, setDeliveryLandmark] = useState("");
+  const [deliveryExtraDetails, setDeliveryExtraDetails] = useState("");
   const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
   const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
   const [deliveryMapUrl, setDeliveryMapUrl] = useState<string | null>(null);
@@ -671,15 +669,13 @@ function CustomerMenuPage() {
       customerName: customerName || undefined,
       customerPhone: customerPhone || undefined,
       deliveryZone:
-        orderType === "delivery"
+        orderType === "delivery" && !canUseDistancePricing
           ? isOtherZone
             ? otherZoneName.trim() || "منطقة أخرى (يُحدد هاتفياً)"
             : deliveryZoneObj?.nameAr
           : undefined,
       deliveryAddress: deliveryAddress || undefined,
-      deliveryFloor: orderType === "delivery" ? deliveryFloor.trim() || undefined : undefined,
-      deliveryApartment: orderType === "delivery" ? deliveryApartment.trim() || undefined : undefined,
-      deliveryLandmark: orderType === "delivery" ? deliveryLandmark.trim() || undefined : undefined,
+      deliveryLandmark: orderType === "delivery" ? deliveryExtraDetails.trim() || undefined : undefined,
       deliveryLat: orderType === "delivery" && deliveryLat !== null ? deliveryLat : undefined,
       deliveryLng: orderType === "delivery" && deliveryLng !== null ? deliveryLng : undefined,
       deliveryMapUrl: computedMapUrl,
@@ -2668,7 +2664,7 @@ function CustomerMenuPage() {
                             الرقم لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015 ({customerPhone.length}/11)
                           </p>
                         )}
-                        {restaurant.deliveryZonesEnabled !== false && (
+                        {restaurant.deliveryZonesEnabled !== false && !canUseDistancePricing && (
                           <div className="relative space-y-1.5">
                             <label className="block text-[11px] font-bold text-zinc-400">
                               منطقة التوصيل:
@@ -2755,53 +2751,53 @@ function CustomerMenuPage() {
                             )}
                           </div>
                         )}
-                        <input
-                          type="text"
-                          value={deliveryAddress}
-                          onChange={(e) => setDeliveryAddress(e.target.value)}
-                          placeholder="العنوان بالتفصيل (اسم الشارع، رقم العمارة)"
-                          className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
-                        />
-
-                        <div className="grid grid-cols-3 gap-2">
-                          <input
-                            type="text"
-                            value={deliveryFloor}
-                            onChange={(e) => setDeliveryFloor(e.target.value)}
-                            placeholder="الدور"
-                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-white"
-                          />
-                          <input
-                            type="text"
-                            value={deliveryApartment}
-                            onChange={(e) => setDeliveryApartment(e.target.value)}
-                            placeholder="الشقة"
-                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-white"
-                          />
-                          <input
-                            type="text"
-                            value={deliveryLandmark}
-                            onChange={(e) => setDeliveryLandmark(e.target.value)}
-                            placeholder="علامة مميزة"
-                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-white"
-                          />
-                        </div>
-
                         <DeliveryMapPicker
                           lat={deliveryLat}
                           lng={deliveryLng}
                           defaultLat={restaurant.latitude ?? 24.0889}
                           defaultLng={restaurant.longitude ?? 32.8998}
                           isAr={isAr}
-                          onChange={({ lat, lng, mapUrl }) => {
+                          onAddressResolved={(resolvedAddress) => {
+                            if (resolvedAddress.trim()) {
+                              setDeliveryAddress(resolvedAddress.trim());
+                            }
+                          }}
+                          onChange={({ lat, lng, mapUrl, address }) => {
                             setDeliveryLat(lat);
                             setDeliveryLng(lng);
                             setDeliveryMapUrl(mapUrl);
+                            if (address && address.trim()) {
+                              setDeliveryAddress(address.trim());
+                            }
                             const restLat = restaurant.latitude ?? 24.0889;
                             const restLng = restaurant.longitude ?? 32.8998;
                             const meters = haversineMeters(lat, lng, restLat, restLng);
                             setDeliveryDistanceKm(Math.max(0.2, Number((meters / 1000).toFixed(1))));
                           }}
+                        />
+
+                        <input
+                          type="text"
+                          value={deliveryAddress}
+                          onChange={(e) => setDeliveryAddress(e.target.value)}
+                          placeholder={
+                            isAr
+                              ? "العنوان (يُملأ تلقائياً من الخريطة أو اكتب الشارع والمنطقة)"
+                              : "Address (auto-filled from map or enter street & area)"
+                          }
+                          className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
+                        />
+
+                        <input
+                          type="text"
+                          value={deliveryExtraDetails}
+                          onChange={(e) => setDeliveryExtraDetails(e.target.value)}
+                          placeholder={
+                            isAr
+                              ? "تفاصيل إضافية (اختياري)"
+                              : "Additional details (optional)"
+                          }
+                          className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
                         />
 
                         {/* Delivery GPS Distance & Estimated Fee Calculator (PRO + owner toggle) */}

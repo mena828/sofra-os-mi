@@ -91,22 +91,26 @@ export function DemoActiveSessionBanner() {
   return (
     <div
       dir="rtl"
-      className={`print:hidden no-print border-b border-amber-400/25 bg-amber-500/15 backdrop-blur-md px-3 py-1.5 text-[11px] font-bold text-amber-200 transition-all duration-200 ${
+      className={`print:hidden no-print border-b border-amber-400/25 bg-amber-500/15 backdrop-blur-md px-3 py-1 sm:py-1.5 text-[11px] font-bold text-amber-200 transition-all duration-200 ${
         isPosRoute ? (posSidebarCollapsed ? "md:pr-[72px]" : "md:pr-[240px]") : ""
       }`}
     >
-      <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2">
+      <div className="mx-auto max-w-[1600px] flex flex-nowrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          <span className="truncate">
+          <span className="sm:hidden truncate">
+            تجربة (نايل جريل) • {activeSession.nameAr}
+          </span>
+          <span className="hidden sm:inline truncate">
             أنت تتصفح وضع التجربة (نايل جريل) — معك حساب نشط ({activeSession.nameAr})
           </span>
         </div>
         <Link
           href={activeSession.href}
-          className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-black text-zinc-950 hover:brightness-110 transition shrink-0"
+          className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] font-black text-zinc-950 hover:brightness-110 transition shrink-0 whitespace-nowrap"
         >
-          <span>العودة لحسابي</span>
+          <span>لحسابي</span>
+          <span className="hidden sm:inline">• العودة</span>
           <ArrowLeft className="h-3 w-3" />
         </Link>
       </div>

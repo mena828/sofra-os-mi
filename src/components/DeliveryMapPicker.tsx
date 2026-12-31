@@ -10,7 +10,8 @@ export interface DeliveryMapPickerProps {
   lng: number | null;
   defaultLat?: number;
   defaultLng?: number;
-  onChange: (coords: { lat: number; lng: number; mapUrl: string }) => void;
+  onChange: (coords: { lat: number; lng: number; mapUrl: string; address?: string }) => void;
+  onAddressResolved?: (address: string) => void;
   isAr?: boolean;
 }
 
@@ -19,6 +20,74 @@ const DEFAULT_FALLBACK_LNG = 32.8998;
 
 export function buildGoogleMapsLink(lat: number, lng: number): string {
   return `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+async function reverseGeocodeNominatim(
+  lat: number,
+  lng: number,
+  isAr: boolean
+): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const lang = isAr ? "ar" : "en";
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(6)}&lon=${lng.toFixed(6)}&zoom=18&addressdetails=1&accept-language=${lang}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: {
+        road?: string;
+        pedestrian?: string;
+        footway?: string;
+        house_number?: string;
+        neighbourhood?: string;
+        suburb?: string;
+        quarter?: string;
+        city_district?: string;
+        village?: string;
+        town?: string;
+        city?: string;
+        state?: string;
+      };
+    };
+    const sep = isAr ? "، " : ", ";
+    const a = data.address;
+    if (a) {
+      const street = [a.road || a.pedestrian || a.footway, a.house_number]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      const area = (
+        a.neighbourhood ||
+        a.quarter ||
+        a.suburb ||
+        a.city_district ||
+        a.village ||
+        a.town ||
+        ""
+      ).trim();
+      const city = (a.city || a.state || "").trim();
+      const parts = [street, area, city && city !== area ? city : ""].filter(Boolean);
+      if (parts.length > 0) return parts.join(sep);
+    }
+    if (data.display_name) {
+      const fallbackParts = data.display_name
+        .split(",")
+        .slice(0, 3)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (fallbackParts.length > 0) return fallbackParts.join(sep);
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function createPinIcon(): L.DivIcon {
@@ -40,18 +109,49 @@ export default function DeliveryMapPicker({
   defaultLat = DEFAULT_FALLBACK_LAT,
   defaultLng = DEFAULT_FALLBACK_LNG,
   onChange,
+  onAddressResolved,
   isAr = true,
 }: DeliveryMapPickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const onChangeRef = useRef(onChange);
+  const onAddressResolvedRef = useRef(onAddressResolved);
+  const isArRef = useRef(isAr);
+  const geocodeReqIdRef = useRef(0);
   const [locating, setLocating] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    onAddressResolvedRef.current = onAddressResolved;
+  }, [onAddressResolved]);
+
+  useEffect(() => {
+    isArRef.current = isAr;
+  }, [isAr]);
+
+  const emitWithReverseGeocode = (rawLat: number, rawLng: number) => {
+    const nextLat = Number(rawLat.toFixed(6));
+    const nextLng = Number(rawLng.toFixed(6));
+    const mapUrl = buildGoogleMapsLink(nextLat, nextLng);
+    onChangeRef.current({ lat: nextLat, lng: nextLng, mapUrl });
+
+    const reqId = ++geocodeReqIdRef.current;
+    setGeocoding(true);
+    void reverseGeocodeNominatim(nextLat, nextLng, isArRef.current).then((resolved) => {
+      if (geocodeReqIdRef.current !== reqId) return;
+      setGeocoding(false);
+      if (resolved) {
+        onAddressResolvedRef.current?.(resolved);
+        onChangeRef.current({ lat: nextLat, lng: nextLng, mapUrl, address: resolved });
+      }
+    });
+  };
 
   const activeLat = lat ?? defaultLat;
   const activeLng = lng ?? defaultLng;
@@ -77,22 +177,14 @@ export default function DeliveryMapPicker({
       icon: createPinIcon(),
     }).addTo(map);
 
-    const emitPosition = (nextLat: number, nextLng: number) => {
-      onChangeRef.current({
-        lat: Number(nextLat.toFixed(6)),
-        lng: Number(nextLng.toFixed(6)),
-        mapUrl: buildGoogleMapsLink(nextLat, nextLng),
-      });
-    };
-
     marker.on("dragend", () => {
       const pos = marker.getLatLng();
-      emitPosition(pos.lat, pos.lng);
+      emitWithReverseGeocode(pos.lat, pos.lng);
     });
 
     map.on("click", (ev: L.LeafletMouseEvent) => {
       marker.setLatLng(ev.latlng);
-      emitPosition(ev.latlng.lat, ev.latlng.lng);
+      emitWithReverseGeocode(ev.latlng.lat, ev.latlng.lng);
     });
 
     mapRef.current = map;
@@ -140,11 +232,7 @@ export default function DeliveryMapPicker({
           markerRef.current.setLatLng([nextLat, nextLng]);
           mapRef.current.setView([nextLat, nextLng], 17, { animate: true });
         }
-        onChangeRef.current({
-          lat: nextLat,
-          lng: nextLng,
-          mapUrl: buildGoogleMapsLink(nextLat, nextLng),
-        });
+        emitWithReverseGeocode(nextLat, nextLng);
         setLocating(false);
       },
       () => {
@@ -188,6 +276,15 @@ export default function DeliveryMapPicker({
         className="relative z-0 h-[190px] w-full rounded-lg overflow-hidden border border-white/15 bg-zinc-900"
         aria-label={isAr ? "خريطة تحديد موقع التوصيل" : "Delivery location map"}
       />
+
+      {geocoding && (
+        <p className="inline-flex items-center gap-1.5 text-[10px] font-bold text-amber-300">
+          <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+          <span>
+            {isAr ? "جاري جلب اسم الشارع والمنطقة تلقائياً..." : "Fetching street & neighborhood..."}
+          </span>
+        </p>
+      )}
 
       {geoError && (
         <p className="text-[10px] font-bold text-rose-300">{geoError}</p>

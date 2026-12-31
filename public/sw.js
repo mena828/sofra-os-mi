@@ -1,5 +1,5 @@
-const STATIC_CACHE = "sofraos-static-v14";
-const PAGE_CACHE = "sofraos-pages-v14";
+const STATIC_CACHE = "sofraos-static-v15";
+const PAGE_CACHE = "sofraos-pages-v15";
 const APP_SHELL_ROUTES = [
   "/",
   "/login",

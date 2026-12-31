@@ -609,7 +609,7 @@ export function PosQuickOrderModal({
             </div>
 
             {/* Item Grid */}
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 content-start">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 pb-20 sm:pb-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 content-start">
               {filteredItems.map((item) => {
                 const inCart = cart.find((c) => c.menuItemId === item.id);
                 const disabled = item.available === false;

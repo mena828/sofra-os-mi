@@ -29,7 +29,7 @@ export function PosPrinterStatusPill({
   let classes = "border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25";
 
   if (isDemoMode) {
-    label = "وضع محاكاة (ديمو)";
+    label = compact ? "ديمو" : "وضع محاكاة (ديمو)";
     classes = "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25";
   } else if (isDirectMode) {
     if (isDirectThermalConnected) {
@@ -40,8 +40,10 @@ export function PosPrinterStatusPill({
       classes = "border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25";
     }
   } else if (printerConnType === "png") {
-    label = "🖼️ حفظ صورة PNG";
+    label = compact ? "PNG" : "🖼️ حفظ صورة PNG";
     classes = "border-amber-500/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20";
+  } else if (compact) {
+    label = "متصفح";
   }
 
   return (

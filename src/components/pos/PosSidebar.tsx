@@ -218,38 +218,41 @@ export function PosSidebar({
         {renderNavList(false)}
       </aside>
 
-      {/* Mobile Collapsible RTL Drawer (< md) */}
-      {mobileOpen && (
+      {/* Mobile Collapsible Glassmorphic RTL Drawer (< md) */}
+      <div
+        dir="rtl"
+        role={mobileOpen ? "dialog" : undefined}
+        aria-modal={mobileOpen ? true : undefined}
+        aria-hidden={!mobileOpen}
+        aria-label="قائمة أقسام الكاشير"
+        className={`no-print print:hidden fixed inset-0 z-[90] md:hidden flex justify-start bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${
+          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+        onClick={onCloseMobile}
+      >
         <div
-          dir="rtl"
-          role="dialog"
-          aria-modal="true"
-          aria-label="قائمة أقسام الكاشير"
-          className="no-print print:hidden fixed inset-0 z-[90] md:hidden flex justify-start bg-black/75 backdrop-blur-sm"
-          onClick={onCloseMobile}
+          onClick={(e) => e.stopPropagation()}
+          className={`w-[min(270px,82vw)] max-w-[270px] h-[100svh] bg-[#0B0D12]/80 backdrop-blur-2xl border-l border-white/15 rounded-l-3xl flex flex-col shadow-2xl transition-transform duration-300 ease-out ${
+            mobileOpen ? "translate-x-0" : "translate-x-full"
+          }`}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-[min(290px,82vw)] h-[100svh] bg-[#0D1119] border-l border-white/15 flex flex-col shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
-              <div>
-                <p className="text-sm font-black text-amber-400">أقسام الكاشير</p>
-                <p className="text-[11px] text-zinc-400">تنقل سريع بضغطة واحدة</p>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseMobile}
-                aria-label="إغلاق القائمة"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-zinc-300 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+            <div>
+              <p className="text-sm font-black text-amber-400">أقسام الكاشير</p>
+              <p className="text-[11px] text-zinc-400">تنقل سريع بضغطة واحدة</p>
             </div>
-            {renderNavList(true)}
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="إغلاق القائمة"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white transition"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
+          {renderNavList(true)}
         </div>
-      )}
+      </div>
     </>
   );
 }

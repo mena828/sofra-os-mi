@@ -1559,12 +1559,18 @@ export default function LandingPage() {
           <div className="relative flex flex-col lg:flex-row items-center justify-between gap-7 lg:gap-10">
             <div className="space-y-4 text-center lg:text-start flex-1">
               {/* Brand Lockup Pill */}
-              <div className="inline-flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2">
-                <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
+              <div className="inline-flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2 leading-none">
+                <span className="flex items-center justify-center shrink-0">
+                  <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
+                </span>
                 {isAr ? (
-                  <SofraWordmark className="text-[20px] sm:text-[22px] -translate-y-[0.04em]" />
+                  <span className="flex items-center leading-none">
+                    <SofraWordmark className="text-[20px] sm:text-[22px]" />
+                  </span>
                 ) : (
-                  <span className="font-agoka text-lg text-[#E5B85B]">Sofra</span>
+                  <span className="inline-flex items-center font-agoka text-lg leading-none text-[#E5B85B]">
+                    Sofra
+                  </span>
                 )}
               </div>
 
@@ -1648,17 +1654,23 @@ export default function LandingPage() {
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              className="inline-flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
+              className="flex items-center gap-2 hover:opacity-90 transition cursor-pointer shrink-0 leading-none"
               aria-label={isAr ? "العودة لأعلى الصفحة" : "Back to top"}
             >
-              <SofraBrandLogo className="h-7 w-7" />
+              <span className="flex items-center justify-center shrink-0">
+                <SofraBrandLogo className="h-7 w-7" />
+              </span>
               {isAr ? (
-                <SofraWordmark className="text-[18px] -translate-y-[0.04em]" />
+                <span className="flex items-center leading-none">
+                  <SofraWordmark className="text-[18px]" />
+                </span>
               ) : (
-                <span className="font-agoka text-base text-[#E5B85B]">Sofra</span>
+                <span className="inline-flex items-center font-agoka text-base leading-none text-[#E5B85B]">
+                  Sofra
+                </span>
               )}
             </button>
-            <p>
+            <p className="flex items-center leading-relaxed sm:leading-none">
               {isAr
                 ? "© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي."
                 : "© 2026 SofraOS — All rights reserved. Built for restaurants in Egypt & MENA."}
