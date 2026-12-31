@@ -120,6 +120,11 @@ interface AdminRestaurantRow {
     delivery?: boolean;
     kds?: boolean;
     queue?: boolean;
+    hourlyRooms?: boolean;
+    pdfExport?: boolean;
+    terminalPairing?: boolean;
+    deliveryMap?: boolean;
+    tableSessionLock?: boolean;
   };
   isSuspended?: boolean;
   isOpen: boolean;
@@ -2909,6 +2914,11 @@ export default function SuperAdminPage() {
                                   { key: "receipt", label: "البون الحراري", defaultPlan: "growth", icon: Printer },
                                   { key: "promos", label: "الكوبونات والـ AI", defaultPlan: "growth", icon: Sparkles },
                                   { key: "delivery", label: "مناطق التوصيل", defaultPlan: "growth", icon: Truck },
+                                  { key: "hourlyRooms", label: "الغرف بالساعة", defaultPlan: "growth", icon: Clock },
+                                  { key: "pdfExport", label: "تقارير PDF", defaultPlan: "growth", icon: Download },
+                                  { key: "terminalPairing", label: "ربط المحطات (/terminal)", defaultPlan: "growth", icon: KeyRound },
+                                  { key: "deliveryMap", label: "خريطة التوصيل المجانية", defaultPlan: "free", icon: MapPin },
+                                  { key: "tableSessionLock", label: "قفل جلسة الترابيزة PIN", defaultPlan: "free", icon: Lock },
                                   { key: "kds", label: "شاشة المطبخ KDS", defaultPlan: "business", icon: ChefHat },
                                   { key: "queue", label: "شاشة الانتظار TV", defaultPlan: "business", icon: Monitor },
                                 ] as const
@@ -2916,7 +2926,9 @@ export default function SuperAdminPage() {
                                 const FeatIcon = feat.icon;
                                 const ov = r.featureOverrides?.[feat.key];
                                 const byPlan =
-                                  feat.defaultPlan === "growth"
+                                  feat.defaultPlan === "free"
+                                    ? true
+                                    : feat.defaultPlan === "growth"
                                     ? r.plan === "growth" || r.plan === "business"
                                     : r.plan === "business";
                                 const isOn = typeof ov === "boolean" ? ov : byPlan;

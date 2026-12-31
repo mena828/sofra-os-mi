@@ -11,6 +11,8 @@ import { LivePulseDot } from "@/components/LivePulseDot";
 import { CashierDirectMessagesBanner } from "@/components/CashierDirectMessagesBanner";
 import { isPlanFeatureEnabled } from "@/lib/planLimits";
 import { PlatformPlansMap } from "@/lib/superAdminTypes";
+import { UiPrefsToggles } from "@/components/UiPrefsToggles";
+import { useUiPrefs } from "@/lib/uiPrefs";
 import {
   ChefHat,
   Clock,
@@ -26,6 +28,7 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
+  Settings,
 } from "lucide-react";
 
 export default function KDSPage() {
@@ -38,6 +41,8 @@ export default function KDSPage() {
 
 function KDSInner() {
   const { restaurant, orders, updateOrderStatus } = useSofra();
+  const { theme, lang, isEn, toggleTheme, toggleLang } = useUiPrefs();
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap | null>(null);
   const [now, setNow] = useState<number>(0);
 
@@ -197,11 +202,17 @@ function KDSInner() {
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-black flex items-center gap-1.5 truncate">
                 <ChefHat className="h-4 w-4 text-amber-400 shrink-0" />
-                <span className="truncate">شاشة المطبخ (KDS) — {restaurant.nameAr}</span>
+                <span className="truncate">
+                  {isEn ? `Kitchen (KDS) — ${restaurant.nameEn || restaurant.nameAr}` : `شاشة المطبخ (KDS) — ${restaurant.nameAr}`}
+                </span>
               </h1>
               <p className="text-[10px] sm:text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
                 <LivePulseDot size="sm" />
-                <span>مباشر — اضغط على أي صنف للشطب أو «تجهيز كامل» للإرسال</span>
+                <span>
+                  {isEn
+                    ? "Live — Tap an item to check off or Bump when ready"
+                    : "مباشر — اضغط على أي صنف للشطب أو «تجهيز كامل» للإرسال"}
+                </span>
               </p>
             </div>
           </div>
@@ -269,7 +280,38 @@ function KDSInner() {
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
 
-            <PwaInstallButton label="تثبيت المطبخ" />
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setSettingsMenuOpen((v) => !v)}
+                aria-expanded={settingsMenuOpen}
+                aria-label={isEn ? "Display settings" : "إعدادات العرض"}
+                title={isEn ? "Display settings (Theme & Language)" : "إعدادات العرض (المظهر واللغة)"}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white transition"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+              {settingsMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setSettingsMenuOpen(false)} aria-hidden="true" />
+                  <div
+                    className={`absolute ${isEn ? "right-0" : "left-0"} top-full mt-2 w-52 rounded-2xl border border-white/15 bg-[#111520] p-2.5 shadow-2xl z-50 space-y-2`}
+                  >
+                    <p className="text-[10px] font-bold text-zinc-400 px-1">
+                      {isEn ? "Display Preferences" : "تفضيلات الشاشة"}
+                    </p>
+                    <UiPrefsToggles
+                      theme={theme}
+                      lang={lang}
+                      onToggleTheme={toggleTheme}
+                      onToggleLang={toggleLang}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <PwaInstallButton label={isEn ? "Install KDS" : "تثبيت المطبخ"} />
             <StaffLogoutButton isDemoMode={isDemoMode} />
 
             {lateCount > 0 && (

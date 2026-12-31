@@ -218,3 +218,137 @@ input[type="number"] {
     animation: none !important;
   }
 }
+
+/* ============================================================
+   Calm Light Mode (Staff Screens: /pos, /kds, /queue, /dashboard)
+   Warm low-glare paper surface (#F3F5F8) preserving amber/emerald brand identity
+   ============================================================ */
+html.sofra-light {
+  --background: #f3f5f8;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-border: rgba(15, 23, 42, 0.12);
+}
+
+html.sofra-light body {
+  background-color: #f3f5f8 !important;
+  color: #111827 !important;
+}
+
+@media screen {
+  html.sofra-light .bg-\[\#070709\],
+  html.sofra-light .bg-\[\#07090E\],
+  html.sofra-light .bg-\[\#08090C\],
+  html.sofra-light .bg-\[\#09090B\],
+  html.sofra-light .bg-\[\#0A0C12\],
+  html.sofra-light .bg-\[\#0B0D12\],
+  html.sofra-light .bg-\[\#0B0D12\]\/95,
+  html.sofra-light .bg-\[\#0B0D12\]\/80,
+  html.sofra-light .bg-\[\#0B0F14\],
+  html.sofra-light .bg-\[\#0C1412\],
+  html.sofra-light .bg-\[\#0D1018\] {
+    background-color: #f3f5f8 !important;
+  }
+
+  html.sofra-light .bg-\[\#0E1117\],
+  html.sofra-light .bg-\[\#0E1118\],
+  html.sofra-light .bg-\[\#0E121B\],
+  html.sofra-light .bg-\[\#0F1219\],
+  html.sofra-light .bg-\[\#10131C\],
+  html.sofra-light .bg-\[\#111318\],
+  html.sofra-light .bg-\[\#11141B\],
+  html.sofra-light .bg-\[\#11141B\]\/95,
+  html.sofra-light .bg-\[\#11141B\]\/70,
+  html.sofra-light .bg-\[\#11141B\]\/60,
+  html.sofra-light .bg-\[\#111520\],
+  html.sofra-light .bg-\[\#121621\],
+  html.sofra-light .bg-\[\#131922\],
+  html.sofra-light .bg-\[\#131922\]\/95,
+  html.sofra-light .bg-\[\#10151E\],
+  html.sofra-light .bg-\[\#1B2330\],
+  html.sofra-light .bg-\[\#08120F\]\/90,
+  html.sofra-light .bg-\[\#081310\],
+  html.sofra-light .bg-zinc-950,
+  html.sofra-light .bg-zinc-950\/90,
+  html.sofra-light .bg-zinc-950\/80,
+  html.sofra-light .bg-zinc-950\/70,
+  html.sofra-light .bg-zinc-900,
+  html.sofra-light .bg-zinc-900\/60,
+  html.sofra-light .bg-slate-950\/95 {
+    background-color: #ffffff !important;
+  }
+
+  html.sofra-light .bg-white\/5,
+  html.sofra-light .bg-white\/\[0\.02\],
+  html.sofra-light .bg-white\/\[0\.03\],
+  html.sofra-light .bg-white\/\[0\.04\],
+  html.sofra-light .bg-white\/\[0\.06\],
+  html.sofra-light .bg-white\/10 {
+    background-color: rgba(15, 23, 42, 0.05) !important;
+  }
+
+  html.sofra-light .text-white,
+  html.sofra-light .text-zinc-100,
+  html.sofra-light .text-zinc-200 {
+    color: #111827 !important;
+  }
+
+  html.sofra-light .text-zinc-300,
+  html.sofra-light .text-zinc-400 {
+    color: #374151 !important;
+  }
+
+  html.sofra-light .text-zinc-500 {
+    color: #6b7280 !important;
+  }
+
+  html.sofra-light .text-amber-200,
+  html.sofra-light .text-amber-300 {
+    color: #92400e !important;
+  }
+
+  html.sofra-light .text-emerald-200,
+  html.sofra-light .text-emerald-300 {
+    color: #065f46 !important;
+  }
+
+  html.sofra-light .text-rose-200,
+  html.sofra-light .text-rose-300 {
+    color: #9f1239 !important;
+  }
+
+  html.sofra-light .text-sky-200,
+  html.sofra-light .text-sky-300 {
+    color: #075985 !important;
+  }
+
+  html.sofra-light .border-white\/5,
+  html.sofra-light .border-white\/\[0\.06\],
+  html.sofra-light .border-white\/\[0\.08\],
+  html.sofra-light .border-white\/10,
+  html.sofra-light .border-white\/15,
+  html.sofra-light .border-white\/20 {
+    border-color: rgba(15, 23, 42, 0.12) !important;
+  }
+
+  /* Keep dark text readable on solid amber/emerald/rose buttons */
+  html.sofra-light .bg-amber-400,
+  html.sofra-light .bg-amber-500,
+  html.sofra-light .bg-emerald-400,
+  html.sofra-light .bg-emerald-500 {
+    color: #09090b !important;
+  }
+
+  html.sofra-light .bg-rose-600,
+  html.sofra-light .bg-rose-500 {
+    color: #ffffff !important;
+  }
+
+  html.sofra-light input:-webkit-autofill,
+  html.sofra-light textarea:-webkit-autofill,
+  html.sofra-light select:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
+    -webkit-text-fill-color: #111827 !important;
+    caret-color: #111827 !important;
+  }
+}

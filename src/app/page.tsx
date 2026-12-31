@@ -218,9 +218,9 @@ export default function LandingPage() {
       : DEFAULT_PLATFORM_PLANS.free.features || []
     : [
         "3D QR Menu (up to 15 items & 3 tables) + 3 templates & 2 Arabic fonts",
-        "Cloud POS & Quick Order (F2) with offline support",
-        "Thermal receipt + peak-hour delivery pause + manual delivery zones",
-        "Dine-in GPS protection + waiter call, order ratings & Z-Reports",
+        "Cloud POS & Quick Order (F2) offline + Drawer & Expenses Z-Report",
+        "Free Delivery Map (Leaflet/OSM) + peak-hour pause & delivery zones",
+        "Table Session PIN lock + GPS protection + waiter call & order ratings",
         "Menu import via Gemini prompt + auto image compression (0% fee)",
         "Instant Google sign-in (no OTP) + password recovery",
       ];
@@ -230,11 +230,11 @@ export default function LandingPage() {
       : DEFAULT_PLATFORM_PLANS.growth.features || []
     : [
         "Everything in Starter + unlimited menu items & up to 12 QR tables",
-        "All 4 Arabic fonts + item/category sorting + direct AI menu import",
-        "Custom 80mm thermal receipt designer (logo + QR + kitchen ticket)",
-        "Sofra AI assistant + real-time Web Push alerts + promo coupons",
-        "Reprint tracking + comp/hospitality guard + CSV/JSON exports",
-        "Cash & InstaPay + delivery OTP + order gift rules & cashier auth",
+        "Hourly Rooms with live timers (cafes / workspaces / PlayStation)",
+        "Terminal Pairing (/terminal) + split & merge open-table bills",
+        "PDF Reports + CSV/JSON exports + custom 80mm thermal receipt designer",
+        "Sofra AI assistant + Web Push alerts + promo coupons + AI menu import",
+        "Reprint tracking + hospitality guard + InstaPay + delivery OTP",
       ];
   const businessFeatures = isAr
     ? businessCfg.features?.length
@@ -245,8 +245,8 @@ export default function LandingPage() {
         "Unlimited QR tables + one-click branch switcher in the header",
         "Live interactive Kitchen Display System (KDS) with PIN & delay timers",
         "Customer Queue TV display with ready-order callouts",
-        "Strict 4-digit cancel PIN + full shift governance + all Sofra PRO features",
-        "Priority direct technical support & instant platform updates",
+        "Hourly Rooms + Terminal Pairing (/terminal) + PDF Reports + strict 4-digit PIN",
+        "Drawer & Expenses Z-Report + all Sofra PRO features & priority support",
       ];
 
   const toggleLang = () => {
@@ -1215,10 +1215,10 @@ export default function LandingPage() {
             },
             {
               icon: <Clock className="h-6 w-6 text-amber-400" />,
-              title: isAr ? "إدارة الطاولات المفتوحة وتقييمات جوجل" : "Open Tables & Google Maps Reviews",
+              title: isAr ? "الطاولات المفتوحة، الغرف بالساعة وتقارير PDF" : "Open Tables, Hourly Rooms & PDF Reports",
               desc: isAr
-                ? "فاتورة موحدة للطاولة على مدار الجلسة، طلبات خدمة سريعة، وزر مباشر لرفع تقييماتك على Google Maps بعد كل أوردر."
-                : "Unified multi-round open-table bills, quick table service calls, and direct Google Maps review prompts.",
+                ? "دمج وتقسيم الفواتير، مؤقت حي للغرف بالساعة، خريطة توصيل مجانية، ربط المحطات (/terminal)، وتقارير Z-Report و PDF احترافية."
+                : "Split/merge open-table bills, live hourly rooms timers, free Leaflet delivery map, terminal pairing, and Z-Report / PDF exports.",
             },
           ].map((feat, i) => (
             <div key={i} className="glass-card-3d rounded-2xl p-6 space-y-3">

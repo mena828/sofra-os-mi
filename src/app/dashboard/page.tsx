@@ -60,6 +60,8 @@ import {
   PlatformPlansMap,
 } from "@/lib/superAdminTypes";
 import { isPlanFeatureEnabled, resolveEffectivePlanRule } from "@/lib/planLimits";
+import { UiPrefsToggles } from "@/components/UiPrefsToggles";
+import { useUiPrefs } from "@/lib/uiPrefs";
 import {
   LayoutDashboard,
   Palette,
@@ -656,6 +658,7 @@ export default function OwnerDashboardPage() {
   } | null>(null);
   const [upCouponError, setUpCouponError] = useState<string | null>(null);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
+  const { theme, lang, isEn, toggleTheme, toggleLang } = useUiPrefs();
   const [platformPayments, setPlatformPayments] = useState<{
     instapayNumber: string;
     walletNumber: string;
@@ -1903,8 +1906,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
               className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] font-black text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>تسجيل خروج</span>
+              <span>{isEn ? "Sign Out" : "تسجيل خروج"}</span>
             </button>
+            <div className="pt-2 border-t border-white/10 mt-2">
+              <UiPrefsToggles
+                theme={theme}
+                lang={lang}
+                onToggleTheme={toggleTheme}
+                onToggleLang={toggleLang}
+                compact
+              />
+            </div>
           </div>
         </aside>
 
@@ -2343,14 +2355,25 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     <option value="30d">آخر 30 يوماً</option>
                     <option value="all">كل السجل المتاح</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => handleExportPdf()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 transition"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    <span>تصدير تقرير PDF</span>
-                  </button>
+                  {isPlanFeatureEnabled(restaurant, "pdfExport", platformPlans) ? (
+                    <button
+                      type="button"
+                      onClick={() => handleExportPdf()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 transition"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>{isEn ? "Export PDF Report" : "تصدير تقرير PDF"}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-4 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>{isEn ? "PDF Reports (PRO / ULTRA)" : "تقارير PDF — ترقية إلى PRO"}</span>
+                    </button>
+                  )}
                 </div>
               </div>
               {showOnboarding && (
@@ -5393,36 +5416,47 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const rawShiftRecordsExport =
-                          shift.shiftHistory && shift.shiftHistory.length > 0
-                            ? shift.shiftHistory
-                            : shift.lastHandover
-                            ? [shift.lastHandover]
-                            : [];
-                        const ok = exportCorporatePdfReport({
-                          restaurant,
-                          periodLabel: "التقرير الشامل",
-                          orders,
-                          expenses: shift.expenses || [],
-                          handovers: rawShiftRecordsExport,
-                          cashierName: shift.cashierName,
-                          openingCash: shift.openingCash,
-                        });
-                        setExportStatus(
-                          ok
-                            ? "✓ تم فتح تقرير PDF الشامل للطباعة أو الحفظ"
-                            : "تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة."
-                        );
-                        setTimeout(() => setExportStatus(null), 4000);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
-                    >
-                      <Printer className="h-3.5 w-3.5" />
-                      <span>تصدير تقرير PDF</span>
-                    </button>
+                    {isPlanFeatureEnabled(restaurant, "pdfExport", platformPlans) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const rawShiftRecordsExport =
+                            shift.shiftHistory && shift.shiftHistory.length > 0
+                              ? shift.shiftHistory
+                              : shift.lastHandover
+                              ? [shift.lastHandover]
+                              : [];
+                          const ok = exportCorporatePdfReport({
+                            restaurant,
+                            periodLabel: "التقرير الشامل",
+                            orders,
+                            expenses: shift.expenses || [],
+                            handovers: rawShiftRecordsExport,
+                            cashierName: shift.cashierName,
+                            openingCash: shift.openingCash,
+                          });
+                          setExportStatus(
+                            ok
+                              ? "✓ تم فتح تقرير PDF الشامل للطباعة أو الحفظ"
+                              : "تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة."
+                          );
+                          setTimeout(() => setExportStatus(null), 4000);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        <span>{isEn ? "Export PDF Report" : "تصدير تقرير PDF"}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("plans")}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>{isEn ? "PDF Reports (PRO+)" : "تقارير PDF — ترقية إلى PRO"}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={exportLoading}
@@ -5996,12 +6030,35 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {activeTab === "staff" && (
             <div className="space-y-6">
               {/* Branch-Locked Terminal Pairing (/terminal) */}
-              <TerminalPairingSection
-                slug={restaurant.slug}
-                plan={restaurant.plan}
-                isDemoMode={isDemoMode}
-                baseUrl={baseUrl}
-              />
+              {isPlanFeatureEnabled(restaurant, "terminalPairing", platformPlans) ? (
+                <TerminalPairingSection
+                  slug={restaurant.slug}
+                  plan={restaurant.plan}
+                  isDemoMode={isDemoMode}
+                  baseUrl={baseUrl}
+                />
+              ) : (
+                <div className="rounded-2xl border border-amber-400/35 bg-[#0E1117] p-5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <h3 className="text-sm font-black text-white flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-amber-400 shrink-0" />
+                      <span>{isEn ? "Terminal Pairing (/terminal) — PRO & ULTRA" : "ربط محطات الكاشير (/terminal) — متاح في PRO و ULTRA"}</span>
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      {isEn
+                        ? "Pair cashier, kitchen, and queue devices securely with a 6-digit temporary code."
+                        : "اربط أجهزة الكاشير والمطبخ وشاشة الانتظار بكود مؤقت آمن من 6 أرقام."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("plans")}
+                    className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition shrink-0"
+                  >
+                    {isEn ? "Upgrade Plan" : "ترقية الباقة"}
+                  </button>
+                </div>
+              )}
 
               {/* Direct Screen Links with 4-Digit PIN */}
               <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5">
@@ -6046,7 +6103,13 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       : restaurant.screenPins?.[scr.key as "pos" | "kds" | "queue"] || "";
                     const fullLink = `${baseUrl}${scr.path}`;
                     const isUltraScreen = scr.key === "kds" || scr.key === "queue";
-                    const isScreenLocked = isUltraScreen && restaurant.plan !== "business";
+                    const isScreenLocked =
+                      isUltraScreen &&
+                      !isPlanFeatureEnabled(
+                        restaurant,
+                        scr.key === "kds" ? "kds" : "queueScreen",
+                        platformPlans
+                      );
                     return (
                       <div
                         key={scr.key}
@@ -6596,23 +6659,55 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                   </div>
               </div>
 
-              {/* Optional Hourly Rooms (Cafes / Workspaces / PlayStation) */}
+              {/* Optional Hourly Rooms (Cafes / Workspaces / PlayStation) — PRO & ULTRA only */}
               <div className="rounded-2xl border border-emerald-500/25 bg-[#0C1412] p-5 space-y-4 no-print">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
                       <Clock className="h-4 w-4 text-emerald-400" />
-                      الغرف بالساعة (اختياري — كافيهات / مساحات عمل / بلايستيشن)
+                      {isEn
+                        ? "Hourly Rooms (Cafes / Workspaces / PlayStation)"
+                        : "الغرف بالساعة (اختياري — كافيهات / مساحات عمل / بلايستيشن)"}
                     </h3>
                     <p className="text-[11px] text-zinc-400 mt-0.5">
-                      أضف غرفاً بتسعيرة ساعة (مثل 100 ج.م/ساعة) لتظهر في الكاشير بمؤقت حي ويُضاف بند «أجرة الغرفة» تلقائياً على الفاتورة عند التحصيل.
+                      {isEn
+                        ? "Add rooms with an hourly rate to show the dedicated Hourly Rooms tab inside POS."
+                        : "أضف غرفاً بتسعيرة ساعة (مثل 100 ج.م/ساعة) لتظهر في تبويب «الغرف بالساعة» داخل الكاشير بمؤقت حي ويُضاف بند «أجرة الغرفة» تلقائياً عند التحصيل."}
                     </p>
                   </div>
-                  <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-black text-emerald-300">
-                    {(restaurant.hourlyRooms || []).length} غرف مضافة
-                  </span>
+                  {isPlanFeatureEnabled(restaurant, "hourlyRooms", platformPlans) ? (
+                    <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-black text-emerald-300">
+                      {(restaurant.hourlyRooms || []).length} {isEn ? "rooms" : "غرف مضافة"}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans")}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-3 py-1 text-[11px] font-black text-amber-300 hover:bg-amber-400/25 transition"
+                    >
+                      <Lock className="h-3 w-3" />
+                      <span>{isEn ? "Upgrade to PRO / ULTRA" : "متاح في باقة PRO و ULTRA — ترقية"}</span>
+                    </button>
+                  )}
                 </div>
 
+                {!isPlanFeatureEnabled(restaurant, "hourlyRooms", platformPlans) ? (
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <p className="text-amber-100 font-bold">
+                      {isEn
+                        ? "Hourly Rooms live timers are unlocked on Sofra PRO & ULTRA plans."
+                        : "ميزة الغرف بالساعة والمؤقت الحي مفعّلة في باقتي سُفرة PRO و ULTRA فقط."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans")}
+                      className="rounded-xl bg-amber-400 px-3.5 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
+                    >
+                      {isEn ? "View Plans" : "عرض الباقات"}
+                    </button>
+                  </div>
+                ) : (
+                <>
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="flex-1 min-w-[160px]">
                     <label className="block text-[11px] text-zinc-400 font-bold mb-1">اسم الغرفة</label>
@@ -6689,6 +6784,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </div>
                     ))}
                   </div>
+                )}
+                </>
                 )}
               </div>
 
@@ -8317,7 +8414,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bell className="h-5 w-5 text-amber-400" />
-                <h3 className="text-base font-black text-white">الرسائل والإشعارات</h3>
+                <h3 className="text-base font-black text-white">
+                  {isEn ? "Messages & Notifications" : "الرسائل والإشعارات"}
+                </h3>
               </div>
               <button
                 type="button"
@@ -8327,6 +8426,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            <UiPrefsToggles
+              theme={theme}
+              lang={lang}
+              onToggleTheme={toggleTheme}
+              onToggleLang={toggleLang}
+              compact
+            />
 
             <div className="space-y-2.5">
               {/* Direct Owner -> Cashier Messaging Composer */}

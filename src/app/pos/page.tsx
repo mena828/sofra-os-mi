@@ -33,6 +33,10 @@ import { VersionBadge } from "@/components/VersionBadge";
 import { PosSidebar, PosSectionId } from "@/components/pos/PosSidebar";
 import { PosPrinterStatusPill } from "@/components/pos/PosPrinterStatusPill";
 import { PosOrderHistoryPanel } from "@/components/pos/PosOrderHistoryPanel";
+import { UiPrefsToggles } from "@/components/UiPrefsToggles";
+import { useUiPrefs } from "@/lib/uiPrefs";
+import { isPlanFeatureEnabled } from "@/lib/planLimits";
+import { PlatformPlansMap } from "@/lib/superAdminTypes";
 import {
   BluetoothCharacteristicLike,
   buildCalibrationRulerEscPos,
@@ -153,6 +157,26 @@ function CloudPOSInner() {
   } = useSofra();
 
   const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+  const { theme, lang, isEn, toggleTheme, toggleLang } = useUiPrefs();
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap | null>(null);
+  const [preselectedTable, setPreselectedTable] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch("/api/platform-config", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.platformPlans) setPlatformPlans(d.platformPlans);
+      })
+      .catch(() => {});
+  }, []);
+
+  const hourlyRoomsAllowed = isPlanFeatureEnabled(restaurant, "hourlyRooms", platformPlans);
+  const activeHourlyRooms = (restaurant.hourlyRooms || []).filter((r) => r.active !== false);
+  const showHourlyRooms = hourlyRoomsAllowed && activeHourlyRooms.length > 0;
+  const activeRoomsCount = activeHourlyRooms.filter((r) => {
+    const s = roomSessions[r.id]?.status;
+    return s === "running" || s === "paused";
+  }).length;
 
   const [activeSection, setActiveSection] = useState<PosSectionId>("cashier");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -308,6 +332,9 @@ function CloudPOSInner() {
   const [openShiftFloat, setOpenShiftFloat] = useState("1000");
   const [openShiftError, setOpenShiftError] = useState<string | null>(null);
   const [handoverModalOpen, setHandoverModalOpen] = useState(false);
+  const [handoverMode, setHandoverMode] = useState<"eod" | "handover">("eod");
+  const [showCustomCashierInput, setShowCustomCashierInput] = useState(false);
+  const [eodNote, setEodNote] = useState("");
   const [nextCashierName, setNextCashierName] = useState("");
   const [nextCashierFloat, setNextCashierFloat] = useState(String(shift.openingCash || 1000));
 
@@ -488,9 +515,83 @@ function CloudPOSInner() {
       setPendingOfflineSync(pending);
     };
     const onKeyDown = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() || "";
+      const isEditable =
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target?.isContentEditable);
+
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        setActiveSection("cashier");
+        window.setTimeout(() => {
+          const input = document.querySelector<HTMLInputElement>('[data-pos-search-input="1"]');
+          input?.focus();
+        }, 80);
+        return;
+      }
+
       if (ev.key === "F2") {
         ev.preventDefault();
         setActiveSection("cashier");
+        return;
+      }
+      if (ev.key === "F4") {
+        ev.preventDefault();
+        setActiveSection("incoming");
+        setChannelFilter("all");
+        setFilter("pending");
+        return;
+      }
+      if (ev.key === "F6") {
+        ev.preventDefault();
+        setActiveSection("tables");
+        setChannelFilter("dine-in");
+        setFilter("all");
+        return;
+      }
+      if (ev.key === "F9") {
+        ev.preventDefault();
+        window.dispatchEvent(new CustomEvent("sofra:pos-confirm-shortcut"));
+        return;
+      }
+
+      if (!isEditable && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+        const cycleIds: PosSectionId[] = [
+          "cashier",
+          "incoming",
+          "tables",
+          "delivery",
+          "drawer",
+          ...(showHourlyRooms ? (["rooms"] as PosSectionId[]) : []),
+          "history",
+          "notifications",
+        ];
+        const idx = cycleIds.indexOf(activeSection);
+        if (idx >= 0) {
+          ev.preventDefault();
+          const nextIdx =
+            ev.key === "ArrowDown"
+              ? (idx + 1) % cycleIds.length
+              : (idx - 1 + cycleIds.length) % cycleIds.length;
+          const nextSec = cycleIds[nextIdx];
+          setActiveSection(nextSec);
+          if (nextSec === "incoming") {
+            setChannelFilter("all");
+            setFilter("pending");
+          } else if (nextSec === "tables") {
+            setChannelFilter("dine-in");
+            setFilter("all");
+          } else if (nextSec === "delivery") {
+            setChannelFilter("delivery");
+            setFilter("all");
+          } else if (nextSec === "cashier") {
+            setChannelFilter("all");
+            setFilter("all");
+          }
+        }
       }
     };
     window.addEventListener("online", onOnline);
@@ -508,7 +609,7 @@ function CloudPOSInner() {
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
-  }, []);
+  }, [activeSection, showHourlyRooms]);
 
   const toggleFullscreen = async () => {
     if (typeof document === "undefined") return;
@@ -1397,16 +1498,28 @@ function CloudPOSInner() {
           openTablesCount: openTablesList.length,
           deliveryCount: deliveryActiveCount,
           expensesCount: shiftExpenses.length,
+          activeRoomsCount,
           historyCount: orders.length,
           unreadNotificationsCount: totalUnreadNotifications,
         }}
         isPrinterConnected={isDirectThermalConnected}
         isSystemPrintMode={printerConnType === "system-print"}
+        showHourlyRooms={showHourlyRooms}
+        theme={theme}
+        lang={lang}
+        onToggleTheme={toggleTheme}
+        onToggleLang={toggleLang}
       />
 
       <div
         className={`no-print relative flex-1 flex flex-col transition-all duration-200 ${
-          sidebarCollapsed ? "md:pr-[72px]" : "md:pr-[240px]"
+          sidebarCollapsed
+            ? isEn
+              ? "md:pl-[72px]"
+              : "md:pr-[72px]"
+            : isEn
+            ? "md:pl-[240px]"
+            : "md:pr-[240px]"
         }`}
       >
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
@@ -1681,6 +1794,9 @@ function CloudPOSInner() {
                   type="button"
                   onClick={() => {
                     if (!shift.isOpen) return;
+                    setHandoverMode("eod");
+                    setShowCustomCashierInput(false);
+                    setEodNote("");
                     setNextCashierName("");
                     setNextCashierFloat(String(shift.openingCash || 1000));
                     setBlindCountInput("");
@@ -1694,22 +1810,37 @@ function CloudPOSInner() {
                       ? "border-white/10 bg-white/5 text-zinc-200 hover:border-amber-400/50"
                       : "border-emerald-500/40 bg-emerald-500 text-zinc-950"
                   }`}
-                  title="تسليم الشيفت لكاشير آخر وإرسال ملخص المبيعات للمدير"
+                  title={isEn ? "Close shift or hand over to another cashier" : "تقفيل الوردية أو تسليمها لكاشير آخر"}
                 >
                   {shift.isOpen ? <Users className="h-3.5 w-3.5 text-amber-400" /> : <Unlock className="h-3.5 w-3.5" />}
-                  <span>{shift.isOpen ? "تبديل الوردية" : "فتح الوردية"}</span>
+                  <span>{shift.isOpen ? (isEn ? "Close / Handover" : "تقفيل الوردية") : (isEn ? "Open Shift" : "فتح الوردية")}</span>
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
+                <PosAiMiniWidget
+                  variant="topbar"
+                  lang={lang}
+                  restaurantSlug={restaurant.slug}
+                  restaurantName={restaurant.nameAr}
+                  posSnapshot={{
+                    pendingCount,
+                    isOnline,
+                    isPrinterReady,
+                    deliveryPaused: Boolean(restaurant.deliveryPaused),
+                    isOpen: restaurant.isOpen,
+                  }}
+                  allowDeliveryToggle={restaurant.allowCashierDeliveryToggle !== false}
+                  onToggleDelivery={(paused) => updateRestaurant({ deliveryPaused: paused })}
+                />
                 {!readStaffLock() && (
                   <Link
                     href={`/kds${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`}
                     className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
-                    title="فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً"
+                    title={isEn ? "Open Kitchen Display (KDS)" : "فتح شاشة المطبخ لمتابعة الأوردرات الجاري تحضيرها لحظياً"}
                   >
                     <ChefHat className="h-3.5 w-3.5 text-rose-400" />
-                    <span>شاشة المطبخ</span>
+                    <span>{isEn ? "Kitchen (KDS)" : "شاشة المطبخ"}</span>
                   </Link>
                 )}
                 <StaffLogoutButton isDemoMode={isDemoMode} />
@@ -2125,21 +2256,35 @@ function CloudPOSInner() {
                   <Bell className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-white">الإشعارات ورسائل الإدارة</h2>
+                  <h2 className="text-base font-black text-white">
+                    {isEn ? "Notifications & Manager Messages" : "الإشعارات ورسائل الإدارة"}
+                  </h2>
                   <p className="text-xs text-zinc-400">
-                    جميع رسائل الإدارة والتنبيهات التشغيلية تُحفظ هنا للمراجعة في أي وقت.
+                    {isEn
+                      ? "All manager messages and operational alerts are saved here."
+                      : "جميع رسائل الإدارة والتنبيهات التشغيلية تُحفظ هنا للمراجعة في أي وقت."}
                   </p>
                 </div>
               </div>
-              {posNotifications.some((n) => !n.read) && (
-                <button
-                  type="button"
-                  onClick={() => setPosNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
-                  className="min-h-[38px] rounded-xl border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
-                >
-                  تحديد الكل كمقروء ✓
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <UiPrefsToggles
+                  theme={theme}
+                  lang={lang}
+                  onToggleTheme={toggleTheme}
+                  onToggleLang={toggleLang}
+                  compact
+                  className="w-44"
+                />
+                {posNotifications.some((n) => !n.read) && (
+                  <button
+                    type="button"
+                    onClick={() => setPosNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
+                    className="min-h-[38px] rounded-xl border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
+                  >
+                    {isEn ? "Mark all read ✓" : "تحديد الكل كمقروء ✓"}
+                  </button>
+                )}
+              </div>
             </div>
 
             {cashierMessages.filter((m) => m.kind !== "approval_code").length === 0 &&
@@ -2227,6 +2372,165 @@ function CloudPOSInner() {
               </div>
             )}
           </div>
+        ) : activeSection === "rooms" ? (
+          <div className="mx-auto w-full max-w-[1200px] flex-1 p-3 sm:p-5 pb-24 lg:pb-16 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-[#0C1412] p-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400">
+                  <Timer className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-white">
+                    {isEn ? `Hourly Rooms (${activeHourlyRooms.length})` : `الغرف بالساعة (${activeHourlyRooms.length})`}
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    {isEn
+                      ? "Live timer calculation (minutes × hourly rate) added automatically at checkout."
+                      : "حساب تلقائي للدقائق × سعر الساعة عند التحصيل وإغلاق الغرفة."}
+                  </p>
+                </div>
+              </div>
+              {activeRoomsCount > 0 && (
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-300 tabular-nums">
+                  {isEn ? `${activeRoomsCount} Active` : `${activeRoomsCount} شغالة حالياً`}
+                </span>
+              )}
+            </div>
+
+            {!hourlyRoomsAllowed ? (
+              <div className="rounded-2xl border border-amber-400/35 bg-[#11141B] p-8 text-center space-y-3">
+                <Lock className="h-8 w-8 text-amber-400 mx-auto" />
+                <p className="text-sm font-black text-white">
+                  {isEn ? "Hourly Rooms requires PRO or ULTRA plan" : "ميزة الغرف بالساعة متاحة في باقة سُفرة PRO و ULTRA"}
+                </p>
+                <p className="text-xs text-zinc-400">
+                  {isEn
+                    ? "Upgrade your restaurant plan from the Manager Dashboard to unlock live room timers."
+                    : "قم بترقية باقة مطعمك من لوحة التحكم لتفعيل الغرف بالساعة والمؤقت الحي."}
+                </p>
+              </div>
+            ) : activeHourlyRooms.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-[#11141B] p-10 text-center space-y-2">
+                <Timer className="h-8 w-8 text-zinc-500 mx-auto" />
+                <p className="text-xs text-zinc-400">
+                  {isEn
+                    ? "No hourly rooms configured yet. Add rooms from Dashboard → QR & Tables."
+                    : "لا توجد غرف مضافة بعد — أضف الغرف من لوحة التحكم لتظهر هنا."}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {activeHourlyRooms.map((room) => {
+                  const sess = roomSessions[room.id];
+                  const status = sess?.status || "idle";
+                  const liveMs =
+                    status === "running" && sess?.startedAt
+                      ? Math.max(0, roomClockNow - sess.startedAt)
+                      : 0;
+                  const elapsedMs = (sess?.accumulatedMs || 0) + liveMs;
+                  const totalSec = Math.floor(elapsedMs / 1000);
+                  const hh = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+                  const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+                  const ss = String(totalSec % 60).padStart(2, "0");
+                  const elapsedMins = Math.max(0, Math.round(elapsedMs / 60000));
+                  const accrued =
+                    status === "idle"
+                      ? 0
+                      : Math.round((Math.max(1, elapsedMins) / 60) * room.hourlyRate);
+                  return (
+                    <div
+                      key={room.id}
+                      className={`rounded-2xl border p-4 flex flex-col gap-3 transition ${
+                        status === "running"
+                          ? "border-emerald-400/60 bg-emerald-500/10"
+                          : status === "paused"
+                          ? "border-amber-400/50 bg-amber-500/10"
+                          : "border-white/10 bg-[#11141B]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-black text-white truncate">{room.nameAr}</p>
+                          <p className="text-[11px] font-bold text-zinc-400 tabular-nums">
+                            {room.hourlyRate} {isEn ? "EGP/hr" : "ج.م/ساعة"}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black border ${
+                            status === "running"
+                              ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                              : status === "paused"
+                              ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
+                              : "border-white/15 bg-white/5 text-zinc-400"
+                          }`}
+                        >
+                          {status === "running"
+                            ? isEn ? "Running" : "شغالة"
+                            : status === "paused"
+                            ? isEn ? "Paused" : "موقوفة مؤقتاً"
+                            : isEn ? "Available" : "متاحة"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 tabular-nums py-1 border-y border-white/10">
+                        <span dir="ltr" className="font-mono font-black text-white text-xl">
+                          {hh}:{mm}:{ss}
+                        </span>
+                        <span className="text-base font-black text-amber-300">
+                          {accrued} {isEn ? "EGP" : "ج.م"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {status !== "running" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              startRoomTimer(room.id);
+                              setPrintToast(`▶ تم بدء مؤقت ${room.nameAr}`);
+                              setTimeout(() => setPrintToast(null), 2000);
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            <span>{status === "paused" ? (isEn ? "Resume" : "استئناف") : (isEn ? "Start" : "بدء")}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => pauseRoomTimer(room.id)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/20 py-2 text-xs font-black text-amber-200 hover:bg-amber-500/30 transition"
+                          >
+                            <Pause className="h-3.5 w-3.5" />
+                            <span>{isEn ? "Pause" : "إيقاف مؤقت"}</span>
+                          </button>
+                        )}
+                        {status !== "idle" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const settled = settleRoomSession(room.id, "cash", shift.cashierName);
+                              if (settled) {
+                                setPrintDeltaOnly(false);
+                                setPrintOrder(settled);
+                                setSelectedOrderId(settled.id);
+                                setPrintToast(
+                                  `✓ تم تحصيل ${room.nameAr}: ${settled.roomChargeAmount || 0} ج.م (${settled.roomElapsedMinutes || 1} دقيقة)`
+                                );
+                                setTimeout(() => setPrintToast(null), 4000);
+                              }
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+                          >
+                            <Square className="h-3.5 w-3.5" />
+                            <span>{isEn ? "Settle" : "تحصيل"}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         ) : activeSection === "history" ? (
           <div className="mx-auto w-full max-w-[1440px] flex-1 p-3 sm:p-5 pb-24 lg:pb-16">
             <PosOrderHistoryPanel
@@ -2304,6 +2608,9 @@ function CloudPOSInner() {
               isPrinterReady={isPrinterReady}
               printerStatusLabel={printerStatusLabel}
               isDemoMode={isDemoMode}
+              preselectedTable={preselectedTable}
+              onClearPreselectedTable={() => setPreselectedTable(null)}
+              lang={lang}
               onOpenPrinterModal={() => setPrinterModalOpen(true)}
               onOpenOccupiedTable={(tblNum) => {
                 const match = openTablesList.find((t) => t.tableNumber === tblNum);
@@ -2483,128 +2790,7 @@ function CloudPOSInner() {
               </div>
             )}
 
-            {/* Hourly Rooms (Cafes / Workspaces / PlayStation) Live Timers */}
-            {(restaurant.hourlyRooms || []).filter((r) => r.active !== false).length > 0 && (
-              <div className="rounded-2xl border border-emerald-500/25 bg-[#0C1412] p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2 text-xs font-black text-emerald-300">
-                  <span className="flex items-center gap-1.5">
-                    <Timer className="h-3.5 w-3.5 text-emerald-400" />
-                    الغرف بالساعة ({(restaurant.hourlyRooms || []).filter((r) => r.active !== false).length})
-                  </span>
-                  <span className="text-[10px] font-bold text-zinc-400">
-                    حساب تلقائي للدقائق × سعر الساعة عند التحصيل
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(restaurant.hourlyRooms || [])
-                    .filter((r) => r.active !== false)
-                    .map((room) => {
-                      const sess = roomSessions[room.id];
-                      const status = sess?.status || "idle";
-                      const liveMs =
-                        status === "running" && sess?.startedAt
-                          ? Math.max(0, roomClockNow - sess.startedAt)
-                          : 0;
-                      const elapsedMs = (sess?.accumulatedMs || 0) + liveMs;
-                      const totalSec = Math.floor(elapsedMs / 1000);
-                      const hh = String(Math.floor(totalSec / 3600)).padStart(2, "0");
-                      const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
-                      const ss = String(totalSec % 60).padStart(2, "0");
-                      const elapsedMins = Math.max(0, Math.round(elapsedMs / 60000));
-                      const accrued =
-                        status === "idle"
-                          ? 0
-                          : Math.round((Math.max(1, elapsedMins) / 60) * room.hourlyRate);
-                      return (
-                        <div
-                          key={room.id}
-                          className={`rounded-xl border p-2.5 flex flex-col gap-2 transition ${
-                            status === "running"
-                              ? "border-emerald-400/60 bg-emerald-500/10"
-                              : status === "paused"
-                              ? "border-amber-400/50 bg-amber-500/10"
-                              : "border-white/10 bg-[#0B0D12]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-xs font-black text-white truncate">{room.nameAr}</p>
-                              <p className="text-[10px] font-bold text-zinc-400 tabular-nums">
-                                {room.hourlyRate} ج.م/ساعة
-                              </p>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black border ${
-                                status === "running"
-                                  ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
-                                  : status === "paused"
-                                  ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
-                                  : "border-white/15 bg-white/5 text-zinc-400"
-                              }`}
-                            >
-                              {status === "running" ? "شغالة" : status === "paused" ? "موقوفة مؤقتاً" : "متاحة"}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                            <span dir="ltr" className="font-mono font-black text-white text-sm">
-                              {hh}:{mm}:{ss}
-                            </span>
-                            <span className="font-black text-amber-300">
-                              {accrued} ج.م
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {status !== "running" ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  startRoomTimer(room.id);
-                                  setPrintToast(`▶ تم بدء مؤقت ${room.nameAr}`);
-                                  setTimeout(() => setPrintToast(null), 2000);
-                                }}
-                                className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-500 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
-                              >
-                                <Play className="h-3 w-3" />
-                                <span>{status === "paused" ? "استئناف" : "بدء"}</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => pauseRoomTimer(room.id)}
-                                className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-500/30 transition"
-                              >
-                                <Pause className="h-3 w-3" />
-                                <span>إيقاف مؤقت</span>
-                              </button>
-                            )}
-                            {status !== "idle" && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const settled = settleRoomSession(room.id, "cash", shift.cashierName);
-                                  if (settled) {
-                                    setPrintDeltaOnly(false);
-                                    setPrintOrder(settled);
-                                    setSelectedOrderId(settled.id);
-                                    setPrintToast(
-                                      `✓ تم تحصيل ${room.nameAr}: ${settled.roomChargeAmount || 0} ج.م (${settled.roomElapsedMinutes || 1} دقيقة)`
-                                    );
-                                    setTimeout(() => setPrintToast(null), 4000);
-                                  }
-                                }}
-                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
-                              >
-                                <Square className="h-3 w-3" />
-                                <span>تحصيل</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
+            {/* Hourly Rooms moved to dedicated PosSidebar "الغرف بالساعة" tab (PRO & ULTRA only) */}
 
             {/* Scannable Order Rows */}
             {filteredOrders.length === 0 ? (
@@ -3336,31 +3522,25 @@ function CloudPOSInner() {
                                   setPrintToast(`✓ تم تحصيل وإغلاق ترابيزة ${tbl} (جاهزة لطباعة الفاتورة المجمعة)`);
                                   setTimeout(() => setPrintToast(null), 3500);
                                 }}
-                                className="flex-1 min-h-[46px] rounded-xl bg-emerald-500 px-3 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+                                className="flex-1 min-h-[46px] rounded-xl bg-emerald-500 px-3 py-3 text-xs sm:text-sm font-black text-zinc-950 hover:brightness-110 transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
                               >
                                 <Receipt className="h-4 w-4 shrink-0" />
                                 <span>
-                                  تحصيل وإغلاق الطاولة {selectedOrder.tableNumber} (
-                                  {tableSummary?.total || selectedOrder.total} ج.م)
+                                  {isEn
+                                    ? `Settle & Close T${selectedOrder.tableNumber} (${tableSummary?.total || selectedOrder.total} EGP)`
+                                    : `تحصيل وإغلاق الطاولة ${selectedOrder.tableNumber} (${tableSummary?.total || selectedOrder.total} ج.م)`}
                                 </span>
                               </button>
                               <button
                                 type="button"
-                                title="تقسيم الفاتورة"
                                 onClick={() => {
-                                  const half = Math.floor(selectedOrder.total / 2);
-                                  setSplitCashAmt(String(half));
-                                  setSplitInstapayAmt(String(selectedOrder.total - half));
-                                  setSplitCardAmt("0");
-                                  setSplitGuests(2);
-                                  setSplitSelectedItemIdxs([]);
-                                  setSplitMode("methods");
-                                  setSplitModalOrder(selectedOrder);
+                                  const tbl = selectedOrder.tableNumber as number;
+                                  setPreselectedTable(tbl);
+                                  setActiveSection("cashier");
                                 }}
-                                className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition flex items-center gap-1 shrink-0"
+                                className="min-h-[46px] rounded-xl border border-sky-400/45 bg-sky-500/15 px-3 py-2 text-xs font-black text-sky-200 hover:bg-sky-500/25 transition flex items-center justify-center gap-1.5 shrink-0"
                               >
-                                <Scissors className="h-4 w-4" />
-                                <span className="hidden sm:inline">تقسيم</span>
+                                <span>{isEn ? "➕ Add Items" : "➕ إضافة أصناف للطاولة"}</span>
                               </button>
                             </>
                           ) : selectedOrder.status !== "completed" ? (
@@ -3399,6 +3579,25 @@ function CloudPOSInner() {
                                 className="absolute left-0 bottom-full mb-2 w-52 rounded-2xl border border-white/15 bg-[#121621] p-1.5 shadow-2xl z-40 space-y-1 text-xs"
                                 onClick={() => setOverflowMenuOpen(false)}
                               >
+                                {isOpenDineInTable && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const half = Math.floor(selectedOrder.total / 2);
+                                      setSplitCashAmt(String(half));
+                                      setSplitInstapayAmt(String(selectedOrder.total - half));
+                                      setSplitCardAmt("0");
+                                      setSplitGuests(2);
+                                      setSplitSelectedItemIdxs([]);
+                                      setSplitMode("methods");
+                                      setSplitModalOrder(selectedOrder);
+                                    }}
+                                    className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-right font-bold text-amber-300 hover:bg-white/10"
+                                  >
+                                    <Scissors className="h-3.5 w-3.5" />
+                                    <span>{isEn ? "Split Bill" : "تقسيم الفاتورة"}</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   disabled={isDemoMode}
@@ -3959,7 +4158,7 @@ function CloudPOSInner() {
         </div>
       )}
 
-      {/* Cashier Shift Handover / Close Modal (Blind Drawer Count + Anomaly Radar + WhatsApp Summary) */}
+      {/* Shift Close / Handover Modal (Overhauled for Clarity & Zero Jargon) */}
       {handoverModalOpen && (
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
@@ -3967,19 +4166,34 @@ function CloudPOSInner() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#0F1219] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#0F1219] p-6 space-y-4 shadow-2xl tracking-normal"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-amber-400" />
-                <h3 className="text-base font-black text-white">
-                  {blindStep === "count" ? "جرد الدرج الأعمى — إغلاق / تبديل الوردية" : "نتيجة الجرد وملخص الوردية"}
-                </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Users className="h-5 w-5 text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-base font-black text-white tracking-normal truncate">
+                    {blindStep === "count"
+                      ? isEn
+                        ? "Close Shift & Cash Drawer Count"
+                        : "تقفيل الوردية وجرد الدرج"
+                      : isEn
+                      ? "Drawer Count Result & Z-Report"
+                      : "نتيجة الجرد وملخص الوردية"}
+                  </h3>
+                  {blindStep === "count" && (
+                    <p className="text-[11px] text-zinc-400 tracking-normal">
+                      {isEn
+                        ? "Enter the actual cash currently inside the drawer to reconcile automatically."
+                        : "أدخل النقدية الموجودة فعلياً في الدرج الآن لتقفيل الحساب ومطابقته تلقائياً."}
+                    </p>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setHandoverModalOpen(false)}
-                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -4007,7 +4221,10 @@ function CloudPOSInner() {
                     printerFailCount: shift.printerFailCount || 0,
                   });
 
-                  const targetName = nextCashierName.trim() || shift.cashierName || "كاشير";
+                  const targetName =
+                    handoverMode === "handover"
+                      ? nextCashierName.trim() || shift.cashierName || "كاشير"
+                      : shift.cashierName || "كاشير";
                   const handoverRecord: ShiftHandoverRecord = {
                     id: `ho-${Date.now()}`,
                     fromCashier: shift.cashierName,
@@ -4029,12 +4246,15 @@ function CloudPOSInner() {
                     reprintsCount: shiftMetrics.reprintsCount,
                     printerFailCount: shift.printerFailCount || 0,
                     anomalies,
+                    ...(eodNote.trim() ? { varianceNote: eodNote.trim() } : {}),
                   };
 
+                  if (eodNote.trim()) {
+                    setVarianceNote(eodNote.trim());
+                  }
                   setRevealedHandover(handoverRecord);
                   setBlindStep("revealed");
 
-                  // Fire telemetry if cash_variance or void_spike triggered (skip is_demo)
                   if (!isDemoMode && restaurant.slug) {
                     if (anomalies.some((a) => a.code === "cash_shortage")) {
                       fetch("/api/telemetry", {
@@ -4066,20 +4286,48 @@ function CloudPOSInner() {
                     }
                   }
                 }}
-                className="space-y-4"
+                className="space-y-4 tracking-normal"
               >
-                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200 leading-relaxed">
-                  <strong>🔒 جرد أعمى:</strong> أدخل إجمالي النقدية المعدودة فعلياً في الدرج قبل كشف الرقم المتوقع من النظام.
+                {/* 2 Explicit Mode Tabs */}
+                <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-zinc-950 p-1 text-xs font-black">
+                  <button
+                    type="button"
+                    onClick={() => setHandoverMode("eod")}
+                    className={`rounded-xl py-2.5 px-2 transition tracking-normal ${
+                      handoverMode === "eod"
+                        ? "bg-amber-400 text-zinc-950 shadow"
+                        : "text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {isEn ? "End of Day Close" : "إغلاق نهاية اليوم"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHandoverMode("handover")}
+                    className={`rounded-xl py-2.5 px-2 transition tracking-normal ${
+                      handoverMode === "handover"
+                        ? "bg-emerald-500 text-zinc-950 shadow"
+                        : "text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {isEn ? "Hand Over to Cashier" : "تسليم لكاشير آخر"}
+                  </button>
                 </div>
 
-                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs flex items-center justify-between">
-                  <span className="text-zinc-400">الكاشير الحالي: <strong className="text-white">{shift.cashierName}</strong></span>
-                  <span className="text-zinc-400">عدد الطلبات: <strong className="text-white tabular-nums">{shiftMetrics.ordersCount}</strong></span>
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs flex items-center justify-between gap-2 tracking-normal">
+                  <span className="text-zinc-400">
+                    {isEn ? "Current cashier: " : "الكاشير الحالي: "}
+                    <strong className="text-white">{shift.cashierName}</strong>
+                  </span>
+                  <span className="text-zinc-400">
+                    {isEn ? "Orders: " : "عدد الطلبات: "}
+                    <strong className="text-white tabular-nums">{shiftMetrics.ordersCount}</strong>
+                  </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-white mb-1.5">
-                    النقدية المعدودة فعلياً بالدرج (ج.م) *
+                  <label className="block text-xs font-black text-white mb-1.5 tracking-normal">
+                    {isEn ? "Counted cash inside drawer (EGP) *" : "النقدية المعدودة فعلياً بالدرج (ج.م) *"}
                   </label>
                   <input
                     type="number"
@@ -4087,68 +4335,109 @@ function CloudPOSInner() {
                     step="1"
                     required
                     autoFocus
-                    dir="ltr"
+                    dir="auto"
                     value={blindCountInput}
                     onChange={(e) => setBlindCountInput(e.target.value)}
-                    placeholder="أدخل المبلغ المعدود في الدرج..."
-                    className="w-full rounded-xl border border-amber-400/50 bg-zinc-950 px-3.5 py-3 text-base font-mono font-black text-amber-300 focus:border-amber-400 focus:outline-none tabular-nums"
+                    placeholder={isEn ? "Enter counted cash amount..." : "أدخل المبلغ المعدود في الدرج"}
+                    className="w-full rounded-xl border border-amber-400/50 bg-zinc-950 px-3.5 py-3 text-base font-bold text-amber-300 placeholder:text-zinc-500 placeholder:font-normal placeholder:tracking-normal tracking-normal focus:border-amber-400 focus:outline-none tabular-nums"
                   />
                 </div>
 
-                {staffAccounts.filter((s) => s.active && (s.role === "cashier" || s.role === "manager")).length > 0 && (
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-bold text-zinc-400">اختر الكاشير المستلم (اختياري عند الإغلاق):</label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {staffAccounts
-                        .filter((s) => s.active && (s.role === "cashier" || s.role === "manager"))
-                        .map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => setNextCashierName(c.name)}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                              nextCashierName === c.name
-                                ? "border-amber-400 bg-amber-400/20 text-amber-300"
-                                : "border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25"
-                            }`}
-                          >
-                            {c.name}
-                          </button>
-                        ))}
+                {handoverMode === "eod" ? (
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-300 mb-1 tracking-normal">
+                      {isEn ? "Closing note (optional)" : "ملاحظة التقفيل (اختياري)"}
+                    </label>
+                    <input
+                      type="text"
+                      value={eodNote}
+                      onChange={(e) => setEodNote(e.target.value)}
+                      placeholder={isEn ? "Any note about today's shift..." : "أي ملاحظة على وردية اليوم..."}
+                      className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 tracking-normal focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.04] p-3.5">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-zinc-200 tracking-normal">
+                        {isEn ? "Select receiving cashier:" : "اختر الكاشير المستلم:"}
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {staffAccounts
+                          .filter((s) => s.active && (s.role === "cashier" || s.role === "manager"))
+                          .map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setNextCashierName(c.name);
+                                setShowCustomCashierInput(false);
+                              }}
+                              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition tracking-normal ${
+                                nextCashierName === c.name && !showCustomCashierInput
+                                  ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                                  : "border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25"
+                              }`}
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCustomCashierInput(true);
+                            setNextCashierName("");
+                          }}
+                          className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition tracking-normal ${
+                            showCustomCashierInput
+                              ? "border-amber-400 bg-amber-400/20 text-amber-300"
+                              : "border-dashed border-white/20 bg-zinc-950 text-zinc-300 hover:border-amber-400/50"
+                          }`}
+                        >
+                          {isEn ? "+ Another cashier" : "+ كاشير آخر"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showCustomCashierInput && (
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-300 mb-1 tracking-normal">
+                          {isEn ? "Cashier name" : "اسم الكاشير المستلم"}
+                        </label>
+                        <input
+                          type="text"
+                          value={nextCashierName}
+                          onChange={(e) => setNextCashierName(e.target.value)}
+                          placeholder={isEn ? "Type cashier name..." : "اكتب اسم الكاشير..."}
+                          className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-sm text-white tracking-normal focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-300 mb-1 tracking-normal">
+                        {isEn ? "New drawer float (EGP)" : "عهدة الدرج الجديدة (ج.م)"}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        dir="auto"
+                        value={nextCashierFloat}
+                        onChange={(e) => setNextCashierFloat(e.target.value)}
+                        className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-sm font-bold text-amber-400 tracking-normal focus:border-amber-400 focus:outline-none tabular-nums"
+                      />
                     </div>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-300 mb-1">اسم الكاشير المستلم (للتبديل)</label>
-                    <input
-                      type="text"
-                      value={nextCashierName}
-                      onChange={(e) => setNextCashierName(e.target.value)}
-                      placeholder="اسم الكاشير..."
-                      className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-300 mb-1">عهدة الدرج الجديدة (ج.م)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="1"
-                      dir="ltr"
-                      value={nextCashierFloat}
-                      onChange={(e) => setNextCashierFloat(e.target.value)}
-                      className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-2.5 text-sm font-mono text-amber-400 focus:border-amber-400 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                  className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 shadow-lg hover:brightness-110 transition tracking-normal"
                 >
-                  تأكيد الجرد وكشف المطابقة
+                  {handoverMode === "eod"
+                    ? isEn ? "Confirm Count & Preview Z-Report" : "تأكيد الجرد ومراجعة التقفيل"
+                    : isEn ? "Confirm Count & Continue Handover" : "تأكيد الجرد ومتابعة التسليم"}
                 </button>
               </form>
             ) : revealedHandover ? (
@@ -6065,24 +6354,18 @@ function CloudPOSInner() {
         </div>
       )}
 
-      <PosAiMiniWidget
-        restaurantSlug={restaurant.slug}
-        restaurantName={restaurant.nameAr}
-        posSnapshot={{
-          pendingCount,
-          isOnline,
-          isPrinterReady,
-          deliveryPaused: Boolean(restaurant.deliveryPaused),
-          isOpen: restaurant.isOpen,
-        }}
-        allowDeliveryToggle={restaurant.allowCashierDeliveryToggle !== false}
-        onToggleDelivery={(paused) => updateRestaurant({ deliveryPaused: paused })}
-      />
+      {/* PosAiMiniWidget moved to POS top bar next to شاشة المطبخ */}
 
       {/* Bottom Manager Info & Quick Contact Strip */}
       <footer
-        className={`print:hidden no-print mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-5 md:pl-44 transition-all duration-200 ${
-          sidebarCollapsed ? "md:pr-[90px]" : "md:pr-[248px]"
+        className={`print:hidden no-print mt-auto border-t border-white/10 bg-[#0A0C12] px-4 py-3 pb-5 transition-all duration-200 ${
+          sidebarCollapsed
+            ? isEn
+              ? "md:pl-[90px]"
+              : "md:pr-[90px]"
+            : isEn
+            ? "md:pl-[248px]"
+            : "md:pr-[248px]"
         }`}
       >
         <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">

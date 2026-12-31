@@ -33,6 +33,8 @@ interface PosAiMiniWidgetProps {
   };
   allowDeliveryToggle?: boolean;
   onToggleDelivery?: (paused: boolean) => void;
+  variant?: "floating" | "topbar";
+  lang?: "ar" | "en";
 }
 
 export function PosAiMiniWidget({
@@ -41,7 +43,10 @@ export function PosAiMiniWidget({
   posSnapshot,
   allowDeliveryToggle = true,
   onToggleDelivery,
+  variant = "floating",
+  lang = "ar",
 }: PosAiMiniWidgetProps) {
+  const isEn = lang === "en";
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -228,38 +233,57 @@ export function PosAiMiniWidget({
     }
   };
 
-  return (
-    <div className={`print:hidden no-print fixed bottom-3 left-3 ${open ? "z-[85]" : "z-30"}`}>
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          title="مساعد الكاشير الذكي (10 رسائل / 30 دقيقة)"
-          className="flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-[#12151E]/90 backdrop-blur-xl px-3 py-1.5 text-[11px] font-black text-amber-300 shadow-lg hover:bg-amber-500/15 hover:border-amber-400/60 transition"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-          <span>مساعد الكاشير</span>
-        </button>
-      ) : (
-        <div className="w-[310px] sm:w-[340px] rounded-2xl border border-white/20 bg-slate-950/95 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden flex flex-col">
+  const triggerButton =
+    variant === "topbar" ? (
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        title={isEn ? "Cashier AI Assistant (10 msgs / 30 min)" : "مساعد الكاشير الذكي (10 رسائل / 30 دقيقة)"}
+        className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition shrink-0 ${
+          open
+            ? "border-amber-400/70 bg-amber-500/20 text-amber-200"
+            : "border-amber-400/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-400/60"
+        }`}
+      >
+        <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+        <span>{isEn ? "Cashier AI" : "مساعد الكاشير"}</span>
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title={isEn ? "Cashier AI Assistant (10 msgs / 30 min)" : "مساعد الكاشير الذكي (10 رسائل / 30 دقيقة)"}
+        className="flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-[#12151E]/90 backdrop-blur-xl px-3 py-1.5 text-[11px] font-black text-amber-300 shadow-lg hover:bg-amber-500/15 hover:border-amber-400/60 transition"
+      >
+        <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+        <span>{isEn ? "Cashier AI" : "مساعد الكاشير"}</span>
+      </button>
+    );
+
+  const drawerContent = (
+    <div className="w-[310px] sm:w-[360px] max-w-[calc(100vw-24px)] rounded-2xl border border-white/20 bg-slate-950/95 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden flex flex-col">
           {/* Header */}
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 bg-white/[0.03]">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-400" />
               <div>
-                <p className="text-xs font-black text-white">مساعد الكاشير</p>
+                <p className="text-xs font-black text-white">
+                  {isEn ? "Cashier AI Assistant" : "مساعد الكاشير"}
+                </p>
                 <p className="text-[10px] text-zinc-400">
-                  متبقي{" "}
+                  {isEn ? "Remaining " : "متبقي "}
                   <span className={remaining <= 2 ? "text-rose-400 font-bold" : "text-emerald-400 font-bold"}>
                     {remaining}/{MAX_MESSAGES}
                   </span>{" "}
-                  رسائل (كل 30 د)
+                  {isEn ? "msgs (per 30m)" : "رسائل (كل 30 د)"}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
+              aria-label={isEn ? "Close assistant" : "إغلاق المساعد"}
               className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -268,11 +292,18 @@ export function PosAiMiniWidget({
 
           {/* Quick POS Chips */}
           <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-black/25">
-            {[
-              "الطابعة لا تطبع",
-              "كيف أعمل طلب أوفلاين؟",
-              posSnapshot?.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً",
-            ].map((chip) => (
+            {(isEn
+              ? [
+                  "Printer not printing",
+                  "How to create offline order?",
+                  posSnapshot?.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً",
+                ]
+              : [
+                  "الطابعة لا تطبع",
+                  "كيف أعمل طلب أوفلاين؟",
+                  posSnapshot?.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً",
+                ]
+            ).map((chip) => (
               <button
                 key={chip}
                 type="button"
@@ -309,7 +340,7 @@ export function PosAiMiniWidget({
                       onClick={() => sendMessage(m.retryPrompt)}
                       className="mt-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-200 hover:bg-rose-500/25 disabled:opacity-40"
                     >
-                      إعادة المحاولة ↻
+                      {isEn ? "Retry ↻" : "إعادة المحاولة ↻"}
                     </button>
                   )}
                   {mounted && m.createdAt && (
@@ -322,7 +353,7 @@ export function PosAiMiniWidget({
             ))}
             {loading && (
               <div className="flex justify-end">
-                <AiTypingDots label="يكتب الآن" />
+                <AiTypingDots label={isEn ? "Typing" : "يكتب الآن"} />
               </div>
             )}
             <div ref={bottomRef} />
@@ -333,7 +364,11 @@ export function PosAiMiniWidget({
             {remaining === 0 ? (
               <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] font-bold text-rose-300">
                 <ShieldAlert className="h-4 w-4 shrink-0" />
-                <span>انتهى الحد (10 رسائل). يتجدد تلقائياً خلال {resetMinutes} دقيقة.</span>
+                <span>
+                  {isEn
+                    ? `Limit reached (10 msgs). Resets in ${resetMinutes} min.`
+                    : `انتهى الحد (10 رسائل). يتجدد تلقائياً خلال ${resetMinutes} دقيقة.`}
+                </span>
               </div>
             ) : (
               <form
@@ -353,7 +388,7 @@ export function PosAiMiniWidget({
                       sendMessage();
                     }
                   }}
-                  placeholder="اسأل في شغل الكاشير..."
+                  placeholder={isEn ? "Ask about POS operations..." : "اسأل في شغل الكاشير..."}
                   className="flex-1 resize-none max-h-24 rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
                 />
                 <button
@@ -367,7 +402,35 @@ export function PosAiMiniWidget({
             )}
           </div>
         </div>
-      )}
+  );
+
+  if (variant === "topbar") {
+    return (
+      <div className="relative print:hidden no-print shrink-0">
+        {triggerButton}
+        {open && (
+          <>
+            <div
+              className="fixed inset-0 z-[80]"
+              onClick={() => setOpen(false)}
+              aria-hidden="true"
+            />
+            <div
+              className={`fixed top-16 sm:top-[6.25rem] ${
+                isEn ? "right-3 sm:right-4" : "left-3 sm:left-4"
+              } z-[85]`}
+            >
+              {drawerContent}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`print:hidden no-print fixed bottom-3 left-3 ${open ? "z-[85]" : "z-30"}`}>
+      {!open ? triggerButton : drawerContent}
     </div>
   );
 }

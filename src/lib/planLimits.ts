@@ -128,6 +128,7 @@ export function isPlanFeatureEnabled(
   if (overrideValid && restaurant.featureOverrides) {
     const ff = restaurant.featureOverrides as Record<string, unknown>;
     if (typeof ff[feature] === "boolean") return ff[feature] as boolean;
+    if (feature === "queueScreen" && typeof ff.queue === "boolean") return ff.queue;
     if ((feature === "aiMenuImport" || feature === "aiAssistant" || feature === "aiImageGen") && typeof ff.ai === "boolean") return ff.ai;
     if (feature === "customReceiptBranding" && typeof ff.receipt === "boolean") return ff.receipt;
     if (feature === "couponsPromos" && typeof ff.promos === "boolean") return ff.promos;

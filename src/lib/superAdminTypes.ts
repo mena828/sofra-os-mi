@@ -24,6 +24,12 @@ export interface PlanFeatureFlags {
   hospitalityGuard: boolean;
   strictCancelOtp: boolean;
   shiftZReport: boolean;
+  // Wave 15 (v2.1.0) feature-gate sync
+  hourlyRooms: boolean;
+  pdfExport: boolean;
+  terminalPairing: boolean;
+  deliveryMap: boolean;
+  tableSessionLock: boolean;
 }
 
 export type PlanFeatureKey = keyof PlanFeatureFlags;
@@ -54,6 +60,11 @@ export const PLAN_FEATURE_CATALOG: Array<{
   { key: "customReceiptBranding", labelAr: "تخصيص البون (لوجو + QR + مطبخ)", group: "التخصيص والتقارير" },
   { key: "noWatermark", labelAr: "إزالة علامة سُفرة المائية", group: "التخصيص والتقارير" },
   { key: "googleMapsReview", labelAr: "رابط تقييم خرائط جوجل", group: "التخصيص والتقارير" },
+  { key: "hourlyRooms", labelAr: "الغرف بالساعة والمؤقت الحي", group: "التشغيل والمبيعات" },
+  { key: "terminalPairing", labelAr: "ربط محطات الكاشير (/terminal)", group: "الحوكمة والأمان" },
+  { key: "deliveryMap", labelAr: "خريطة التوصيل المجانية (Leaflet/OSM)", group: "التشغيل والمبيعات" },
+  { key: "tableSessionLock", labelAr: "قفل جلسة الترابيزة برمز PIN", group: "الحوكمة والأمان" },
+  { key: "pdfExport", labelAr: "تصدير تقارير PDF الاحترافية", group: "التخصيص والتقارير" },
   { key: "csvJsonExport", labelAr: "تصدير البيانات والتقارير (CSV/JSON)", group: "التخصيص والتقارير" },
 ];
 
@@ -81,6 +92,11 @@ export const DEFAULT_PLAN_FEATURE_FLAGS: Record<PlanTier, PlanFeatureFlags> = {
     hospitalityGuard: false,
     strictCancelOtp: false,
     shiftZReport: true,
+    hourlyRooms: false,
+    pdfExport: false,
+    terminalPairing: false,
+    deliveryMap: true,
+    tableSessionLock: true,
   },
   growth: {
     qrMenu: true,
@@ -105,6 +121,11 @@ export const DEFAULT_PLAN_FEATURE_FLAGS: Record<PlanTier, PlanFeatureFlags> = {
     hospitalityGuard: true,
     strictCancelOtp: false,
     shiftZReport: true,
+    hourlyRooms: true,
+    pdfExport: true,
+    terminalPairing: true,
+    deliveryMap: true,
+    tableSessionLock: true,
   },
   business: {
     qrMenu: true,
@@ -129,6 +150,11 @@ export const DEFAULT_PLAN_FEATURE_FLAGS: Record<PlanTier, PlanFeatureFlags> = {
     hospitalityGuard: true,
     strictCancelOtp: true,
     shiftZReport: true,
+    hourlyRooms: true,
+    pdfExport: true,
+    terminalPairing: true,
+    deliveryMap: true,
+    tableSessionLock: true,
   },
 };
 
@@ -189,9 +215,9 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
     featureFlags: DEFAULT_PLAN_FEATURE_FLAGS.free,
     features: [
       "منيو QR 3D (حتى 15 صنف و3 ترابيزات) + 3 قوالب وخطين عربيين",
-      "كاشير سحابي (POS) والطلب السريع (F2) بالوضع الأوفلاين",
-      "البون الحراري الأساسي + إيقاف الدليفري وقت الذروة + مناطق التوصيل اليدوية",
-      "حماية الصالة بالـ GPS + نداء الويتر وتقييم الطلبات + تقارير Z-Report",
+      "كاشير سحابي (POS) والطلب السريع (F2) بالوضع الأوفلاين + تقفيل الوردية والمصروفات و Z-Report",
+      "خريطة التوصيل المجانية (Leaflet/OSM) + إيقاف الدليفري وقت الذروة ومناطق التوصيل",
+      "قفل جلسة الترابيزة برمز PIN + حماية GPS + نداء الويتر وتقييم الطلبات",
       "استيراد المنيو بنسخ برومبت Gemini + ضغط تلقائي للصور بدون عمولة",
       "توثيق فوري بحساب Google (بدون OTP) + استرداد كلمة المرور",
     ],
@@ -214,11 +240,11 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
     featureFlags: DEFAULT_PLAN_FEATURE_FLAGS.growth,
     features: [
       "كل مميزات Starter + أصناف غير محدودة وحتى 12 ترابيزة QR",
-      "الـ 4 خطوط العربية + تعديل الأصناف وترتيب الأقسام + رفع صور المنيو بالـ AI مباشرة",
-      "مصمم البون الحراري الاحترافي (لوجو + QR + بون مطبخ تلقائي بدون أسعار)",
-      "المساعد الذكي «سُفرة AI» + إشعارات الموبايل اللحظية (Web Push) + كوبونات الخصم",
-      "تتبع ووسم إعادة الطباعة + حارس تحويل الضيافة + تصدير التقارير (CSV/JSON)",
-      "الدفع كاش وإنستاباي + OTP للدليفري + هدية الفاتورة وإذن الكاشير",
+      "الغرف بالساعة والمؤقت الحي (كافيهات / مساحات عمل / بلايستيشن)",
+      "ربط محطات الكاشير (/terminal) بكود مؤقت + تقسيم ودمج الفواتير",
+      "تقارير PDF الاحترافية + تصدير البيانات (CSV/JSON) + مصمم البون الحراري",
+      "المساعد الذكي «سُفرة AI» + إشعارات Web Push + كوبونات الخصم + رفع صور بالـ AI",
+      "تتبع إعادة الطباعة + حارس الضيافة + الدفع إنستاباي + OTP للدليفري",
     ],
   },
   business: {
@@ -242,8 +268,8 @@ export const DEFAULT_PLATFORM_PLANS: PlatformPlansMap = {
       "ترابيزات QR غير محدودة ∞ + تبديل الفروع من الهيدر بضغطة واحدة",
       "شاشة المطبخ التفاعلية المباشرة (KDS) بكود PIN ومؤقت التأخير",
       "شاشة انتظار العملاء (Queue TV) للمناداة على الأرقام الجاهزة",
-      "كود الإلغاء الصارم (4 أرقام) + حوكمة الوردية الكاملة + كل مميزات سُفرة PRO",
-      "أولوية الدعم الفني المباشر وتحديثات المنصة اللحظية",
+      "الغرف بالساعة + ربط المحطات (/terminal) + تقارير PDF + كود الإلغاء الصارم (4 أرقام)",
+      "حوكمة الوردية والمصروفات و Z-Report + كل مميزات سُفرة PRO وأولوية الدعم الفني",
     ],
   },
 };

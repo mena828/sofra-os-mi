@@ -10,6 +10,8 @@ import { LivePulseDot } from "@/components/LivePulseDot";
 import { VersionBadge } from "@/components/VersionBadge";
 import { isPlanFeatureEnabled } from "@/lib/planLimits";
 import { PlatformPlansMap } from "@/lib/superAdminTypes";
+import { UiPrefsToggles } from "@/components/UiPrefsToggles";
+import { useUiPrefs } from "@/lib/uiPrefs";
 import {
   ArrowRight,
   Clock,
@@ -22,6 +24,7 @@ import {
   Maximize2,
   Minimize2,
   Megaphone,
+  Settings,
 } from "lucide-react";
 
 export default function QueueScreenPage() {
@@ -34,6 +37,8 @@ export default function QueueScreenPage() {
 
 function QueueInner() {
   const { restaurant, orders } = useSofra();
+  const { theme, lang, isEn, toggleTheme, toggleLang } = useUiPrefs();
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap | null>(null);
   const [soundOn, setSoundOn] = useState(true);
 
@@ -199,10 +204,14 @@ function QueueInner() {
             <SofraBrandLogo className="h-10 w-10 sm:h-11 sm:w-11 shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm sm:text-xl font-black text-white truncate">
-                {restaurant.nameAr} — شاشة نداء العملاء
+                {isEn
+                  ? `${restaurant.nameEn || restaurant.nameAr} — Queue Display`
+                  : `${restaurant.nameAr} — شاشة نداء العملاء`}
               </h1>
               <p className="text-[11px] text-zinc-400 truncate">
-                تابع رقم طلبك وتوجّه للاستلام فور ظهوره في القائمة الخضراء
+                {isEn
+                  ? "Follow your order number and head to pickup when it turns green"
+                  : "تابع رقم طلبك وتوجّه للاستلام فور ظهوره في القائمة الخضراء"}
               </p>
             </div>
           </div>
@@ -249,7 +258,38 @@ function QueueInner() {
               <LivePulseDot size="sm" />
               <span>مباشر</span>
             </div>
-            <PwaInstallButton label="تثبيت الشاشة" />
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setSettingsMenuOpen((v) => !v)}
+                aria-expanded={settingsMenuOpen}
+                aria-label={isEn ? "Display settings" : "إعدادات العرض"}
+                title={isEn ? "Display settings (Theme & Language)" : "إعدادات العرض (المظهر واللغة)"}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white transition"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+              {settingsMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setSettingsMenuOpen(false)} aria-hidden="true" />
+                  <div
+                    className={`absolute ${isEn ? "right-0" : "left-0"} top-full mt-2 w-52 rounded-2xl border border-white/15 bg-[#111520] p-2.5 shadow-2xl z-50 space-y-2`}
+                  >
+                    <p className="text-[10px] font-bold text-zinc-400 px-1">
+                      {isEn ? "Display Preferences" : "تفضيلات الشاشة"}
+                    </p>
+                    <UiPrefsToggles
+                      theme={theme}
+                      lang={lang}
+                      onToggleTheme={toggleTheme}
+                      onToggleLang={toggleLang}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <PwaInstallButton label={isEn ? "Install Display" : "تثبيت الشاشة"} />
             <StaffLogoutButton isDemoMode={isDemoMode} />
           </div>
         </header>

@@ -57,6 +57,9 @@ interface PosQuickOrderModalProps {
   isManagerUnlocked?: boolean;
   onOpenPrinterModal: () => void;
   onOpenOccupiedTable?: (tableNumber: number) => void;
+  preselectedTable?: number | null;
+  onClearPreselectedTable?: () => void;
+  lang?: "ar" | "en";
   onSubmitOrder: (
     orderInput: Omit<Order, "id" | "orderNumber" | "createdAt">,
     shouldPrint: boolean
@@ -78,8 +81,12 @@ export function PosQuickOrderModal({
   isManagerUnlocked = false,
   onOpenPrinterModal,
   onOpenOccupiedTable,
+  preselectedTable = null,
+  onClearPreselectedTable,
+  lang = "ar",
   onSubmitOrder,
 }: PosQuickOrderModalProps) {
+  const isEn = lang === "en";
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -217,6 +224,31 @@ export function PosQuickOrderModal({
     const pct = subtotal > 0 ? (discountAmount / subtotal) * 100 : 0;
     return restaurant.cancelMode === "strict_otp" || pct > 15 || discountAmount > 100;
   }, [discountAmount, subtotal, isManagerUnlocked, isDemoMode, restaurant.cancelMode]);
+
+  // Pre-select occupied table when coming from "➕ إضافة أصناف للطاولة"
+  useEffect(() => {
+    if (!preselectedTable || preselectedTable <= 0) return;
+    setOrderType("dine-in");
+    setTableNumber(preselectedTable);
+    setMobilePane("menu");
+    const t = setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 80);
+    return () => clearTimeout(t);
+  }, [preselectedTable]);
+
+  // Listen for global F9 confirm/print shortcut from /pos
+  useEffect(() => {
+    if (!open && !inlineMode) return;
+    const onConfirmShortcut = () => {
+      if (cart.length > 0 && !submitting && !hasUnavailableInCart) {
+        void handleConfirm(isPrinterReady && !isDemoMode);
+      }
+    };
+    window.addEventListener("sofra:pos-confirm-shortcut", onConfirmShortcut);
+    return () => window.removeEventListener("sofra:pos-confirm-shortcut", onConfirmShortcut);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, inlineMode, cart.length, submitting, hasUnavailableInCart, isPrinterReady, isDemoMode]);
 
   // Auto-focus search on open
   useEffect(() => {
@@ -488,6 +520,29 @@ export function PosQuickOrderModal({
           </div>
         )}
 
+        {/* Pre-selected Table Add-on Banner */}
+        {preselectedTable && orderType === "dine-in" && tableNumber === preselectedTable && (
+          <div className="px-3.5 sm:px-4 py-2 bg-sky-500/15 border-b border-sky-400/35 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <span className="font-black text-sky-200 flex items-center gap-1.5">
+              <Utensils className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+              <span>
+                {isEn
+                  ? `Adding items to: Dine-in • Table ${preselectedTable}`
+                  : `إضافة أصناف لـ: صالة • ترابيزة ${preselectedTable}`}
+              </span>
+            </span>
+            {onClearPreselectedTable && (
+              <button
+                type="button"
+                onClick={onClearPreselectedTable}
+                className="rounded-lg border border-sky-300/35 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-sky-200 hover:bg-white/10"
+              >
+                {isEn ? "Dismiss" : "إلغاء التحديد"}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Confirm close banner if cart non-empty */}
         {confirmCloseOpen && (
           <div className="px-4 py-2.5 bg-amber-500/15 border-b border-amber-400/35 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
@@ -557,10 +612,11 @@ export function PosQuickOrderModal({
                 <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-400" />
                 <input
                   ref={searchInputRef}
+                  data-pos-search-input="1"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ابحث بالعربي أو الإنجليزي..."
+                  placeholder={isEn ? "Search Arabic or English... (Ctrl+K)" : "ابحث بالعربي أو الإنجليزي... (Ctrl+K)"}
                   className="w-full min-h-[44px] rounded-xl border border-emerald-500/25 bg-zinc-950/90 pr-10 pl-9 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
                 />
                 {searchQuery && (
