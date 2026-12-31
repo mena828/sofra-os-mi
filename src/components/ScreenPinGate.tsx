@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSofra } from "@/lib/store";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { NumericPinKeypad } from "@/components/NumericPinKeypad";
+import { OwnerMonitorRibbon } from "@/components/OwnerMonitorRibbon";
 import {
   JUST_LOGGED_IN_KEY,
   PostLoginInstallBanner,
@@ -171,6 +172,11 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   if (!requiresPin || unlocked) {
     return (
       <>
+        <OwnerMonitorRibbon
+          isPairedTerminal={isPairedForThisDevice}
+          isPinAccess={requiresPin}
+          isDemoMode={isDemoMode}
+        />
         {children}
         <PostLoginInstallBanner />
       </>
