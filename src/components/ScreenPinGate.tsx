@@ -29,7 +29,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const urlDemo = searchParams.get("demo") === "1";
   const { restaurant, remoteSynced, isAuthenticated } = useSofra();
   const effectiveSlug = urlSlug || restaurant.slug;
-  const isDemoMode = urlDemo || urlSlug === "nile-grill" || Boolean(restaurant.is_demo);
+  const isDemoMode = urlDemo || urlSlug === "nile-grill";
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState<string | null>(null);
