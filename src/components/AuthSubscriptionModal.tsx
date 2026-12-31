@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { useSofra } from "@/lib/store";
+import { useSofra, rotateDeviceSessionId } from "@/lib/store";
 import { JUST_LOGGED_IN_KEY, writeStaffLock } from "@/components/PwaInstallButton";
 import { clearLastGuestMenu } from "@/lib/guestMenuGuard";
 import { uploadCompressedImage } from "@/lib/imageCompress";
@@ -271,6 +271,7 @@ export function AuthSubscriptionModal({
         const data = await res.json();
         if (res.ok && data.ok && data.state) {
           clearLastGuestMenu();
+          rotateDeviceSessionId();
           switchRestaurantState(data.state);
           try {
             writeStaffLock(null);
@@ -618,6 +619,7 @@ export function AuthSubscriptionModal({
           setFormError(data.error || "البريد الإلكتروني أو كلمة المرور غير صحيحة");
           return;
         }
+        rotateDeviceSessionId();
         switchRestaurantState(data.state);
         try {
           writeStaffLock(null);

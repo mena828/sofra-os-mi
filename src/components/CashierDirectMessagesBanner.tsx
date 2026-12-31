@@ -93,12 +93,13 @@ export function CashierDirectMessagesBanner({
               type="button"
               onClick={() => {
                 try {
+                  localStorage.removeItem("sofra_device_session_id");
                   sessionStorage.removeItem(`sofra_pin_ok_${restaurant.slug}`);
                   localStorage.removeItem(`sofra_pin_ok_${restaurant.slug}`);
                 } catch {
                   // ignore
                 }
-                window.location.href = "/auth";
+                window.location.href = "/login";
               }}
               className="w-full rounded-xl bg-amber-400 py-3 text-xs font-black text-zinc-950 hover:brightness-110"
             >

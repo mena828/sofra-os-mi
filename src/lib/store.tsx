@@ -435,14 +435,23 @@ export function playNotificationChime(type: "order" | "waiter" | "ready" = "orde
   }
 }
 
+export function rotateDeviceSessionId(): string {
+  if (typeof window === "undefined") return "ssr";
+  const created = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    localStorage.setItem("sofra_device_session_id", created);
+  } catch {
+    // ignore
+  }
+  return created;
+}
+
 function getOrCreateDeviceSessionId(): string {
   if (typeof window === "undefined") return "ssr";
   try {
     const existing = localStorage.getItem("sofra_device_session_id");
     if (existing) return existing;
-    const created = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    localStorage.setItem("sofra_device_session_id", created);
-    return created;
+    return rotateDeviceSessionId();
   } catch {
     return `dev-${Date.now().toString(36)}`;
   }
@@ -2250,6 +2259,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
+    setSessionRevokedNotice(null);
     lastLocalWriteAtRef.current = Date.now();
     setState(nextState);
   }, []);

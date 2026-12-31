@@ -1,8 +1,8 @@
 {
-  "version": "1.9.1",
-  "sha": "4c26a04",
-  "commitCount": 211,
+  "version": "1.9.2",
+  "sha": "cb43ec8",
+  "commitCount": 213,
   "firstCommitDate": "2026-12-23",
-  "lastCommitDate": "2026-12-26",
-  "builtAt": "2026-12-31T08:41:47.878Z"
+  "lastCommitDate": "2026-12-31",
+  "builtAt": "2026-12-31T09:08:12.825Z"
 }
