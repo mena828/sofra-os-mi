@@ -1560,7 +1560,7 @@ export default function LandingPage() {
             <div className="space-y-4 text-center lg:text-start flex-1">
               {/* Brand Lockup Pill */}
               <div className="inline-flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2 leading-none">
-                <span className="flex items-center justify-center shrink-0">
+                <span className="flex items-center justify-center shrink-0 -translate-y-[2.5px]">
                   <SofraBrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
                 </span>
                 {isAr ? (
@@ -1649,7 +1649,11 @@ export default function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t border-white/10 pt-8 pb-24 sm:pb-10 text-center text-xs text-zinc-500">
-        <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div
+          className={`mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4 ${
+            isAr ? "sm:pl-24" : "sm:pr-24"
+          }`}
+        >
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <button
               type="button"
@@ -1657,7 +1661,7 @@ export default function LandingPage() {
               className="flex items-center gap-2 hover:opacity-90 transition cursor-pointer shrink-0 leading-none"
               aria-label={isAr ? "العودة لأعلى الصفحة" : "Back to top"}
             >
-              <span className="flex items-center justify-center shrink-0">
+              <span className="flex items-center justify-center shrink-0 -translate-y-[2.5px]">
                 <SofraBrandLogo className="h-7 w-7" />
               </span>
               {isAr ? (

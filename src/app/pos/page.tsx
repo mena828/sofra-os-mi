@@ -322,7 +322,28 @@ function CloudPOSInner() {
   const [printCopyNumber, setPrintCopyNumber] = useState<number>(1);
   const [rawbtLocalStatus, setRawbtLocalStatus] = useState<string | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const mobileToolsRef = useRef<HTMLDivElement | null>(null);
   const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileToolsOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (mobileToolsRef.current && !mobileToolsRef.current.contains(e.target as Node)) {
+        setMobileToolsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileToolsOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileToolsOpen]);
 
   useEffect(() => {
     if (!desktopToolsOpen) return;
@@ -1336,7 +1357,7 @@ function CloudPOSInner() {
         }`}
       >
         {/* Compact Enterprise POS Top Bar (Calmer matte surface for 12h shifts) */}
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#11141B]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5">
+        <header className={`sticky top-0 border-b border-white/10 bg-[#11141B]/95 backdrop-blur-xl px-3 sm:px-4 py-2 sm:py-2.5 ${mobileToolsOpen || desktopToolsOpen ? "z-[80]" : "z-30"}`}>
           <div className="mx-auto max-w-[1440px]">
             {/* Row 1: Brand, Shift & Status Bar */}
             <div className="flex items-center justify-between gap-2 sm:gap-3">
@@ -1499,9 +1520,10 @@ function CloudPOSInner() {
                   onClick={() => setPrinterModalOpen(true)}
                   compact
                 />
-                <div className="relative">
+                <div ref={mobileToolsRef} className="relative">
                   <button
                     type="button"
+                    aria-expanded={mobileToolsOpen}
                     onClick={() => setMobileToolsOpen((v) => !v)}
                     className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10 transition"
                     aria-label="أدوات الكاشير"
@@ -1509,16 +1531,10 @@ function CloudPOSInner() {
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
                   {mobileToolsOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-40"
-                        onClick={() => setMobileToolsOpen(false)}
-                        aria-hidden="true"
-                      />
-                      <div
-                        className="absolute left-0 top-full mt-2 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520]/95 backdrop-blur-xl p-2 shadow-2xl z-50 space-y-1 text-xs"
-                        onClick={() => setMobileToolsOpen(false)}
-                      >
+                    <div
+                      className="absolute left-0 top-full mt-2 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#0E121B] p-2 shadow-2xl z-[80] space-y-1 text-xs"
+                      onClick={() => setMobileToolsOpen(false)}
+                    >
                       <Link
                         href="/"
                         className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-zinc-200 hover:bg-white/5 font-bold"
@@ -1580,8 +1596,7 @@ function CloudPOSInner() {
                         <Bike className="h-3.5 w-3.5" />
                         <span>{restaurant.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً"}</span>
                       </button>
-                      </div>
-                    </>
+                    </div>
                   )}
                 </div>
               </div>
