@@ -836,22 +836,8 @@ function CustomerMenuPage() {
 
         {/* Top Bar Controls */}
         <div className="absolute top-3 inset-x-0">
-          <div className="mx-auto max-w-3xl px-4 flex items-center justify-between">
-          <Link
-            href="/"
-            className="flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-white border border-white/15 hover:bg-black/70"
-          >
-            <ArrowRight className="h-3.5 w-3.5" />
-            {isAr ? "الرئيسية" : "Home"}
-          </Link>
+          <div className="mx-auto max-w-3xl px-4 flex items-center justify-end">
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsAiOpen(true)}
-              className="flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-zinc-950 shadow-lg"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {isAr ? "اسأل الشيف AI" : "AI Chef"}
-            </button>
             <button
               onClick={() => setLang(isAr ? "en" : "ar")}
               className="flex items-center gap-1 rounded-full bg-black/50 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-white border border-white/15"
@@ -1535,11 +1521,16 @@ function CustomerMenuPage() {
 
       {/* Subtle Footer with inline VersionBadge (always above sticky bottom bar) */}
       <footer className="print:hidden no-print mx-auto max-w-3xl px-4 pt-6 pb-24 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
-        {restaurant.plan === "free" && (
-          <>
+        {(restaurant.plan === "free" || isDemoMode) && (
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 hover:text-amber-300 transition"
+          >
             <img src="/images/logo.jpg" alt="SofraOS" className="h-5 w-5 rounded object-cover" />
-            <span>مدعوم من سُفرة | SofraOS</span>
-          </>
+            <span>تم إنشاء المنيو بواسطة سُفرة</span>
+          </a>
         )}
         <VersionBadge inline />
       </footer>
@@ -1611,7 +1602,7 @@ function CustomerMenuPage() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {orderType === "dine-in" && (
+            {orderType === "dine-in" && !isRestaurantClosedNow && (
               <button
                 onClick={() => setIsWaiterOpen(true)}
                 className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"

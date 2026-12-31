@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSofra, playNotificationChime } from "@/lib/store";
 import { verifyManagerPin } from "@/lib/pinSecurity";
+import { getOrderTypeMeta } from "@/lib/routeUrls";
 import { Order, ExpenseCategory, ShiftHandoverRecord } from "@/lib/types";
 import {
   buildWhatsAppUrl,
@@ -212,6 +213,15 @@ function CloudPOSInner() {
   const [rawbtLocalStatus, setRawbtLocalStatus] = useState<string | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!desktopToolsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDesktopToolsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [desktopToolsOpen]);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [editNotesModalOpen, setEditNotesModalOpen] = useState(false);
   const [editNotesDraft, setEditNotesDraft] = useState("");
@@ -546,12 +556,13 @@ function CloudPOSInner() {
       if (soundEnabled) playNotificationChime("order");
       const newest = orders[0];
       if (newest) {
+        const meta = getOrderTypeMeta(newest.type);
         setSelectedOrderId(newest.id);
-        setChannelFilter(newest.type === "dine-in" ? "dine-in" : "delivery");
+        setChannelFilter(meta.type);
         setNewOrderAlert(
           newest.type === "dine-in"
             ? `🔔 أوردر صالة جديد #${newest.orderNumber} — ترابيزة ${newest.tableNumber || "-"}`
-            : `🛵 أوردر دليفري جديد #${newest.orderNumber} — ${newest.customerName || "عميل أونلاين"}`
+            : `${meta.icon} أوردر ${meta.labelAr} جديد #${newest.orderNumber} — ${newest.customerName || "عميل أونلاين"}`
         );
         setTimeout(() => setNewOrderAlert(null), 5000);
         if (skipNextAutoPrintRef.current) {
@@ -1579,7 +1590,7 @@ function CloudPOSInner() {
                             const rows = orders.map((o) => [
                               `#${o.orderNumber}`,
                               new Date(o.createdAt).toLocaleString("ar-EG"),
-                              o.type === "dine-in" ? `صالة ${o.tableNumber || ""}` : "دليفري",
+                              o.type === "dine-in" ? `صالة ${o.tableNumber || ""}` : getOrderTypeMeta(o.type).labelAr,
                               o.status,
                               o.customerName || "-",
                               o.customerPhone || "-",
@@ -2044,10 +2055,15 @@ function CloudPOSInner() {
                                   <Utensils className="h-3.5 w-3.5 text-amber-400" />
                                   صالة • ترابيزة {order.tableNumber}
                                 </>
+                              ) : order.type === "takeaway" ? (
+                                <>
+                                  <ShoppingBag className="h-3.5 w-3.5 text-emerald-400" />
+                                  {getOrderTypeMeta("takeaway").labelAr} • {order.customerName || "استلام"}
+                                </>
                               ) : (
                                 <>
                                   <Bike className="h-3.5 w-3.5 text-sky-400" />
-                                  دليفري • {order.customerName || "عميل"}
+                                  {getOrderTypeMeta("delivery").labelAr} • {order.customerName || "عميل"}
                                 </>
                               )}
                             </span>
@@ -2145,7 +2161,9 @@ function CloudPOSInner() {
                       <span>
                         {selectedOrder.type === "dine-in"
                           ? `صالة — ترابيزة ${selectedOrder.tableNumber}`
-                          : `دليفري — ${selectedOrder.deliveryZone || ""}`}
+                          : selectedOrder.type === "takeaway"
+                          ? `${getOrderTypeMeta("takeaway").labelAr} — ${selectedOrder.customerName || "استلام من المطعم"}`
+                          : `${getOrderTypeMeta("delivery").labelAr} — ${selectedOrder.deliveryZone || ""}`}
                       </span>
                       <span>•</span>
                       <span className="font-mono text-zinc-300">

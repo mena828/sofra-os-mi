@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
 import { SofraWordmark, SofraBrandLogo } from "@/components/SofraWordmark";
+import { buildScreenUrl } from "@/lib/routeUrls";
 import { VersionBadge } from "@/components/VersionBadge";
 import { LastGuestMenuEntry, readLastGuestMenu } from "@/lib/guestMenuGuard";
 import { subscribeRealtimeConfig } from "@/lib/realtimeBus";
@@ -61,11 +62,6 @@ export default function LandingPage() {
   const [commissionRate, setCommissionRate] = useState(25);
   const [activeSimTab, setActiveSimTab] = useState<"menu" | "pos" | "kds">("pos");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  const [authModal, setAuthModal] = useState<{
-    open: boolean;
-    mode: "login" | "register";
-    plan: PlanTier;
-  }>({ open: false, mode: "register", plan: "growth" });
   const [standaloneLoggedOut, setStandaloneLoggedOut] = useState(false);
 
   useEffect(() => {
@@ -79,18 +75,11 @@ export default function LandingPage() {
     }
     const syncActiveBanner = () => {
       try {
-        const adminActive = sessionStorage.getItem("sofra_admin_active") === "1";
         const activeSlug = localStorage.getItem("sofra_active_slug");
         const sessionRole = localStorage.getItem("sofra_session_role");
         const isRealRestaurantSession = Boolean(activeSlug && activeSlug !== "nile-grill");
 
-        if (adminActive) {
-          setActiveSessionLink({
-            href: "/admin",
-            labelAr: "أنت مسجل الدخول — لوحة المطور",
-            labelEn: "Signed in — Developer Admin",
-          });
-        } else if (isRealRestaurantSession) {
+        if (isRealRestaurantSession) {
           const targetRoute =
             sessionRole === "kitchen"
               ? "/kds"
@@ -150,11 +139,11 @@ export default function LandingPage() {
           billing?: "monthly" | "yearly";
         };
         if (draft.billing) setBillingCycle(draft.billing);
-        setAuthModal({
-          open: true,
-          mode: draft.mode || "register",
-          plan: draft.plan || "growth",
-        });
+        const targetPath =
+          draft.mode === "login"
+            ? "/login"
+            : `/signup?plan=${draft.plan || "growth"}&billing=${draft.billing || "monthly"}`;
+        router.push(targetPath);
       }
     } catch {
       // ignore
@@ -162,11 +151,11 @@ export default function LandingPage() {
 
     const handleOpenAuth = (ev: Event) => {
       const detail = (ev as CustomEvent<{ mode?: "login" | "register"; plan?: PlanTier }>).detail;
-      setAuthModal({
-        open: true,
-        mode: detail?.mode || "register",
-        plan: detail?.plan || "growth",
-      });
+      const targetPath =
+        detail?.mode === "login"
+          ? "/login"
+          : `/signup?plan=${detail?.plan || "growth"}`;
+      router.push(targetPath);
     };
     window.addEventListener("sofra:open-auth", handleOpenAuth);
 
@@ -209,6 +198,7 @@ export default function LandingPage() {
     };
   }, []);
   const [btnPos, setBtnPos] = useState({ x: 50, y: 50 });
+  const router = useRouter();
   const [btnHovered, setBtnHovered] = useState(false);
 
   const isAr = lang === "ar";
@@ -259,14 +249,14 @@ export default function LandingPage() {
           <div className="space-y-2.5">
             <button
               type="button"
-              onClick={() => setAuthModal({ open: true, mode: "login", plan: "growth" })}
+              onClick={() => router.push("/login")}
               className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3.5 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
             >
               {isAr ? "تسجيل الدخول" : "Sign In"}
             </button>
             <button
               type="button"
-              onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
+              onClick={() => router.push("/signup?plan=free")}
               className="w-full rounded-2xl border border-white/15 bg-white/5 py-3 text-xs font-bold text-zinc-200 hover:bg-white/10 transition cursor-pointer"
             >
               {isAr ? "إنشاء حساب مطعم جديد" : "Create New Restaurant"}
@@ -286,13 +276,6 @@ export default function LandingPage() {
             </a>
           </div>
         </div>
-
-        <AuthSubscriptionModal
-          isOpen={authModal.open}
-          onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))}
-          initialMode={authModal.mode}
-          initialPlan={authModal.plan}
-        />
       </div>
     );
   }
@@ -407,18 +390,18 @@ export default function LandingPage() {
               <Globe className="h-3.5 w-3.5 text-amber-400" />
               <span>{isAr ? "EN" : "عربي"}</span>
             </button>
-            <button
-              onClick={() => setAuthModal({ open: true, mode: "login", plan: "growth" })}
+            <Link
+              href="/login"
               className="hidden sm:inline-flex rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition"
             >
               {isAr ? "دخول" : "Sign In"}
-            </button>
-            <button
-              onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
+            </Link>
+            <Link
+              href="/signup?plan=free"
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 sm:px-4 py-2 text-xs font-black text-zinc-950 shadow-[0_6px_18px_rgba(245,158,11,0.3)] hover:brightness-110 transition whitespace-nowrap"
             >
               {isAr ? "ابدأ مجاناً" : "Start Free"}
-            </button>
+            </Link>
           </div>
         </div>
       </header>
@@ -505,7 +488,7 @@ export default function LandingPage() {
                 {isAr ? "افتح المنيو التفاعلي الآن" : "Open Live Menu"}
               </Link>
               <Link
-                href="/pos?slug=nile-grill&demo=1"
+                href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })}
                 className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-bold text-white hover:bg-white/10 transition"
               >
                 <Monitor className="h-4 w-4 text-emerald-400" />
@@ -663,7 +646,7 @@ export default function LandingPage() {
                       </div>
                     </div>
                     <Link
-                      href="/pos?slug=nile-grill&demo=1"
+                      href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })}
                       className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 hover:text-zinc-950 transition"
                     >
                       افتح الكاشير
@@ -745,7 +728,7 @@ export default function LandingPage() {
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Link
-                  href="/pos?slug=nile-grill&demo=1"
+                  href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })}
                   className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 hover:brightness-110 transition"
                 >
                   افتح شاشة الكاشير الآن
@@ -819,7 +802,7 @@ export default function LandingPage() {
 
             {/* 2. Cloud POS Card (2 cols) */}
             <Link
-              href="/pos?slug=nile-grill&demo=1"
+              href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })}
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -850,7 +833,7 @@ export default function LandingPage() {
 
             {/* 3. Owner Dashboard Card (2 cols) */}
             <Link
-              href="/dashboard?slug=nile-grill&demo=1"
+              href={buildScreenUrl("/dashboard", { slug: "nile-grill", demo: true })}
               className="lg:col-span-2 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -883,7 +866,7 @@ export default function LandingPage() {
 
             {/* 4. KDS Card (3 cols) */}
             <Link
-              href="/kds?slug=nile-grill&demo=1"
+              href={buildScreenUrl("/kds", { slug: "nile-grill", demo: true })}
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -919,7 +902,7 @@ export default function LandingPage() {
 
             {/* 5. Queue Display Card (3 cols) */}
             <Link
-              href="/queue?slug=nile-grill&demo=1"
+              href={buildScreenUrl("/queue", { slug: "nile-grill", demo: true })}
               className="lg:col-span-3 group glass-card-3d rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1059,14 +1042,7 @@ export default function LandingPage() {
                 : "Modern Dark, Classic Clean, or Street Fast Food controlled live from Owner Dashboard.",
             },
             {
-              icon: (
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center justify-center w-full h-full rounded-xl hover:bg-emerald-500/15 transition"
-                >
-                  <Printer className="h-6 w-6 text-emerald-400" />
-                </Link>
-              ),
+              icon: <Printer className="h-6 w-6 text-emerald-400" />,
               title: isAr ? "وضع الطابعة فقط (بدون شاشة مطبخ)" : "Printer-Only Kitchen Mode",
               desc: isAr
                 ? "يطبع بون عميل بالأسعار + بون مطبخ بدون أسعار وبخط ضخم للملاحظات تلقائياً على طابعة 80mm."
@@ -1268,7 +1244,7 @@ export default function LandingPage() {
               </ul>
             </div>
             <button
-              onClick={() => setAuthModal({ open: true, mode: "register", plan: "free" })}
+              onClick={() => router.push(`/signup?plan=free&billing=${billingCycle}`)}
               className="mt-8 block w-full rounded-2xl border border-white/15 bg-white/[0.06] py-3.5 text-center text-sm font-extrabold text-white hover:bg-white/15 transition"
             >
               {isAr ? "ابدأ مجاناً الآن" : "Start Free"}
@@ -1326,7 +1302,7 @@ export default function LandingPage() {
               </ul>
             </div>
             <button
-              onClick={() => setAuthModal({ open: true, mode: "register", plan: "growth" })}
+              onClick={() => router.push(`/signup?plan=growth&billing=${billingCycle}`)}
               className="mt-8 block w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-600 py-4 text-center text-sm font-black text-zinc-950 shadow-xl shadow-amber-500/25 hover:brightness-110 transition"
             >
               {isAr ? "اشترك في سُفرة PRO" : "Choose Sofra PRO"}
@@ -1380,7 +1356,7 @@ export default function LandingPage() {
               </ul>
             </div>
             <button
-              onClick={() => setAuthModal({ open: true, mode: "register", plan: "business" })}
+              onClick={() => router.push(`/signup?plan=business&billing=${billingCycle}`)}
               className="mt-8 block w-full rounded-2xl border border-emerald-400/40 bg-emerald-500/15 py-3.5 text-center text-sm font-extrabold text-emerald-300 hover:bg-emerald-500/25 transition"
             >
               {isAr ? "اشترك في سُفرة ULTRA" : "Choose Sofra ULTRA"}
@@ -1431,7 +1407,7 @@ export default function LandingPage() {
 
             <div className="w-full lg:w-auto flex flex-col items-center lg:items-stretch gap-3 shrink-0">
               <button
-                onClick={() => setAuthModal({ open: true, mode: "register", plan: "growth" })}
+                onClick={() => router.push(`/signup?plan=growth&billing=${billingCycle}`)}
                 onMouseEnter={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   setBtnPos({
@@ -1484,12 +1460,27 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="border-t border-white/10 pt-8 pb-24 sm:pb-10 text-center text-xs text-zinc-500">
         <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي.</p>
+          <div className="flex flex-col sm:flex-row items-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="inline-flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
+              aria-label={isAr ? "العودة لأعلى الصفحة" : "Back to top"}
+            >
+              <SofraBrandLogo className="h-7 w-7" />
+              {isAr ? (
+                <SofraWordmark className="text-[18px] -translate-y-[0.04em]" />
+              ) : (
+                <span className="font-agoka text-base text-[#E5B85B]">Sofra</span>
+              )}
+            </button>
+            <p>© 2026 سُفرة (SofraOS) — جميع الحقوق محفوظة. صُنع لمطاعم مصر والوطن العربي.</p>
+          </div>
           <div className="flex flex-wrap items-center justify-center gap-4 font-semibold text-zinc-400">
             <Link href="/m/nile-grill?table=4&demo=1" className="hover:text-amber-400 transition-colors">المنيو</Link>
-            <Link href="/pos?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">الكاشير</Link>
-            <Link href="/dashboard?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">لوحة المدير</Link>
-            <Link href="/kds?slug=nile-grill&demo=1" className="hover:text-amber-400 transition-colors">المطبخ</Link>
+            <Link href={buildScreenUrl("/pos", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">الكاشير</Link>
+            <Link href={buildScreenUrl("/dashboard", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">لوحة المدير</Link>
+            <Link href={buildScreenUrl("/kds", { slug: "nile-grill", demo: true })} className="hover:text-amber-400 transition-colors">المطبخ</Link>
             <Link href="/privacy" className="hover:text-amber-400 transition-colors">سياسة الخصوصية</Link>
             <Link href="/terms" className="hover:text-amber-400 transition-colors">الشروط والأحكام</Link>
             <VersionBadge inline />
@@ -1497,17 +1488,11 @@ export default function LandingPage() {
         </div>
       </footer>
 
-      {/* Frosted Glassmorphic Auth & Subscription Modal */}
-      <AuthSubscriptionModal
-        isOpen={authModal.open}
-        onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))}
-        initialMode={authModal.mode}
-        initialPlan={authModal.plan}
-        initialBilling={billingCycle}
-      />
-
       {/* Melor AI Floating Consultant */}
-      <MelorAiWidget />
+      <MelorAiWidget
+        orbBottomClass="bottom-20 sm:bottom-16"
+        windowBottomClass="bottom-36 sm:bottom-32"
+      />
     </div>
   );
 }

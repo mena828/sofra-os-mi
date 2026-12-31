@@ -25,8 +25,11 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requiresPin = searchParams.get("access") === "pin";
+  const urlSlug = searchParams.get("slug")?.trim().toLowerCase() || "";
+  const urlDemo = searchParams.get("demo") === "1";
   const { restaurant, remoteSynced, isAuthenticated } = useSofra();
-  const isDemoMode = restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo);
+  const effectiveSlug = urlSlug || restaurant.slug;
+  const isDemoMode = urlDemo || urlSlug === "nile-grill" || Boolean(restaurant.is_demo);
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,11 +45,17 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const demoFallbackPin = screenKey === "kds" ? "3344" : screenKey === "queue" ? "5566" : "1122";
   const rawPin = (restaurant.screenPins?.[screenKey] || "").trim();
   const expectedPin = isDemoMode ? rawPin || demoFallbackPin : rawPin;
-  const storageKey = `sofra_pin_session_${screenKey}`;
+  const storageKey = isDemoMode
+    ? `sofra_demo_pin_session_${screenKey}`
+    : `sofra_pin_session_${screenKey}`;
 
   // Restore saved PIN session if slug + PIN still match; auto-invalidate if owner changed PIN or slug
   useEffect(() => {
     if (!requiresPin) return;
+    if (urlSlug && restaurant.slug !== urlSlug && !isDemoMode) {
+      setUnlocked(false);
+      return;
+    }
     if (!isDemoMode && (!expectedPin || expectedPin === "202600")) {
       localStorage.removeItem(storageKey);
       setUnlocked(false);
@@ -59,9 +68,9 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
         return;
       }
       const parsed = JSON.parse(raw) as { slug?: string; pin?: string };
-      if (parsed.slug === restaurant.slug && parsed.pin === expectedPin) {
+      if (parsed.slug === effectiveSlug && parsed.pin === expectedPin) {
         setUnlocked(true);
-        writeStaffLock({ screen: screenKey, slug: restaurant.slug, isDemo: isDemoMode });
+        writeStaffLock({ screen: screenKey, slug: effectiveSlug, isDemo: isDemoMode });
       } else {
         localStorage.removeItem(storageKey);
         setUnlocked(false);
@@ -69,7 +78,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
     } catch {
       setUnlocked(false);
     }
-  }, [requiresPin, isDemoMode, storageKey, restaurant.slug, expectedPin]);
+  }, [requiresPin, isDemoMode, storageKey, effectiveSlug, urlSlug, restaurant.slug, expectedPin, screenKey]);
 
   if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin) {
     return (
@@ -84,7 +93,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
           </div>
           <div className="space-y-2.5 text-xs font-black">
             <Link
-              href="/dashboard"
+              href="/login"
               className="block w-full rounded-xl bg-amber-500 py-3 text-zinc-950 hover:brightness-110 transition"
             >
               تسجيل الدخول لحساب مطعمك
@@ -127,9 +136,9 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
       try {
         localStorage.setItem(
           storageKey,
-          JSON.stringify({ slug: restaurant.slug, pin: expectedPin })
+          JSON.stringify({ slug: effectiveSlug, pin: expectedPin })
         );
-        writeStaffLock({ screen: screenKey, slug: restaurant.slug, isDemo: isDemoMode });
+        writeStaffLock({ screen: screenKey, slug: effectiveSlug, isDemo: isDemoMode });
         sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
       } catch {
         // ignore

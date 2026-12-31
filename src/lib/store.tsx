@@ -474,7 +474,14 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined" ? window.location.pathname.match(/^\/m\/([^/]+)/) : null;
     const urlMenuSlug = pathSlugMatch ? decodeURIComponent(pathSlugMatch[1]).trim().toLowerCase() : "";
     const explicitUrlSlug = tenantParam || slugParam || demoParam || urlMenuSlug;
-    let activeSlug = explicitUrlSlug || DEFAULT_RESTAURANT.slug;
+    let savedActiveSlug = "";
+    try {
+      const s = localStorage.getItem("sofra_active_slug")?.trim().toLowerCase() || "";
+      if (s && s !== DEFAULT_RESTAURANT.slug) savedActiveSlug = s;
+    } catch {
+      // ignore
+    }
+    let activeSlug = explicitUrlSlug || savedActiveSlug;
     let localParsed: PersistedState | null = null;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -506,16 +513,22 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             menuItems: hydratedItems,
             staffAccounts: parsed.staffAccounts || DEFAULT_STAFF,
           };
-          if (!explicitUrlSlug) {
+          if (!explicitUrlSlug && hydratedRestaurant.slug !== DEFAULT_RESTAURANT.slug) {
             activeSlug = hydratedRestaurant.slug;
             setState(localParsed);
-          } else if (explicitUrlSlug === hydratedRestaurant.slug) {
+          } else if (explicitUrlSlug && explicitUrlSlug === hydratedRestaurant.slug) {
             setState(localParsed);
           }
         }
       }
     } catch {
       // Fallback to initial state
+    }
+
+    if (!activeSlug) {
+      setHydrated(true);
+      setRemoteSynced(true);
+      return;
     }
 
     if (activeSlug === DEFAULT_RESTAURANT.slug) {

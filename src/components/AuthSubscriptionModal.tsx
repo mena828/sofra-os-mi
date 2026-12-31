@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
 import { JUST_LOGGED_IN_KEY, writeStaffLock } from "@/components/PwaInstallButton";
-import { DEFAULT_STAFF } from "@/lib/seed";
 import { clearLastGuestMenu } from "@/lib/guestMenuGuard";
 import { uploadCompressedImage } from "@/lib/imageCompress";
 import {
@@ -148,29 +147,29 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: "login" | "register";
+  initialStep?: "form" | "forgot";
   initialPlan?: PlanTier;
   initialBilling?: "monthly" | "yearly";
+  fullPage?: boolean;
 }
 
 export function AuthSubscriptionModal({
   isOpen,
   onClose,
   initialMode = "register",
+  initialStep = "form",
   initialPlan = "growth",
   initialBilling = "monthly",
+  fullPage = false,
 }: Props) {
   const router = useRouter();
-  const pathname = usePathname() || "/";
-  const { restaurant, staffAccounts, createNewRestaurant, switchRestaurantState, toggleShift } = useSofra();
+  const { restaurant, createNewRestaurant, switchRestaurantState } = useSofra();
 
-  const [mode, setMode] = useState<"login" | "register" | "staff">(initialMode);
-  const [step, setStep] = useState<"form" | "otp" | "payment" | "forgot">("form");
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [step, setStep] = useState<"form" | "otp" | "payment" | "forgot">(initialStep);
   const [plan, setPlan] = useState<PlanTier>(initialPlan);
   const [platformPlans, setPlatformPlans] = useState<PlatformPlansMap>(DEFAULT_PLATFORM_PLANS);
   const [billing, setBilling] = useState<"monthly" | "yearly">(initialBilling);
-
-  const [staffUser, setStaffUser] = useState("");
-  const [staffPass, setStaffPass] = useState("");
 
   const [nameAr, setNameAr] = useState("");
   const [city, setCity] = useState(restaurant.city || "أسوان");
@@ -287,7 +286,7 @@ export function AuthSubscriptionModal({
             // ignore
           }
           onClose();
-          router.push("/dashboard");
+          router.replace("/dashboard");
           return;
         }
         if (res.status === 401) {
@@ -390,7 +389,7 @@ export function AuthSubscriptionModal({
       setMode(initialMode);
       setPlan(initialPlan);
       setBilling(initialBilling);
-      setStep("form");
+      setStep(initialStep);
       setPayError(null);
       setFormError(null);
       setOtpError(null);
@@ -644,73 +643,6 @@ export function AuthSubscriptionModal({
         setFormError("تعذر الاتصال بالسيرفر، حاول مرة أخرى");
       } finally {
         setLoginLoading(false);
-      }
-      return;
-    }
-
-    if (mode === "staff") {
-      const isDemoStaffContext =
-        pathname === "/" ||
-        restaurant.slug === "nile-grill" ||
-        Boolean(restaurant.is_demo);
-      if (!isDemoStaffContext && staffPass.trim() === "202600") {
-        setFormError("غير مسموح باستخدام الرمز التجريبي 202600 لمطعم حقيقي");
-        return;
-      }
-      const pool = isDemoStaffContext ? DEFAULT_STAFF : staffAccounts;
-      const found = pool.find(
-        (s) =>
-          s.active &&
-          s.username.toLowerCase() === staffUser.trim().toLowerCase() &&
-          s.password === staffPass.trim()
-      );
-      if (!found) {
-        setFormError(
-          isDemoStaffContext
-            ? "بيانات الموظف غير صحيحة أو الحساب موقوف (جرب: kareem / 1234 للكاشير أو chef / 1234 للمطبخ)"
-            : "بيانات الموظف غير صحيحة أو الحساب موقوف"
-        );
-        return;
-      }
-      if (found.role === "cashier") {
-        toggleShift(1000, found.name);
-      }
-      if (!isDemoStaffContext) {
-        try {
-          localStorage.setItem("sofra_session_role", found.role);
-        } catch {
-          // ignore
-        }
-      }
-      try {
-        sessionStorage.setItem(JUST_LOGGED_IN_KEY, "1");
-      } catch {
-        // ignore
-      }
-      if (found.role === "kitchen" || found.role === "cashier") {
-        writeStaffLock({
-          screen: found.role === "kitchen" ? "kds" : "pos",
-          slug: isDemoStaffContext ? "nile-grill" : restaurant.slug,
-          isDemo: isDemoStaffContext,
-        });
-      } else {
-        writeStaffLock(null);
-      }
-      onClose();
-      const targetQuery = isDemoStaffContext
-        ? "?slug=nile-grill&demo=1"
-        : `?slug=${encodeURIComponent(restaurant.slug)}`;
-      if (found.role === "kitchen") {
-        router.push(`/kds${targetQuery}`);
-      } else if (found.role === "manager") {
-        try {
-          sessionStorage.setItem("sofra_welcome_intro", "1");
-        } catch {
-          // ignore
-        }
-        router.push(`/dashboard${targetQuery}`);
-      } else {
-        router.push(`/pos${targetQuery}`);
       }
       return;
     }
@@ -1139,7 +1071,7 @@ export function AuthSubscriptionModal({
         // ignore
       }
       onClose();
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } finally {
       setPaySubmitting(false);
     }
@@ -1152,8 +1084,12 @@ export function AuthSubscriptionModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4"
-          onClick={onClose}
+          className={
+            fullPage
+              ? "min-h-screen w-full flex items-center justify-center bg-[#070709] p-3 sm:p-6"
+              : "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4"
+          }
+          onClick={fullPage ? undefined : onClose}
         >
           <motion.div
             initial={{ scale: 0.94, y: 16, opacity: 0 }}
@@ -1163,7 +1099,9 @@ export function AuthSubscriptionModal({
             onClick={(e) => e.stopPropagation()}
             className={`no-scrollbar relative w-full ${
               mode === "register" ? "max-w-xl" : "max-w-lg"
-            } max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 px-4 sm:px-6 pb-4 sm:pb-6 pt-0 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]`}
+            } ${
+              fullPage ? "" : "max-h-[92dvh] overflow-y-auto"
+            } rounded-3xl bg-[#0E1016]/95 backdrop-blur-2xl border border-white/15 px-4 sm:px-6 pb-4 sm:pb-6 pt-0 text-zinc-100 shadow-[0_30px_90px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.1)]`}
           >
             {/* Sticky Header & Top Tabs (never clip when scrolling on 375px mobile) */}
             <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 bg-[#0E1016]/95 backdrop-blur-xl border-b border-white/10 mb-3">
@@ -1200,7 +1138,7 @@ export function AuthSubscriptionModal({
               </div>
 
               {step === "form" && (
-                <div className="grid grid-cols-3 rounded-xl bg-white/5 p-1 border border-white/10 text-[11px] font-bold">
+                <div className="grid grid-cols-2 rounded-xl bg-white/5 p-1 border border-white/10 text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => setMode("register")}
@@ -1222,17 +1160,6 @@ export function AuthSubscriptionModal({
                     }`}
                   >
                     دخول المدير
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode("staff")}
-                    className={`rounded-lg py-2 transition ${
-                      mode === "staff"
-                        ? "bg-emerald-500 text-zinc-950 font-black"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    دخول كاشير/مطبخ
                   </button>
                 </div>
               )}
@@ -1453,47 +1380,7 @@ export function AuthSubscriptionModal({
                     </>
                   )}
 
-                  {mode === "staff" ? (
-                    <div className="space-y-3">
-                      {(pathname === "/" || restaurant.slug === "nile-grill" || Boolean(restaurant.is_demo)) && (
-                        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
-                          حسابات تجريبية جاهزة (نايل جريل): كاشير (<span className="font-mono font-bold">kareem / 1234</span>) — مطبخ (<span className="font-mono font-bold">chef / 1234</span>)
-                        </div>
-                      )}
-                      <div>
-                        <label className="block text-xs font-bold text-zinc-300 mb-1">
-                          اسم المستخدم (Username)
-                        </label>
-                        <input
-                          type="text"
-                          dir="ltr"
-                          value={staffUser}
-                          onChange={(e) => setStaffUser(e.target.value)}
-                          placeholder="kareem"
-                          required
-                          className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white font-mono focus:border-amber-500 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-zinc-300 mb-1">
-                          كلمة المرور
-                        </label>
-                        <input
-                          type="password"
-                          dir="ltr"
-                          value={staffPass}
-                          onChange={(e) => setStaffPass(e.target.value)}
-                          placeholder="••••"
-                          required
-                          className="w-full rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-2 text-sm text-white font-mono focus:border-amber-500 focus:outline-none"
-                        />
-                      </div>
-                      <p className="text-[11px] text-zinc-400">
-                        سيتم توجيهك تلقائياً إلى الشاشة المصرح بها من المدير حسب حسابك.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                       <div>
                         <label className="block text-xs font-bold text-zinc-300 mb-1.5">
                           البريد الإلكتروني
@@ -1606,7 +1493,6 @@ export function AuthSubscriptionModal({
                         )}
                       </div>
                     </div>
-                  )}
 
                   {forgotSuccess && mode === "login" && (
                     <p className="text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-xl p-2.5">
@@ -1621,7 +1507,7 @@ export function AuthSubscriptionModal({
                   )}
 
                   {mode === "login" && (
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -1646,7 +1532,7 @@ export function AuthSubscriptionModal({
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 mt-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition whitespace-nowrap"
                       >
                         استرجاع الحساب المفقود عبر الدعم ({SUPPORT_WHATSAPP})
                       </a>
@@ -1658,16 +1544,10 @@ export function AuthSubscriptionModal({
                     disabled={loginLoading}
                     className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 py-3 text-sm font-black text-zinc-950 shadow-lg shadow-amber-500/20 hover:brightness-110 transition flex items-center justify-center gap-2 disabled:opacity-60"
                   >
-                    {mode === "login" || mode === "staff" ? (
+                    {mode === "login" ? (
                       <>
                         <Lock className="h-4 w-4" />
-                        <span>
-                          {loginLoading
-                            ? "جاري التحقق..."
-                            : mode === "staff"
-                            ? "دخول الموظف للشاشة"
-                            : "تسجيل الدخول"}
-                        </span>
+                        <span>{loginLoading ? "جاري التحقق..." : "تسجيل الدخول"}</span>
                       </>
                     ) : plan === "free" ? (
                       <>

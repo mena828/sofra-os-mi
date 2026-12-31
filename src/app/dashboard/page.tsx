@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { buildScreenUrl } from "@/lib/routeUrls";
 import { QRCodeSVG } from "qrcode.react";
 import {
   PostLoginInstallBanner,
@@ -196,6 +198,7 @@ function NumericInput({
 }
 
 export default function OwnerDashboardPage() {
+  const router = useRouter();
   const {
     restaurant,
     categories,
@@ -204,6 +207,8 @@ export default function OwnerDashboardPage() {
     waiterCalls,
     shift,
     staffAccounts,
+    remoteSynced,
+    isAuthenticated,
     updateRestaurant,
     createNewRestaurant,
     switchRestaurantState,
@@ -248,6 +253,27 @@ export default function OwnerDashboardPage() {
       window.location.replace(buildLockedStaffPath(lock));
     }
   }, []);
+
+  const isExplicitDemoUrl =
+    hydrated &&
+    typeof window !== "undefined" &&
+    (() => {
+      const sp = new URLSearchParams(window.location.search);
+      return sp.get("demo") === "1" || sp.get("slug")?.trim().toLowerCase() === "nile-grill";
+    })();
+  const hasVerifiedImpersonation =
+    hydrated &&
+    typeof window !== "undefined" &&
+    Boolean(sessionStorage.getItem("sofra_impersonate_slug"));
+  const isAuthorizedDashboard =
+    isExplicitDemoUrl || isAuthenticated || hasVerifiedImpersonation;
+
+  useEffect(() => {
+    if (!hydrated || !remoteSynced) return;
+    if (!isAuthorizedDashboard) {
+      router.replace("/login");
+    }
+  }, [hydrated, remoteSynced, isAuthorizedDashboard, router]);
 
   // Per-Device Web Push & Browser Notification State
   const [deviceNotifPerm, setDeviceNotifPerm] = useState<
@@ -1288,6 +1314,17 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
   ];
 
   const tableCount = Math.max(1, restaurant.tableCount || 5);
+
+  if (!hydrated || !remoteSynced || !isAuthorizedDashboard) {
+    return (
+      <div className="min-h-screen bg-[#07080B] flex items-center justify-center p-4 text-zinc-300" dir="rtl">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="h-9 w-9 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
+          <p className="text-xs font-bold text-zinc-400">جاري التحقق من جلسة المدير...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#07080B] text-zinc-100 pb-24 lg:pb-8">
@@ -4840,9 +4877,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                         const queuePin = restaurant.screenPins?.queue || (isDemoMode ? "5566" : "غير محدد");
                         const summary = [
                           `روابط ورموز شاشات ${restaurant.nameAr}:`,
-                          `POS: ${baseUrl}/pos?access=pin | PIN: ${posPin}`,
-                          `KDS: ${baseUrl}/kds?access=pin | PIN: ${kdsPin}`,
-                          `Queue: ${baseUrl}/queue?access=pin | PIN: ${queuePin}`,
+                          `POS: ${baseUrl}${buildScreenUrl("/pos", { slug: restaurant.slug, demo: isDemoMode, access: "pin" })} | PIN: ${posPin}`,
+                          `KDS: ${baseUrl}${buildScreenUrl("/kds", { slug: restaurant.slug, demo: isDemoMode, access: "pin" })} | PIN: ${kdsPin}`,
+                          `Queue: ${baseUrl}${buildScreenUrl("/queue", { slug: restaurant.slug, demo: isDemoMode, access: "pin" })} | PIN: ${queuePin}`,
                         ].join("\n");
                         navigator.clipboard?.writeText(summary);
                         setExportStatus("✓ تم نسخ روابط وبيانات دخول الشاشات");
@@ -4912,7 +4949,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                                       ? "5566"
                                       : "1122"
                                     : "غير محدد");
-                                const link = `${baseUrl}/${scrKey}?access=pin`;
+                                const link = `${baseUrl}${buildScreenUrl(`/${scrKey}`, { slug: restaurant.slug, demo: isDemoMode, access: "pin" })}`;
                                 navigator.clipboard?.writeText(`${link} | PIN: ${scrPin}`);
                                 setExportStatus(`✓ تم نسخ رابط الشاشة (PIN: ${scrPin}) — أعد الدخول لتفعيل الجهاز`);
                                 setTimeout(() => setExportStatus(null), 4000);
@@ -4960,21 +4997,21 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       {
                         key: "pos" as const,
                         label: "شاشة الكاشير (POS)",
-                        path: "/pos?access=pin",
+                        path: buildScreenUrl("/pos", { slug: restaurant.slug, demo: isDemoMode, access: "pin" }),
                         icon: Monitor,
                         accent: "border-amber-400/30 bg-amber-500/[0.04]",
                       },
                       {
                         key: "kds" as const,
                         label: "شاشة المطبخ (KDS)",
-                        path: "/kds?access=pin",
+                        path: buildScreenUrl("/kds", { slug: restaurant.slug, demo: isDemoMode, access: "pin" }),
                         icon: ChefHat,
                         accent: "border-rose-400/30 bg-rose-500/[0.04]",
                       },
                       {
                         key: "queue" as const,
                         label: "شاشة الانتظار (Queue)",
-                        path: "/queue?access=pin",
+                        path: buildScreenUrl("/queue", { slug: restaurant.slug, demo: isDemoMode, access: "pin" }),
                         icon: Tv,
                         accent: "border-emerald-400/30 bg-emerald-500/[0.04]",
                       },
@@ -5646,21 +5683,21 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     {
                       key: "pos",
                       title: "شاشة الكاشير POS",
-                      path: "/pos?access=pin",
+                      path: buildScreenUrl("/pos", { slug: restaurant.slug, demo: isDemoMode, access: "pin" }),
                       icon: Monitor,
                       accent: "text-amber-400 border-t-amber-400/60",
                     },
                     {
                       key: "kds",
                       title: "شاشة المطبخ KDS",
-                      path: "/kds?access=pin",
+                      path: buildScreenUrl("/kds", { slug: restaurant.slug, demo: isDemoMode, access: "pin" }),
                       icon: ChefHat,
                       accent: "text-rose-400 border-t-rose-400/60",
                     },
                     {
                       key: "queue",
                       title: "شاشة انتظار العملاء TV",
-                      path: "/queue?access=pin",
+                      path: buildScreenUrl("/queue", { slug: restaurant.slug, demo: isDemoMode, access: "pin" }),
                       icon: Tv,
                       accent: "text-emerald-400 border-t-emerald-400/60",
                     },
@@ -8531,7 +8568,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         return (
           <div
             dir="rtl"
-            className="no-print fixed bottom-[66px] left-3 lg:bottom-6 lg:right-6 lg:left-auto z-40 flex flex-col items-start gap-2"
+            className="no-print fixed bottom-[74px] left-3 lg:bottom-5 lg:left-24 lg:right-auto z-[35] flex flex-col items-start gap-2"
           >
             {floatingInboxOpen && (
               <div className="w-[min(92vw,340px)] rounded-2xl border border-amber-400/35 bg-[#0D111A]/95 backdrop-blur-xl p-3.5 shadow-2xl space-y-2.5">
@@ -8624,8 +8661,8 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
       })()}
 
       <MelorAiWidget
-        orbBottomClass="bottom-[66px] lg:bottom-14"
-        windowBottomClass="bottom-[118px] lg:bottom-36"
+        orbBottomClass="bottom-[74px] lg:bottom-5"
+        windowBottomClass="bottom-[132px] lg:bottom-24"
         context="dashboard"
         activeSection={activeTab}
         tenantSlug={restaurant.slug}
