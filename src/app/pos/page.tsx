@@ -53,6 +53,7 @@ import {
   Printer,
   Bell,
   Check,
+  MapPin,
   X,
   Volume2,
   VolumeX,
@@ -2012,7 +2013,7 @@ function CloudPOSInner() {
                             ترابيزة {wc.tableNumber}
                           </span>
                           <span className="text-emerald-300 font-bold text-[11px] block">
-                            طلب الحساب — الدفع: {pref}
+                            طلب الحساب / إنهاء الجلسة — الدفع: {pref}
                           </span>
                         </div>
                         <button
@@ -2354,6 +2355,15 @@ function CloudPOSInner() {
                         <span className="text-xs font-black text-white">
                           ترابيزة {tbl.tableNumber}
                         </span>
+                        {tbl.orders.find((o) => o.tableSessionPin)?.tableSessionPin && (
+                          <span
+                            dir="ltr"
+                            title="رمز جلسة الترابيزة"
+                            className="rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-black text-amber-300"
+                          >
+                            PIN {tbl.orders.find((o) => o.tableSessionPin)?.tableSessionPin}
+                          </span>
+                        )}
                         {tbl.hasCheckRequest && (
                           <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black text-zinc-950">
                             طلب حساب
@@ -2609,13 +2619,80 @@ function CloudPOSInner() {
 
                 {inspectorTab === "details" ? (
                   <div className="space-y-4">
+                    {selectedOrder.type === "dine-in" && selectedOrder.tableSessionPin && (
+                      <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="text-[11px] font-black text-amber-300">
+                            حالة الترابيزة {selectedOrder.tableNumber}: مشغولة (محمية برمز جلسة)
+                          </p>
+                          <p className="text-[10px] text-zinc-300">
+                            أصدقاء الترابيزة يحتاجون هذا الرمز لإضافة طلبات على نفس الفاتورة
+                          </p>
+                        </div>
+                        <span
+                          dir="ltr"
+                          className="rounded-lg bg-zinc-950 border border-amber-400/50 px-3 py-1 font-mono text-sm font-black tracking-[0.2em] text-amber-300"
+                        >
+                          {selectedOrder.tableSessionPin}
+                        </span>
+                      </div>
+                    )}
+
                     {selectedOrder.type === "delivery" && (
                       <div className="space-y-2">
-                        <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-xs space-y-1">
+                        <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-xs space-y-1.5">
                           <p className="font-bold text-sky-300">
                             {selectedOrder.customerName} — {selectedOrder.customerPhone}
                           </p>
-                          <p className="text-zinc-300">{selectedOrder.deliveryAddress}</p>
+                          <p className="text-zinc-200">{selectedOrder.deliveryAddress}</p>
+                          {(selectedOrder.deliveryFloor ||
+                            selectedOrder.deliveryApartment ||
+                            selectedOrder.deliveryLandmark) && (
+                            <p className="text-[11px] text-zinc-300 flex flex-wrap gap-x-2 gap-y-0.5">
+                              {selectedOrder.deliveryFloor && (
+                                <span>الدور: <strong className="text-white">{selectedOrder.deliveryFloor}</strong></span>
+                              )}
+                              {selectedOrder.deliveryApartment && (
+                                <span>الشقة: <strong className="text-white">{selectedOrder.deliveryApartment}</strong></span>
+                              )}
+                              {selectedOrder.deliveryLandmark && (
+                                <span>علامة مميزة: <strong className="text-white">{selectedOrder.deliveryLandmark}</strong></span>
+                              )}
+                            </p>
+                          )}
+                          {(selectedOrder.deliveryMapUrl ||
+                            (typeof selectedOrder.deliveryLat === "number" &&
+                              typeof selectedOrder.deliveryLng === "number")) && (
+                            <div className="pt-1 flex flex-wrap items-center gap-2">
+                              <a
+                                href={
+                                  selectedOrder.deliveryMapUrl ||
+                                  `https://maps.google.com/?q=${selectedOrder.deliveryLat},${selectedOrder.deliveryLng}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-[11px] font-black text-zinc-950 transition"
+                              >
+                                <MapPin className="h-3.5 w-3.5" />
+                                <span>فتح الموقع على خرائط Google</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const link =
+                                    selectedOrder.deliveryMapUrl ||
+                                    `https://maps.google.com/?q=${selectedOrder.deliveryLat},${selectedOrder.deliveryLng}`;
+                                  navigator.clipboard?.writeText(link);
+                                  setPrintToast("✓ تم نسخ رابط موقع التوصيل");
+                                  setTimeout(() => setPrintToast(null), 2500);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 transition"
+                              >
+                                <Copy className="h-3 w-3 text-amber-300" />
+                                <span>نسخ الرابط</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                         {selectedOrder.customerPhone && (
                           <div className="rounded-xl border border-amber-400/35 bg-gradient-to-l from-amber-500/15 via-amber-500/5 to-transparent px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">

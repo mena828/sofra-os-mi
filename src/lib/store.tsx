@@ -6,6 +6,7 @@ import {
   CancellationRequest,
   CashierDirectMessage,
   ConnectedDeviceSession,
+  DailyShiftSummary,
   MenuCategory,
   MenuItem,
   Order,
@@ -18,6 +19,7 @@ import {
   ShiftState,
   ShiftTimelineEvent,
   StaffAccount,
+  TableSessionRecord,
   WaiterCall,
   WaiterCallAddOnItem,
   WaiterCallKind,
@@ -232,6 +234,8 @@ interface PersistedState {
   shiftTimeline?: ShiftTimelineEvent[];
   cashierMessages?: CashierDirectMessage[];
   deviceSessions?: ConnectedDeviceSession[];
+  tableSessions?: Record<string, TableSessionRecord>;
+  dailyShiftSummaries?: DailyShiftSummary[];
 }
 
 interface SofraContextValue extends PersistedState {
@@ -454,6 +458,16 @@ function getTerminalAuthHeaders(slug?: string): Record<string, string> {
   return { "x-sofra-terminal-token": term.token };
 }
 
+function getOwnerOrderKeyParam(slug?: string): string {
+  if (typeof window === "undefined" || !slug) return "";
+  try {
+    const key = localStorage.getItem(`sofra_session_owner_key_${slug.trim().toLowerCase()}`) || "";
+    return key ? `&ownerOrderKey=${encodeURIComponent(key)}` : "";
+  } catch {
+    return "";
+  }
+}
+
 function getOrCreateDeviceSessionId(): string {
   if (typeof window === "undefined") return "ssr";
   try {
@@ -602,10 +616,13 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    fetch(`/api/tenant-sync?slug=${encodeURIComponent(activeSlug)}`, {
-      cache: "no-store",
-      headers: getTerminalAuthHeaders(activeSlug),
-    })
+    fetch(
+      `/api/tenant-sync?slug=${encodeURIComponent(activeSlug)}${getOwnerOrderKeyParam(activeSlug)}`,
+      {
+        cache: "no-store",
+        headers: getTerminalAuthHeaders(activeSlug),
+      }
+    )
       .then((r) => r.json())
       .then((remote) => {
         if (remote?.found && remote?.state?.restaurant) {
@@ -827,7 +844,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           ? `&since=${encodeURIComponent(lastRemoteUpdatedRef.current)}`
           : "";
         const res = await fetch(
-          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}${sinceParam}`,
+          `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}${sinceParam}${getOwnerOrderKeyParam(state.restaurant.slug)}`,
           { cache: "no-store" }
         );
         if (res.status === 401 || res.status === 404) {
@@ -1478,6 +1495,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           const nextNum = !lastOrder || lastDayKey !== currentDayKey ? 1 : prev.nextOrderNumber;
 
           let tableSessionId = orderInput.tableSessionId;
+          let tableSessionPin = orderInput.tableSessionPin;
           let roundNumber = orderInput.roundNumber;
           let parentOrderId = orderInput.parentOrderId;
           let isAddOnRound = orderInput.isAddOnRound;
@@ -1490,6 +1508,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 o.status !== "completed" &&
                 o.status !== "rejected"
             );
+            const existingSession = prev.tableSessions?.[String(orderInput.tableNumber)];
             if (openTableOrders.length > 0) {
               const sorted = [...openTableOrders].sort((a, b) => a.createdAt - b.createdAt);
               const root = sorted[0];
@@ -1498,6 +1517,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 1
               );
               tableSessionId = tableSessionId || root.tableSessionId || `tbl-${orderInput.tableNumber}-${root.createdAt}`;
+              tableSessionPin =
+                tableSessionPin ||
+                root.tableSessionPin ||
+                (existingSession?.status === "occupied" ? existingSession.sessionPin : undefined);
               parentOrderId = parentOrderId || root.id;
               roundNumber = maxRound + 1;
               isAddOnRound = true;
@@ -1515,6 +1538,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
             orderNumber: nextNum,
             createdAt: nowTs,
             ...(tableSessionId ? { tableSessionId } : {}),
+            ...(tableSessionPin ? { tableSessionPin } : {}),
             ...(roundNumber !== undefined ? { roundNumber } : {}),
             ...(parentOrderId ? { parentOrderId } : {}),
             ...(isAddOnRound !== undefined ? { isAddOnRound } : {}),
@@ -1542,15 +1566,61 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       cancelledByCustomer?: boolean
     ) => {
       const nowTs = Date.now();
-      commitState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === orderId
-            ? {
+      commitState((prev) => {
+        const target = prev.orders.find((o) => o.id === orderId);
+        let generatedPin: string | undefined;
+        let targetSessionId: string | undefined;
+        let nextTableSessions = prev.tableSessions ? { ...prev.tableSessions } : {};
+
+        if (
+          target &&
+          target.type === "dine-in" &&
+          target.tableNumber &&
+          (status === "accepted" || status === "preparing")
+        ) {
+          const tblKey = String(target.tableNumber);
+          const existingSession = nextTableSessions[tblKey];
+          targetSessionId = target.tableSessionId || `tbl-${target.tableNumber}-${target.createdAt}`;
+          if (existingSession?.status === "occupied" && existingSession.sessionPin) {
+            generatedPin = existingSession.sessionPin;
+          } else {
+            const existingOrderWithPin = prev.orders.find(
+              (o) =>
+                o.type === "dine-in" &&
+                o.tableNumber === target.tableNumber &&
+                o.status !== "completed" &&
+                o.status !== "rejected" &&
+                Boolean(o.tableSessionPin)
+            );
+            generatedPin =
+              existingOrderWithPin?.tableSessionPin ||
+              target.tableSessionPin ||
+              String(Math.floor(1000 + Math.random() * 9000));
+            nextTableSessions[tblKey] = {
+              tableNumber: target.tableNumber,
+              tableSessionId: targetSessionId,
+              sessionPin: generatedPin,
+              status: "occupied",
+              openedAt: target.createdAt,
+              approvedAt: nowTs,
+              rootOrderId: target.id,
+            };
+          }
+        }
+
+        return {
+          ...prev,
+          tableSessions: nextTableSessions,
+          orders: prev.orders.map((o) => {
+            if (o.id === orderId) {
+              return {
                 ...o,
                 status,
                 ...(status === "accepted" || status === "preparing"
                   ? { acceptedAt: o.acceptedAt ?? nowTs }
+                  : {}),
+                ...(generatedPin
+                  ? { tableSessionPin: generatedPin, tableSessionId: targetSessionId || o.tableSessionId }
                   : {}),
                 ...(status === "ready" ? { readyAt: o.readyAt ?? nowTs } : {}),
                 ...(status === "completed" ? { completedAt: o.completedAt ?? nowTs } : {}),
@@ -1564,10 +1634,27 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                     }
                   : {}),
                 ...(cancelledByCustomer ? { cancelledByCustomer: true } : {}),
-              }
-            : o
-        ),
-      }));
+              };
+            }
+            if (
+              generatedPin &&
+              target?.tableNumber &&
+              o.type === "dine-in" &&
+              o.tableNumber === target.tableNumber &&
+              o.status !== "completed" &&
+              o.status !== "rejected" &&
+              !o.tableSessionPin
+            ) {
+              return {
+                ...o,
+                tableSessionPin: generatedPin,
+                tableSessionId: targetSessionId || o.tableSessionId,
+              };
+            }
+            return o;
+          }),
+        };
+      });
     },
     [commitState]
   );
@@ -1897,27 +1984,39 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
   const settleTableSession = useCallback(
     (tableNumber: number, paymentMethod?: PaymentMethod) => {
       const nowTs = Date.now();
-      commitState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.type === "dine-in" &&
-          o.tableNumber === tableNumber &&
-          o.status !== "completed" &&
-          o.status !== "rejected"
-            ? {
-                ...o,
-                status: "completed",
-                completedAt: o.completedAt ?? nowTs,
-                ...(paymentMethod ? { paymentMethod } : {}),
-              }
-            : o
-        ),
-        waiterCalls: prev.waiterCalls.map((c) =>
-          c.tableNumber === tableNumber && !c.resolved
-            ? { ...c, resolved: true, status: "done" }
-            : c
-        ),
-      }));
+      commitState((prev) => {
+        const nextTableSessions = { ...(prev.tableSessions || {}) };
+        const tblKey = String(tableNumber);
+        if (nextTableSessions[tblKey]) {
+          nextTableSessions[tblKey] = {
+            ...nextTableSessions[tblKey],
+            status: "closed",
+            closedAt: nowTs,
+          };
+        }
+        return {
+          ...prev,
+          tableSessions: nextTableSessions,
+          orders: prev.orders.map((o) =>
+            o.type === "dine-in" &&
+            o.tableNumber === tableNumber &&
+            o.status !== "completed" &&
+            o.status !== "rejected"
+              ? {
+                  ...o,
+                  status: "completed",
+                  completedAt: o.completedAt ?? nowTs,
+                  ...(paymentMethod ? { paymentMethod } : {}),
+                }
+              : o
+          ),
+          waiterCalls: prev.waiterCalls.map((c) =>
+            c.tableNumber === tableNumber && !c.resolved
+              ? { ...c, resolved: true, status: "done" }
+              : c
+          ),
+        };
+      });
     },
     [commitState]
   );
@@ -2162,7 +2261,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     if (state.restaurant.slug === "nile-grill") return;
     try {
       const res = await fetch(
-        `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}`,
+        `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}${getOwnerOrderKeyParam(state.restaurant.slug)}`,
         { cache: "no-store", headers: getTerminalAuthHeaders(state.restaurant.slug) }
       );
       const remote = await res.json();

@@ -477,6 +477,71 @@ export async function purgeStaleSecurityEvents(days = 7): Promise<boolean> {
   }
 }
 
+export async function purgeOldOrdersFromTable(
+  tenantSlug: string,
+  cutoffIso: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !tenantSlug || !cutoffIso) return false;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/sofra_orders?tenant_slug=eq.${encodeURIComponent(
+        tenantSlug
+      )}&created_at=lt.${encodeURIComponent(cutoffIso)}`,
+      {
+        method: "DELETE",
+        headers: getHeaders({ Prefer: "return=minimal" }),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function upsertDailyShiftSummariesTable(
+  tenantSlug: string,
+  summaries: Array<{
+    dateKey: string;
+    ordersCount: number;
+    grossSales: number;
+    cashSales: number;
+    instapaySales: number;
+    cardSales: number;
+    totalExpenses: number;
+    netProfit: number;
+    cashVariance: number;
+    voidsCount: number;
+    updatedAt: number;
+  }>
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !tenantSlug || summaries.length === 0) return false;
+  try {
+    const rows = summaries.map((s) => ({
+      id: `${tenantSlug}__${s.dateKey}`,
+      tenant_slug: tenantSlug,
+      date_key: s.dateKey,
+      orders_count: s.ordersCount,
+      gross_sales: s.grossSales,
+      cash_sales: s.cashSales,
+      instapay_sales: s.instapaySales,
+      card_sales: s.cardSales,
+      total_expenses: s.totalExpenses,
+      net_profit: s.netProfit,
+      cash_variance: s.cashVariance,
+      voids_count: s.voidsCount,
+      updated_at: new Date(s.updatedAt || Date.now()).toISOString(),
+    }));
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/daily_shift_summaries`, {
+      method: "POST",
+      headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify(rows),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function listSecurityEvents(params?: {
   limit?: number;
   eventType?: string;

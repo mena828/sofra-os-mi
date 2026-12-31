@@ -1,6 +1,6 @@
 {
   "name": "sofra-os",
-  "version": "1.9.7",
+  "version": "1.9.8",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,7 +10,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@types/leaflet": "^1.9.23",
     "framer-motion": "^15.0.3",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.95.0",
     "next": "16.5.3",
     "nodemailer": "^11.1.0",

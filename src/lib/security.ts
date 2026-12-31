@@ -212,7 +212,8 @@ export function verifyTerminalToken(
 export function sanitizeTenantState<T extends Record<string, unknown>>(
   state: T,
   isOwnerOrAdmin = false,
-  isPairedTerminal = false
+  isPairedTerminal = false,
+  ownerOrderKey?: string
 ): T {
   if (!state || typeof state !== "object") return state;
   const clone = { ...state } as Record<string, unknown>;
@@ -226,6 +227,52 @@ export function sanitizeTenantState<T extends Record<string, unknown>>(
   if (!isOwnerOrAdmin && isPairedTerminal) {
     // Do not expose list of all paired terminals or owner secrets to a single terminal device
     delete clone.pairedTerminals;
+  }
+  if (!isOwnerOrAdmin && !isPairedTerminal) {
+    // Redact table session PINs for other guests unless caller owns the session via client_order_id
+    const ordersArr = Array.isArray(clone.orders) ? (clone.orders as Array<Record<string, unknown>>) : [];
+    const allowedSessionIds = new Set<string>();
+    const allowedTables = new Set<string>();
+    if (ownerOrderKey) {
+      for (const o of ordersArr) {
+        if (o && typeof o === "object" && o.client_order_id === ownerOrderKey) {
+          if (o.tableSessionId) allowedSessionIds.add(String(o.tableSessionId));
+          if (o.tableNumber !== undefined) allowedTables.add(String(o.tableNumber));
+        }
+      }
+    }
+    if (ordersArr.length > 0) {
+      clone.orders = ordersArr.map((o) => {
+        if (!o || typeof o !== "object") return o;
+        const canSeePin =
+          (o.tableSessionId && allowedSessionIds.has(String(o.tableSessionId))) ||
+          (o.client_order_id && ownerOrderKey && o.client_order_id === ownerOrderKey);
+        if (!canSeePin && "tableSessionPin" in o) {
+          const copy = { ...o };
+          delete copy.tableSessionPin;
+          return copy;
+        }
+        return o;
+      });
+    }
+    if (clone.tableSessions && typeof clone.tableSessions === "object") {
+      const tsMap = clone.tableSessions as Record<string, Record<string, unknown>>;
+      const sanitizedTs: Record<string, Record<string, unknown>> = {};
+      for (const [key, val] of Object.entries(tsMap)) {
+        if (!val || typeof val !== "object") continue;
+        const canSee =
+          allowedTables.has(key) ||
+          (val.tableSessionId && allowedSessionIds.has(String(val.tableSessionId)));
+        if (canSee) {
+          sanitizedTs[key] = { ...val };
+        } else {
+          const copy = { ...val };
+          delete copy.sessionPin;
+          sanitizedTs[key] = copy;
+        }
+      }
+      clone.tableSessions = sanitizedTs;
+    }
   }
   if (clone.restaurant && typeof clone.restaurant === "object") {
     const rest = { ...(clone.restaurant as Record<string, unknown>) };

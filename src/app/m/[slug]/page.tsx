@@ -1,10 +1,20 @@
 "use client";
 
 import React, { Suspense, useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSofra } from "@/lib/store";
+
+const DeliveryMapPicker = dynamic(() => import("@/components/DeliveryMapPicker"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[190px] w-full rounded-xl border border-emerald-500/20 bg-zinc-900/70 flex items-center justify-center text-xs text-zinc-400">
+      جاري تحميل الخريطة...
+    </div>
+  ),
+});
 import {
   isOwnerOrAdminSessionActive,
   LastGuestMenuEntry,
@@ -99,6 +109,7 @@ function CustomerMenuPage() {
     categories,
     menuItems,
     orders,
+    tableSessions,
     shift,
     placeOrder,
     updateOrderStatus,
@@ -146,8 +157,12 @@ function CustomerMenuPage() {
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [waiterSentMsg, setWaiterSentMsg] = useState<string | null>(null);
   const [serviceNote, setServiceNote] = useState("");
+  const [selectedWaiterReason, setSelectedWaiterReason] = useState<"inquiry" | "table_addons" | "check" | null>(null);
   const [serviceCooldownUntil, setServiceCooldownUntil] = useState<number>(0);
   const [serviceCooldownLeft, setServiceCooldownLeft] = useState<number>(0);
+  const [tableSessionPinInput, setTableSessionPinInput] = useState("");
+  const [tableSessionPinError, setTableSessionPinError] = useState<string | null>(null);
+  const [copiedSessionPin, setCopiedSessionPin] = useState(false);
   const [quickAddOnQty, setQuickAddOnQty] = useState<Record<string, number>>({});
   const [checkPayPref, setCheckPayPref] = useState<PaymentMethod>("cash");
   const [drawerTab, setDrawerTab] = useState<"service" | "addons" | "check">("service");
@@ -185,6 +200,12 @@ function CustomerMenuPage() {
   const [deliveryGpsLoading, setDeliveryGpsLoading] = useState(false);
   const [deliveryGpsError, setDeliveryGpsError] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryFloor, setDeliveryFloor] = useState("");
+  const [deliveryApartment, setDeliveryApartment] = useState("");
+  const [deliveryLandmark, setDeliveryLandmark] = useState("");
+  const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
+  const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
+  const [deliveryMapUrl, setDeliveryMapUrl] = useState<string | null>(null);
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpInput, setOtpInput] = useState("");
@@ -233,6 +254,37 @@ function CustomerMenuPage() {
 
   const hasOpenTableSession = openTableOrders.length > 0;
   const openTableSessionId = openTableOrders[0]?.tableSessionId;
+  const activeTableSessionRec = tableSessions?.[String(tableNumber)];
+  const activeTableApprovedOrder = useMemo(
+    () =>
+      openTableOrders.find(
+        (o) => o.status === "accepted" || o.status === "preparing" || o.status === "ready"
+      ) || null,
+    [openTableOrders]
+  );
+  const activeTableSessionPin =
+    (activeTableSessionRec?.status === "occupied" ? activeTableSessionRec.sessionPin : undefined) ||
+    activeTableApprovedOrder?.tableSessionPin ||
+    openTableOrders.find((o) => o.tableSessionPin)?.tableSessionPin;
+  const isTableOccupied =
+    Boolean(activeTableSessionRec?.status === "occupied") || Boolean(activeTableApprovedOrder);
+  const isSessionOwnerBrowser = useMemo(() => {
+    if (typeof window === "undefined" || !openTableSessionId) return false;
+    try {
+      if (activeOrder && activeOrder.tableSessionId === openTableSessionId) return true;
+      const storedOwnerKey = localStorage.getItem(`sofra_session_owner_key_${restaurant.slug}`) || "";
+      if (storedOwnerKey && openTableOrders.some((o) => o.client_order_id === storedOwnerKey)) {
+        return true;
+      }
+      const unlockedSession = sessionStorage.getItem(`sofra_unlocked_tbl_${restaurant.slug}_${tableNumber}`);
+      if (unlockedSession && unlockedSession === openTableSessionId) return true;
+    } catch {
+      // ignore
+    }
+    return false;
+  }, [activeOrder, openTableOrders, openTableSessionId, restaurant.slug, tableNumber]);
+  const requiresTableSessionPin =
+    orderType === "dine-in" && isTableOccupied && !isSessionOwnerBrowser;
   const nextRoundNumber = hasOpenTableSession
     ? openTableOrders.reduce((max, o) => Math.max(max, o.roundNumber || 1), 1) + 1
     : 1;
@@ -260,12 +312,15 @@ function CustomerMenuPage() {
     [restaurant.googleMapsReviewUrl]
   );
 
-  // Restore & tick per-table service call anti-spam cooldown (45s)
+  // Restore & tick per-table service call anti-spam cooldown (3 minutes)
   React.useEffect(() => {
     if (!restaurant.slug) return;
     const key = `sofra_service_cd_${restaurant.slug}_${tableNumber}`;
     try {
-      const saved = Number(sessionStorage.getItem(key) || 0);
+      const saved = Math.max(
+        Number(sessionStorage.getItem(key) || 0),
+        Number(localStorage.getItem(key) || 0)
+      );
       if (saved > Date.now()) setServiceCooldownUntil(saved);
     } catch {
       // ignore
@@ -590,9 +645,18 @@ function CustomerMenuPage() {
       notes: l.notes || undefined,
     }));
 
+    const submittedSessionPin = requiresTableSessionPin
+      ? tableSessionPinInput.replace(/\D/g, "").slice(0, 4)
+      : activeTableSessionPin || undefined;
+    const computedMapUrl =
+      orderType === "delivery" && deliveryLat !== null && deliveryLng !== null
+        ? deliveryMapUrl || `https://maps.google.com/?q=${deliveryLat.toFixed(6)},${deliveryLng.toFixed(6)}`
+        : undefined;
+
     const created = placeOrder({
       type: orderType,
       tableNumber: orderType === "dine-in" ? tableNumber : undefined,
+      tableSessionPin: orderType === "dine-in" ? submittedSessionPin : undefined,
       status:
         orderType === "dine-in" && restaurant.autoPrintDineIn ? "accepted" : "pending",
       items: orderItems,
@@ -613,6 +677,12 @@ function CustomerMenuPage() {
             : deliveryZoneObj?.nameAr
           : undefined,
       deliveryAddress: deliveryAddress || undefined,
+      deliveryFloor: orderType === "delivery" ? deliveryFloor.trim() || undefined : undefined,
+      deliveryApartment: orderType === "delivery" ? deliveryApartment.trim() || undefined : undefined,
+      deliveryLandmark: orderType === "delivery" ? deliveryLandmark.trim() || undefined : undefined,
+      deliveryLat: orderType === "delivery" && deliveryLat !== null ? deliveryLat : undefined,
+      deliveryLng: orderType === "delivery" && deliveryLng !== null ? deliveryLng : undefined,
+      deliveryMapUrl: computedMapUrl,
       generalNotes: generalNotes || undefined,
       securityVerified:
         orderType === "dine-in"
@@ -620,7 +690,23 @@ function CustomerMenuPage() {
           : { otpPassed: otpVerified },
     });
 
-    if (orderType === "dine-in") setDineInOrderCount((c) => c + 1);
+    if (orderType === "dine-in") {
+      setDineInOrderCount((c) => c + 1);
+      try {
+        if (created.client_order_id && !requiresTableSessionPin) {
+          localStorage.setItem(`sofra_session_owner_key_${restaurant.slug}`, created.client_order_id);
+        }
+        if (requiresTableSessionPin && openTableSessionId) {
+          sessionStorage.setItem(
+            `sofra_unlocked_tbl_${restaurant.slug}_${tableNumber}`,
+            openTableSessionId
+          );
+        }
+      } catch {
+        // ignore
+      }
+      setTableSessionPinError(null);
+    }
     setCart([]);
     setIsCartOpen(false);
     setActiveOrderId(created.id);
@@ -699,6 +785,26 @@ function CustomerMenuPage() {
           return;
         }
       }
+      if (requiresTableSessionPin) {
+        const cleanPin = tableSessionPinInput.replace(/\D/g, "");
+        if (cleanPin.length !== 4) {
+          const msg = isAr
+            ? `الترابيزة ${tableNumber} مشغولة حالياً — أدخل رمز الجلسة (4 أرقام) من شاشة صاحب الطلب لإضافة أصناف.`
+            : `Table ${tableNumber} is occupied — enter the 4-digit session PIN to add items.`;
+          setTableSessionPinError(msg);
+          setSecurityError(msg);
+          return;
+        }
+        if (activeTableSessionPin && cleanPin !== activeTableSessionPin) {
+          const msg = isAr
+            ? "رمز الجلسة غير صحيح — تأكد من الرقم الظاهر على شاشة صاحب الطلب أو الإيصال."
+            : "Incorrect session PIN.";
+          setTableSessionPinError(msg);
+          setSecurityError(msg);
+          return;
+        }
+        setTableSessionPinError(null);
+      }
       if (dineInOrderCount >= restaurant.rateLimitMaxOrders) {
         setSecurityError(
           isAr
@@ -737,31 +843,43 @@ function CustomerMenuPage() {
   };
 
   const startServiceCooldown = () => {
-    const until = Date.now() + 45_000;
+    const until = Date.now() + 180_000; // 3 minutes cooldown
     setServiceCooldownUntil(until);
     try {
-      sessionStorage.setItem(`sofra_service_cd_${restaurant.slug}_${tableNumber}`, String(until));
+      const key = `sofra_service_cd_${restaurant.slug}_${tableNumber}`;
+      sessionStorage.setItem(key, String(until));
+      localStorage.setItem(key, String(until));
     } catch {
       // ignore
     }
   };
 
-  const handleWaiterCall = (reason: WaiterCallReason) => {
+  const formatCooldown = (secs: number): string => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  const handleWaiterCall = (reason: WaiterCallReason, noteOverride?: string) => {
     if (serviceCooldownLeft > 0) return;
     triggerWaiterCall(tableNumber, reason, {
-      kind: "service",
+      kind: reason === "check_request" ? "check_request" : "service",
       tableSessionId: openTableSessionId,
-      note: reason === "charcoal" || reason === "general" ? serviceNote.trim() || undefined : undefined,
+      paymentPreference: reason === "check_request" ? checkPayPref : undefined,
+      note: (noteOverride ?? serviceNote).trim() || undefined,
     });
     startServiceCooldown();
     setServiceNote("");
+    setSelectedWaiterReason(null);
     const labels: Partial<Record<WaiterCallReason, string>> = {
-      waiter: `تم نداء الويتر لترابيزة ${tableNumber} ✓`,
+      waiter: `تم إرسال نداء (استفسار / مساعدة) لترابيزة ${tableNumber} ✓`,
+      general: `تم إرسال طلب (إضافات للترابيزة) لترابيزة ${tableNumber} ✓`,
       tissues: `تم إرسال طلب مناديل لترابيزة ${tableNumber} ✓`,
       cleaning: `تم إرسال طلب تنظيف لترابيزة ${tableNumber} ✓`,
       cutlery: `تم إرسال طلب أدوات أكل لترابيزة ${tableNumber} ✓`,
       charcoal: `تم إرسال طلب فحم / خدمة خاصة لترابيزة ${tableNumber} ✓`,
       water: `تم إرسال طلب مياه لترابيزة ${tableNumber} ✓`,
+      check_request: `تم إرسال طلب الحساب / إنهاء الجلسة لترابيزة ${tableNumber} للكاشير ✓`,
     };
     setWaiterSentMsg(labels[reason] || `تم إرسال الطلب لترابيزة ${tableNumber} ✓`);
     setTimeout(() => {
@@ -1259,6 +1377,50 @@ function CustomerMenuPage() {
               </div>
             )}
 
+            {/* Active Table Session PIN Display (shown to first diner once approved by cashier) */}
+            {activeOrder.type === "dine-in" &&
+              activeOrder.tableSessionPin &&
+              activeOrder.status !== "completed" &&
+              activeOrder.status !== "rejected" && (
+                <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <p className="text-[11px] font-black text-amber-300 flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>
+                        {isAr
+                          ? `رمز جلسة ترابيزة ${activeOrder.tableNumber || tableNumber}`
+                          : `Table ${activeOrder.tableNumber || tableNumber} Session PIN`}
+                      </span>
+                    </p>
+                    <p className="text-[10px] text-zinc-300">
+                      {isAr
+                        ? "شاركه مع أصدقائك على نفس الترابيزة لإضافة طلبات على نفس الفاتورة"
+                        : "Share with friends at your table to add items to the same tab"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      dir="ltr"
+                      className="rounded-lg bg-black/50 border border-amber-400/50 px-3 py-1.5 font-mono text-base font-black tracking-[0.25em] text-amber-300 tabular-nums"
+                    >
+                      {activeOrder.tableSessionPin}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeOrder.tableSessionPin || "");
+                        setCopiedSessionPin(true);
+                        setTimeout(() => setCopiedSessionPin(false), 1800);
+                      }}
+                      className="rounded-lg bg-amber-500/20 border border-amber-400/40 p-2 text-amber-200 hover:bg-amber-500/30 transition"
+                      aria-label={isAr ? "نسخ رمز الجلسة" : "Copy session PIN"}
+                    >
+                      {copiedSessionPin ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
             {/* Follow-up Actions */}
             <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
               {activeOrder.type === "dine-in" && hasOpenTableSession ? (
@@ -1309,7 +1471,7 @@ function CustomerMenuPage() {
                   }}
                   className="rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-black text-emerald-300 hover:bg-emerald-500/25 transition"
                 >
-                  {isAr ? "طلب الحساب" : "Request Check"}
+                  {isAr ? "طلب الحساب / إنهاء الجلسة" : "Request Check / End Session"}
                 </button>
               )}
             </div>
@@ -1602,9 +1764,13 @@ function CustomerMenuPage() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {orderType === "dine-in" && !isRestaurantClosedNow && (
+            {orderType === "dine-in" && hasExplicitTableQr && !isRestaurantClosedNow && (
               <button
-                onClick={() => setIsWaiterOpen(true)}
+                type="button"
+                onClick={() => {
+                  setDrawerTab("service");
+                  setIsWaiterOpen(true);
+                }}
                 className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-bold text-zinc-200 hover:bg-white/10 transition shrink-0"
               >
                 <Bell className="h-3.5 w-3.5 sm:h-4 sm:w-4" style={{ color: restaurant.primaryColor }} />
@@ -1834,54 +2000,143 @@ function CustomerMenuPage() {
                   </div>
 
                   {drawerTab === "service" && (
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       {serviceCooldownLeft > 0 && (
                         <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 flex items-center gap-2">
                           <Clock className="h-4 w-4 text-amber-400 shrink-0" />
-                          <span>يمكنك إرسال طلب خدمة جديد بعد {serviceCooldownLeft} ثانية</span>
+                          <span>
+                            يمكنك إرسال نداء جديد بعد{" "}
+                            <span dir="ltr" className="font-mono font-black text-amber-300 tabular-nums">
+                              {formatCooldown(serviceCooldownLeft)}
+                            </span>
+                          </span>
                         </div>
                       )}
-                      <div className="grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            { id: "waiter", label: "🙋‍♂️ نداء ويتر", sub: "مساعدة فورية" },
-                            { id: "tissues", label: "🧻 مناديل", sub: "مناديل للترابيزة" },
-                            { id: "cleaning", label: "✨ تنظيف", sub: "تنظيف الترابيزة" },
-                            { id: "cutlery", label: "🍴 أدوات أكل", sub: "شوك / معالق / سكاكين" },
-                          ] as const
-                        ).map((svc) => (
-                          <button
-                            key={svc.id}
-                            type="button"
-                            disabled={serviceCooldownLeft > 0}
-                            onClick={() => handleWaiterCall(svc.id)}
-                            className="rounded-2xl border border-white/15 bg-white/[0.05] p-3 text-right hover:border-amber-400/60 hover:bg-amber-500/10 transition disabled:opacity-45 disabled:cursor-not-allowed"
-                          >
-                            <p className="text-xs font-black text-white">{svc.label}</p>
-                            <p className="text-[10px] text-zinc-400 mt-0.5">{svc.sub}</p>
-                          </button>
-                        ))}
-                      </div>
-                      <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-3 space-y-2">
-                        <p className="text-xs font-black text-white">🔥 فحم / طلب خدمة عام</p>
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={serviceNote}
-                            onChange={(e) => setServiceNote(e.target.value)}
-                            placeholder="تفاصيل سريعة (اختياري)..."
-                            className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            disabled={serviceCooldownLeft > 0}
-                            onClick={() => handleWaiterCall("charcoal")}
-                            className="rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black text-zinc-950 disabled:opacity-45"
-                          >
-                            إرسال
-                          </button>
+
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-zinc-300">
+                          اختر سبب النداء (مطلوب لمنع الإزعاج):
+                        </p>
+                        <div className="grid grid-cols-1 gap-2">
+                          {(
+                            [
+                              {
+                                id: "inquiry",
+                                label: "استفسار / مساعدة",
+                                sub: "حضور الويتر للمساعدة أو الاستفسار",
+                              },
+                              {
+                                id: "table_addons",
+                                label: "إضافات للترابيزة",
+                                sub: "مناديل، مياه، أدوات أكل، فحم، أو تنظيف",
+                              },
+                              {
+                                id: "check",
+                                label: "طلب الحساب 🧾",
+                                sub: "تنبيه الكاشير بتجهيز الحساب وإنهاء الجلسة",
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const selected = selectedWaiterReason === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={serviceCooldownLeft > 0}
+                                onClick={() => setSelectedWaiterReason(opt.id)}
+                                className={`rounded-2xl border p-3 text-right transition disabled:opacity-45 disabled:cursor-not-allowed ${
+                                  selected
+                                    ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/40"
+                                    : "border-white/15 bg-white/[0.04] hover:border-amber-400/50"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-black text-white">{opt.label}</p>
+                                  {selected && <CheckCircle2 className="h-4 w-4 text-amber-400 shrink-0" />}
+                                </div>
+                                <p className="text-[10px] text-zinc-400 mt-0.5">{opt.sub}</p>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
+
+                      {selectedWaiterReason === "check" ? (
+                        <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                          <p className="text-[11px] font-bold text-emerald-200">
+                            وسيلة الدفع المفضلة:
+                          </p>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { id: "cash", label: "كاش" },
+                                { id: "instapay", label: "إنستاباي" },
+                                { id: "card", label: "فيزا" },
+                              ] as const
+                            ).map((pm) => (
+                              <button
+                                key={pm.id}
+                                type="button"
+                                onClick={() => setCheckPayPref(pm.id)}
+                                className={`rounded-lg border py-1.5 text-[11px] font-black transition ${
+                                  checkPayPref === pm.id
+                                    ? "border-emerald-400 bg-emerald-500/25 text-emerald-200"
+                                    : "border-white/10 bg-black/25 text-zinc-300"
+                                }`}
+                              >
+                                {pm.label}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-zinc-300 leading-relaxed">
+                            ملاحظة: الإغلاق النهائي للترابيزة يتم بواسطة الكاشير فقط بعد التحصيل.
+                          </p>
+                        </div>
+                      ) : selectedWaiterReason ? (
+                        <input
+                          type="text"
+                          value={serviceNote}
+                          onChange={(e) => setServiceNote(e.target.value)}
+                          placeholder={
+                            selectedWaiterReason === "table_addons"
+                              ? "مثال: مناديل، مياه، شوك، فحم..."
+                              : "تفاصيل مختصرة (اختياري)..."
+                          }
+                          className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                        />
+                      ) : null}
+
+                      <button
+                        type="button"
+                        disabled={!selectedWaiterReason || serviceCooldownLeft > 0}
+                        onClick={() => {
+                          if (!selectedWaiterReason || serviceCooldownLeft > 0) return;
+                          if (selectedWaiterReason === "check") {
+                            handleWaiterCall("check_request", "طلب الحساب 🧾");
+                          } else if (selectedWaiterReason === "table_addons") {
+                            handleWaiterCall(
+                              "general",
+                              serviceNote.trim() || "إضافات للترابيزة"
+                            );
+                          } else {
+                            handleWaiterCall(
+                              "waiter",
+                              serviceNote.trim() || "استفسار / مساعدة"
+                            );
+                          }
+                        }}
+                        className="w-full rounded-xl bg-amber-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        {serviceCooldownLeft > 0
+                          ? `انتظر ${formatCooldown(serviceCooldownLeft)}`
+                          : !selectedWaiterReason
+                          ? "اختر سبب النداء أولاً"
+                          : "إرسال النداء الآن"}
+                      </button>
+
+                      <p className="text-center text-[10px] text-zinc-500">
+                        فترة تهدئة 3 دقائق بين كل نداء لمنع تكرار الطلبات
+                      </p>
                     </div>
                   )}
 
@@ -2335,20 +2590,50 @@ function CustomerMenuPage() {
                             </button>
                           </div>
                         )}
-                        <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-zinc-400">محتاج مساعدة على الترابيزة؟</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsCartOpen(false);
-                              setIsWaiterOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-white/15"
-                          >
-                            <Bell className="h-3 w-3" />
-                            نداء الويتر / الفاتورة
-                          </button>
-                        </div>
+                        {requiresTableSessionPin && (
+                          <div className="rounded-xl border border-amber-400/45 bg-amber-500/10 p-3 space-y-2">
+                            <p className="text-[11px] font-black text-amber-200 flex items-center gap-1.5">
+                              <ShieldCheck className="h-4 w-4 text-amber-400 shrink-0" />
+                              <span>ترابيزة {tableNumber} مشغولة حالياً — أدخل رمز الجلسة (4 أرقام)</span>
+                            </p>
+                            <p className="text-[10px] text-zinc-300 leading-relaxed">
+                              يمكنك تصفح المنيو بحرية، ولإضافة أصناف على فاتورة نفس الترابيزة اطلب رمز الجلسة المكون من 4 أرقام من صاحب الطلب أو من الإيصال.
+                            </p>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={4}
+                              dir="ltr"
+                              value={tableSessionPinInput}
+                              onChange={(e) => {
+                                setTableSessionPinInput(e.target.value.replace(/\D/g, "").slice(0, 4));
+                                setTableSessionPinError(null);
+                              }}
+                              placeholder="• • • •"
+                              className="w-full rounded-xl border border-amber-400/50 bg-zinc-950 px-3 py-2.5 text-center font-mono text-lg font-black tracking-[0.4em] text-amber-300 focus:border-amber-300 focus:outline-none"
+                            />
+                            {tableSessionPinError && (
+                              <p className="text-[10px] font-bold text-rose-300">{tableSessionPinError}</p>
+                            )}
+                          </div>
+                        )}
+                        {hasExplicitTableQr && !isRestaurantClosedNow && (
+                          <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-zinc-400">محتاج مساعدة على الترابيزة؟</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsCartOpen(false);
+                                setDrawerTab("service");
+                                setIsWaiterOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-white/15"
+                            >
+                              <Bell className="h-3 w-3" />
+                              نداء الويتر / الفاتورة
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-3.5 space-y-2.5 text-xs">
@@ -2473,8 +2758,49 @@ function CustomerMenuPage() {
                           type="text"
                           value={deliveryAddress}
                           onChange={(e) => setDeliveryAddress(e.target.value)}
-                          placeholder="العنوان بالتفصيل (الشارع، العمارة، الدور)"
+                          placeholder="العنوان بالتفصيل (اسم الشارع، رقم العمارة)"
                           className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-white"
+                        />
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={deliveryFloor}
+                            onChange={(e) => setDeliveryFloor(e.target.value)}
+                            placeholder="الدور"
+                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-white"
+                          />
+                          <input
+                            type="text"
+                            value={deliveryApartment}
+                            onChange={(e) => setDeliveryApartment(e.target.value)}
+                            placeholder="الشقة"
+                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-white"
+                          />
+                          <input
+                            type="text"
+                            value={deliveryLandmark}
+                            onChange={(e) => setDeliveryLandmark(e.target.value)}
+                            placeholder="علامة مميزة"
+                            className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-white"
+                          />
+                        </div>
+
+                        <DeliveryMapPicker
+                          lat={deliveryLat}
+                          lng={deliveryLng}
+                          defaultLat={restaurant.latitude ?? 24.0889}
+                          defaultLng={restaurant.longitude ?? 32.8998}
+                          isAr={isAr}
+                          onChange={({ lat, lng, mapUrl }) => {
+                            setDeliveryLat(lat);
+                            setDeliveryLng(lng);
+                            setDeliveryMapUrl(mapUrl);
+                            const restLat = restaurant.latitude ?? 24.0889;
+                            const restLng = restaurant.longitude ?? 32.8998;
+                            const meters = haversineMeters(lat, lng, restLat, restLng);
+                            setDeliveryDistanceKm(Math.max(0.2, Number((meters / 1000).toFixed(1))));
+                          }}
                         />
 
                         {/* Delivery GPS Distance & Estimated Fee Calculator (PRO + owner toggle) */}

@@ -177,6 +177,24 @@ export function ThermalReceipt80mm({
           </div>
         </div>
 
+        {order.type === "dine-in" && order.tableSessionPin && (
+          <div
+            style={{
+              margin: "5px 0",
+              border: "1px dashed #000",
+              padding: "4px 6px",
+              textAlign: "center",
+              fontSize: "11px",
+              fontWeight: 900,
+            }}
+          >
+            رمز جلسة الترابيزة (لإضافة طلبات):{" "}
+            <span dir="ltr" style={{ fontFamily: "monospace", letterSpacing: "2px", fontSize: "13px" }}>
+              {order.tableSessionPin}
+            </span>
+          </div>
+        )}
+
         {order.type === "delivery" && (
           <div style={{ borderBottom: "1px dashed #000", padding: "5px 0", fontSize: "11px" }}>
             <div>العميل: {order.customerName}</div>
@@ -187,6 +205,20 @@ export function ThermalReceipt80mm({
               </span>
             </div>
             <div>العنوان: {order.deliveryAddress}</div>
+            {(order.deliveryFloor || order.deliveryApartment || order.deliveryLandmark) && (
+              <div>
+                {order.deliveryFloor ? `الدور: ${order.deliveryFloor}` : ""}
+                {order.deliveryFloor && order.deliveryApartment ? " • " : ""}
+                {order.deliveryApartment ? `الشقة: ${order.deliveryApartment}` : ""}
+                {(order.deliveryFloor || order.deliveryApartment) && order.deliveryLandmark ? " • " : ""}
+                {order.deliveryLandmark ? `علامة: ${order.deliveryLandmark}` : ""}
+              </div>
+            )}
+            {order.deliveryMapUrl && (
+              <div style={{ fontSize: "9px", wordBreak: "break-all", marginTop: "2px" }}>
+                الموقع: <span dir="ltr">{order.deliveryMapUrl}</span>
+              </div>
+            )}
           </div>
         )}
 

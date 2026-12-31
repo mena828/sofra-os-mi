@@ -265,6 +265,7 @@ export interface Order {
   type: OrderType;
   tableNumber?: number;
   tableSessionId?: string;
+  tableSessionPin?: string;
   roundNumber?: number;
   parentOrderId?: string;
   isAddOnRound?: boolean;
@@ -282,6 +283,12 @@ export interface Order {
   customerPhone?: string;
   deliveryZone?: string;
   deliveryAddress?: string;
+  deliveryFloor?: string;
+  deliveryApartment?: string;
+  deliveryLandmark?: string;
+  deliveryLat?: number;
+  deliveryLng?: number;
+  deliveryMapUrl?: string;
   generalNotes?: string;
   securityVerified: {
     geofencePassed?: boolean;
@@ -512,6 +519,31 @@ export interface PushSubscriptionRecord {
   keys: { p256dh: string; auth: string };
   createdAt: number;
   lastSeenAt: number;
+}
+
+export interface DailyShiftSummary {
+  dateKey: string; // YYYY-MM-DD
+  ordersCount: number;
+  grossSales: number;
+  cashSales: number;
+  instapaySales: number;
+  cardSales: number;
+  totalExpenses: number;
+  netProfit: number;
+  cashVariance: number;
+  voidsCount: number;
+  updatedAt: number;
+}
+
+export interface TableSessionRecord {
+  tableNumber: number;
+  tableSessionId: string;
+  sessionPin: string;
+  status: "occupied" | "closed";
+  openedAt: number;
+  approvedAt: number;
+  closedAt?: number;
+  rootOrderId?: string;
 }
 
 export interface ShiftState {

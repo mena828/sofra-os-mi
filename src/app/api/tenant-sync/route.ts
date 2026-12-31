@@ -403,6 +403,7 @@ export async function GET(req: Request) {
   const slug = searchParams.get("slug") || "nile-grill";
   const since = searchParams.get("since") || "";
   const actionParam = searchParams.get("action") || "";
+  const ownerOrderKey = (searchParams.get("ownerOrderKey") || "").trim();
 
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ configured: false, found: false });
@@ -472,7 +473,8 @@ export async function GET(req: Request) {
     state: sanitizeTenantState(
       remote.state as Record<string, unknown>,
       isOwner || isAdmin,
-      isActiveTerminal
+      isActiveTerminal,
+      ownerOrderKey || undefined
     ),
     updatedAt: remote.updatedAt,
   });
@@ -893,6 +895,40 @@ export async function POST(req: Request) {
       const newPendingOrders = incomingOrders
         .filter((o) => o.id && !existingOrderMap.has(o.id))
         .map((o) => recomputeCustomerOrder(o, existing.state));
+
+      // Guard occupied dine-in tables with 4-digit sessionPin once cashier has approved the first order
+      const existingTableSessions =
+        (existing.state as { tableSessions?: Record<string, { status?: string; sessionPin?: string; tableSessionId?: string }> }).tableSessions || {};
+      for (const no of newPendingOrders) {
+        if (no.type === "dine-in" && no.tableNumber) {
+          const tblKey = String(no.tableNumber);
+          const sessionRec = existingTableSessions[tblKey];
+          const occupiedOrder = existingOrders.find(
+            (ex) =>
+              ex.type === "dine-in" &&
+              String(ex.tableNumber) === tblKey &&
+              (ex.status === "accepted" || ex.status === "preparing" || ex.status === "ready") &&
+              Boolean((ex as { tableSessionPin?: string }).tableSessionPin)
+          );
+          const activePin =
+            (sessionRec?.status === "occupied" && sessionRec.sessionPin) ||
+            ((occupiedOrder as { tableSessionPin?: string } | undefined)?.tableSessionPin || "");
+          if (activePin) {
+            const submittedPin = String((no as { tableSessionPin?: string }).tableSessionPin || "").trim();
+            if (submittedPin !== activePin) {
+              return NextResponse.json(
+                {
+                  ok: false,
+                  sessionPinRequired: true,
+                  tableNumber: no.tableNumber,
+                  error: `الترابيزة رقم ${no.tableNumber} مشغولة حالياً — يرجى إدخال رمز الجلسة (4 أرقام) الظاهر لدى صاحب الطلب لإضافة أصناف.`,
+                },
+                { status: 403 }
+              );
+            }
+          }
+        }
+      }
 
       if (newPendingOrders.length > 0) {
         if (existing.state.restaurant?.isOpen === false) {

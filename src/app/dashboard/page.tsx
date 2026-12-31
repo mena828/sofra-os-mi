@@ -28,6 +28,7 @@ import {
   touchTempManagerElevation,
 } from "@/lib/terminalPairing";
 import { useSofra } from "@/lib/store";
+import { exportCorporatePdfReport } from "@/lib/pdfReport";
 import { hashManagerPin, isHashedManagerPin } from "@/lib/pinSecurity";
 import {
   DEV_WHATSAPP,
@@ -249,6 +250,7 @@ export default function OwnerDashboardPage() {
   const [msgFeedback, setMsgFeedback] = useState<string | null>(null);
   const [exportLoading, setExportLoading] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [pdfPeriodFilter, setPdfPeriodFilter] = useState<"today" | "7d" | "30d" | "all">("all");
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -2246,9 +2248,112 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
             }
             const cashierSummaries = Array.from(cashierSummaryMap.values());
 
+            const retentionDays =
+              restaurant.plan === "business"
+                ? 90
+                : restaurant.plan === "growth"
+                ? 30
+                : 10;
+            const retentionPlanLabel =
+              restaurant.plan === "business"
+                ? "ULTRA"
+                : restaurant.plan === "growth"
+                ? "PRO"
+                : "Starter";
+
+            const handleExportPdf = (overridePeriod?: "today" | "7d" | "30d" | "all") => {
+              const period = overridePeriod ?? pdfPeriodFilter;
+              const nowMs = Date.now();
+              const startCutoff =
+                period === "today"
+                  ? (() => {
+                      const d = new Date();
+                      d.setHours(0, 0, 0, 0);
+                      return d.getTime();
+                    })()
+                  : period === "7d"
+                  ? nowMs - 7 * 86400000
+                  : period === "30d"
+                  ? nowMs - 30 * 86400000
+                  : 0;
+              const periodLabel =
+                period === "today"
+                  ? "اليوم"
+                  : period === "7d"
+                  ? "آخر 7 أيام"
+                  : period === "30d"
+                  ? "آخر 30 يوماً"
+                  : "كل السجل المتاح";
+              const filteredOrd = startCutoff
+                ? orders.filter((o) => o.createdAt >= startCutoff)
+                : orders;
+              const filteredExp = startCutoff
+                ? (shift.expenses || []).filter((e) => e.createdAt >= startCutoff)
+                : shift.expenses || [];
+              const filteredHandovers = startCutoff
+                ? rawShiftRecords.filter((h) => h.closedAt >= startCutoff)
+                : rawShiftRecords;
+              const ok = exportCorporatePdfReport({
+                restaurant,
+                periodLabel,
+                orders: filteredOrd,
+                expenses: filteredExp,
+                handovers: filteredHandovers,
+                cashierName: shift.cashierName,
+                openingCash: shift.openingCash,
+              });
+              setExportStatus(
+                ok
+                  ? `✓ تم فتح تقرير PDF (${periodLabel}) للطباعة أو الحفظ`
+                  : "تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة."
+              );
+              setTimeout(() => setExportStatus(null), 4000);
+            };
+
             return (
             <div className="space-y-6">
               {governancePanel}
+              {/* Corporate PDF Report Export & Retention Window Notice */}
+              <div className="rounded-2xl border border-amber-400/30 bg-gradient-to-l from-amber-500/10 via-[#0E1117] to-emerald-500/5 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
+                      <ShieldCheck className="h-3 w-3" />
+                      سياسة الاحتفاظ بالبيانات — باقة {retentionPlanLabel}
+                    </span>
+                    <span className="text-[11px] font-bold text-amber-300">
+                      تفاصيل الطلبات محفوظة لمدة {retentionDays} {retentionDays === 10 ? "أيام" : "يوماً"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-300 leading-relaxed">
+                    يتم حفظ الملخصات المالية اليومية (<span dir="ltr" className="font-mono text-zinc-200">daily_shift_summaries</span>) بشكل دائم، بينما تُنظَّف السجلات الثقيلة تلقائياً بعد {retentionDays} {retentionDays === 10 ? "أيام" : "يوماً"} (والإشعارات وسجلات النظام بعد 7 أيام). صدّر تقرير PDF قبل انتهاء المدة للاحتفاظ بأرشيفك.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <select
+                    aria-label="فترة تقرير PDF"
+                    value={pdfPeriodFilter}
+                    onChange={(e) =>
+                      setPdfPeriodFilter(e.target.value as "today" | "7d" | "30d" | "all")
+                    }
+                    className="rounded-xl border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-zinc-100 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="today">اليوم</option>
+                    <option value="7d">آخر 7 أيام</option>
+                    <option value="30d">آخر 30 يوماً</option>
+                    <option value="all">كل السجل المتاح</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleExportPdf()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-4 py-2 text-xs font-black text-zinc-950 shadow-lg shadow-amber-500/20 transition"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>تصدير تقرير PDF</span>
+                  </button>
+                </div>
+              </div>
               {showOnboarding && (
                 <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.08] via-[#0E1117] to-[#0B0D13] p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -5254,6 +5359,36 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rawShiftRecordsExport =
+                          shift.shiftHistory && shift.shiftHistory.length > 0
+                            ? shift.shiftHistory
+                            : shift.lastHandover
+                            ? [shift.lastHandover]
+                            : [];
+                        const ok = exportCorporatePdfReport({
+                          restaurant,
+                          periodLabel: "التقرير الشامل",
+                          orders,
+                          expenses: shift.expenses || [],
+                          handovers: rawShiftRecordsExport,
+                          cashierName: shift.cashierName,
+                          openingCash: shift.openingCash,
+                        });
+                        setExportStatus(
+                          ok
+                            ? "✓ تم فتح تقرير PDF الشامل للطباعة أو الحفظ"
+                            : "تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة."
+                        );
+                        setTimeout(() => setExportStatus(null), 4000);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>تصدير تقرير PDF</span>
+                    </button>
                     <button
                       type="button"
                       disabled={exportLoading}
