@@ -198,3 +198,22 @@ input[type="number"] {
 .sofra-live-core {
   animation: sofraLiveCore 2s ease-in-out infinite;
 }
+
+@keyframes sofraGridDrift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 48px 0;
+  }
+}
+
+.sofra-grid-drift {
+  animation: sofraGridDrift 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sofra-grid-drift {
+    animation: none !important;
+  }
+}

@@ -275,6 +275,31 @@ export default function OwnerDashboardPage() {
     }
   }, [hydrated, remoteSynced, isAuthorizedDashboard, router]);
 
+  const handleOwnerLogout = async () => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem("sofra_impersonate_slug");
+        localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
+        localStorage.removeItem("sofra_google_user_v1");
+        localStorage.removeItem("sofra_google_access_token");
+        localStorage.removeItem("sofra_active_slug");
+        localStorage.removeItem("sofra_active_tenant_slug");
+        localStorage.removeItem("sofra_session_role");
+        localStorage.removeItem("sofra_os_state_v1");
+        window.dispatchEvent(new CustomEvent("sofra:google-logout"));
+        await fetch("/api/auth-restaurant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logout" }),
+        }).catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+    setMobileDrawerOpen(false);
+    router.replace("/login");
+  };
+
   // Per-Device Web Push & Browser Notification State
   const [deviceNotifPerm, setDeviceNotifPerm] = useState<
     "granted" | "denied" | "default" | "unsupported"
@@ -1740,11 +1765,19 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 <span className="truncate">{restaurant.ownerEmail}</span>
               </p>
             )}
+            <button
+              type="button"
+              onClick={() => void handleOwnerLogout()}
+              className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] font-black text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>تسجيل خروج</span>
+            </button>
           </div>
         </aside>
 
         {/* Main Content Area */}
-        <main className="lg:col-span-9 space-y-6 min-w-0 pb-24 lg:pb-10">
+        <main className="lg:col-span-9 space-y-6 min-w-0 pb-28 lg:pb-24">
           {/* Per-Device Notification Status Banner */}
           {!deviceNotifDismissed && (
             <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 via-[#111622] to-[#0E1117] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -3951,7 +3984,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
           {/* 4. OPERATIONS, RECEIPT DESIGNER, TAXES & SECURITY */}
           {activeTab === "operations" && (
-            <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-6 space-y-6">
+            <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-4 sm:p-6 space-y-6 min-w-0 overflow-x-hidden">
               <div>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h2 className="text-lg font-extrabold text-white">وضع المطبخ والطباعة</h2>
@@ -4909,11 +4942,11 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                     لم يتم تسجيل أجهزة نشطة بعد — يتم تسجيل كل جهاز تلقائياً عند فتح الكاشير أو المطبخ.
                   </p>
                 ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2 sm:grid-cols-2 min-w-0">
                     {deviceSessions.map((dev) => (
                       <div
                         key={dev.sessionId}
-                        className={`rounded-2xl border p-3 flex items-center justify-between gap-2 text-xs ${
+                        className={`rounded-2xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs min-w-0 ${
                           dev.revoked
                             ? "border-rose-500/25 bg-rose-500/5 opacity-60"
                             : "border-white/10 bg-white/[0.03]"
@@ -4992,7 +5025,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       </p>
                     </div>
                   </div>
-                  <div className="grid gap-3 md:grid-cols-3 text-xs">
+                  <div className="grid gap-3 md:grid-cols-3 text-xs min-w-0">
                     {[
                       {
                         key: "pos" as const,
@@ -5030,20 +5063,20 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                       return (
                         <div
                           key={scr.key}
-                          className={`rounded-2xl border p-3.5 space-y-2.5 ${scr.accent}`}
+                          className={`rounded-2xl border p-3.5 space-y-2.5 min-w-0 overflow-hidden ${scr.accent}`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-white flex items-center gap-1.5">
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <span className="font-black text-white flex items-center gap-1.5 min-w-0 truncate">
                               <ScrIcon className="h-4 w-4 text-amber-300 shrink-0" />
-                              <span>{scr.label}</span>
+                              <span className="truncate">{scr.label}</span>
                             </span>
-                            <span className="font-mono text-[10px] text-zinc-400" dir="ltr">
+                            <span className="font-mono text-[10px] text-zinc-400 shrink-0" dir="ltr">
                               /{scr.key}
                             </span>
                           </div>
 
-                          <div className="rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-1.5 flex items-center justify-between gap-2">
-                            <span className="font-mono text-[10px] text-zinc-300 truncate" dir="ltr">
+                          <div className="rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                            <span className="font-mono text-[10px] text-zinc-300 min-w-0 flex-1 break-all sm:truncate" dir="ltr">
                               {fullScreenLink}
                             </span>
                             <button
@@ -5053,14 +5086,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                                 setCopiedLink(`guard-${scr.key}`);
                                 setTimeout(() => setCopiedLink(null), 1500);
                               }}
-                              className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-black text-zinc-950 hover:brightness-110 transition"
+                              className="shrink-0 self-end sm:self-auto inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-black text-zinc-950 hover:brightness-110 transition"
                             >
                               <Copy className="h-3 w-3" />
                               <span>{copiedLink === `guard-${scr.key}` ? "تم النسخ" : "نسخ الرابط"}</span>
                             </button>
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 min-w-0">
                             <span className="text-[10px] text-zinc-400">
                               إدارة رمز PIN وحسابات الموظفين من تبويب واحد موحّد
                             </span>
@@ -6097,29 +6130,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
                 </div>
                 <button
                   type="button"
-                  onClick={async () => {
-                    if (typeof window !== "undefined") {
-                      try {
-                        sessionStorage.removeItem("sofra_impersonate_slug");
-                        localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
-                        localStorage.removeItem("sofra_google_user_v1");
-                        localStorage.removeItem("sofra_google_access_token");
-                        localStorage.removeItem("sofra_active_slug");
-                        localStorage.removeItem("sofra_active_tenant_slug");
-                        localStorage.removeItem("sofra_session_role");
-                        localStorage.removeItem("sofra_os_state_v1");
-                        window.dispatchEvent(new CustomEvent("sofra:google-logout"));
-                        await fetch("/api/auth-restaurant", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ action: "logout" }),
-                        }).catch(() => {});
-                      } catch {
-                        // ignore
-                      }
-                      router.replace("/login");
-                    }
-                  }}
+                  onClick={() => void handleOwnerLogout()}
                   className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-black text-rose-200 hover:bg-rose-500/25 transition shrink-0"
                 >
                   <LogOut className="h-4 w-4" />
@@ -8525,28 +8536,7 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
 
                 <button
                   type="button"
-                  onClick={async () => {
-                    try {
-                      sessionStorage.removeItem("sofra_impersonate_slug");
-                      localStorage.removeItem(`sofra_pos_unlocked_${restaurant.slug}`);
-                      localStorage.removeItem("sofra_google_user_v1");
-                      localStorage.removeItem("sofra_google_access_token");
-                      localStorage.removeItem("sofra_active_slug");
-                      localStorage.removeItem("sofra_active_tenant_slug");
-                      localStorage.removeItem("sofra_session_role");
-                      localStorage.removeItem("sofra_os_state_v1");
-                      window.dispatchEvent(new CustomEvent("sofra:google-logout"));
-                      await fetch("/api/auth-restaurant", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "logout" }),
-                      }).catch(() => {});
-                    } catch {
-                      // ignore
-                    }
-                    setMobileDrawerOpen(false);
-                    router.replace("/login");
-                  }}
+                  onClick={() => void handleOwnerLogout()}
                   className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 transition"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -8569,118 +8559,9 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         )}
       </AnimatePresence>
 
-      {/* Non-intrusive Bottom Floating Notifications Button & Collapsible Box */}
-      {(() => {
-        const activeAlerts = platformBroadcasts.filter(
-          (b) =>
-            (b.audience === "all" || b.audience === "managers") &&
-            (!b.expiresAtIso || Date.parse(b.expiresAtIso) > broadcastTick)
-        );
-        const unreadBadgeCount =
-          activeAlerts.length +
-          (restaurant.directNotice?.message ? 1 : 0) +
-          (pendingUpgrade ? 1 : 0) +
-          (recentBillingDecision ? 1 : 0) +
-          supportTicketsInbox.filter((t) => Boolean(t.adminReply)).length;
-
-        return (
-          <div
-            dir="rtl"
-            className="no-print fixed bottom-[74px] left-3 lg:bottom-5 lg:left-24 lg:right-auto z-[35] flex flex-col items-start gap-2"
-          >
-            {floatingInboxOpen && (
-              <div className="w-[min(92vw,340px)] rounded-2xl border border-amber-400/35 bg-[#0D111A]/95 backdrop-blur-xl p-3.5 shadow-2xl space-y-2.5">
-                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <Bell className="h-4 w-4 text-amber-400" />
-                    <span className="text-xs font-black text-white">صندوق الإشعارات والرسائل</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setFloatingInboxOpen(false)}
-                    className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
-                    aria-label="إغلاق"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="max-h-56 overflow-y-auto space-y-2 text-[11px]">
-                  {restaurant.directNotice?.message && (
-                    <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-2.5 space-y-0.5">
-                      <span className="font-black text-sky-300 block">رسالة مباشرة / الدعم الفني</span>
-                      <p className="text-zinc-100 leading-relaxed">{restaurant.directNotice.message}</p>
-                    </div>
-                  )}
-                  {activeAlerts.map((b) => (
-                    <div
-                      key={b.id}
-                      className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5 space-y-0.5"
-                    >
-                      <span className="font-black text-amber-300 block">
-                        {b.type === "maintenance"
-                          ? "تنويه صيانة"
-                          : b.type === "alert"
-                          ? "تنبيه"
-                          : "إعلان الإدارة"}
-                      </span>
-                      <p className="text-zinc-100 leading-relaxed">{b.message}</p>
-                    </div>
-                  ))}
-                  {cashierMessages.slice(0, 3).map((cm) => (
-                    <div
-                      key={cm.id}
-                      className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-bold text-white block truncate">
-                          {cm.kind === "approval_code" ? `[كود ${cm.approvalCode}] ` : ""}
-                          {cm.message}
-                        </span>
-                        <span className="text-[10px] text-zinc-400">
-                          {cm.readAt ? "تمت القراءة ✓✓" : cm.deliveredAt ? "وصلت ✓" : "مرسلة للكاشير"}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                  {unreadBadgeCount === 0 && cashierMessages.length === 0 && (
-                    <p className="py-3 text-center text-zinc-400">لا توجد إشعارات جديدة حالياً.</p>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFloatingInboxOpen(false);
-                    setInboxOpen(true);
-                  }}
-                  className="w-full rounded-xl bg-amber-500 py-2 text-[11px] font-black text-zinc-950 hover:brightness-110 transition"
-                >
-                  فتح صندوق الرسائل وإرسال تنبيه للكاشير
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setFloatingInboxOpen((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#0D111A]/90 backdrop-blur-xl px-3.5 py-2 text-xs font-black text-amber-200 shadow-lg shadow-black/50 hover:bg-amber-500/20 transition"
-            >
-              <Bell className="h-4 w-4 text-amber-400" />
-              <span className="hidden sm:inline">الإشعارات</span>
-              {unreadBadgeCount > 0 && (
-                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-black text-zinc-950">
-                  {unreadBadgeCount}
-                </span>
-              )}
-            </button>
-          </div>
-        );
-      })()}
-
       <MelorAiWidget
-        orbBottomClass="bottom-[74px] lg:bottom-5"
-        windowBottomClass="bottom-[132px] lg:bottom-24"
+        orbBottomClass="bottom-3 sm:bottom-4"
+        windowBottomClass="bottom-20 sm:bottom-24"
         context="dashboard"
         activeSection={activeTab}
         tenantSlug={restaurant.slug}

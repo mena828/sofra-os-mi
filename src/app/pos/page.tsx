@@ -1361,9 +1361,13 @@ function CloudPOSInner() {
                             !shift.cashierName.includes("السرايا")
                             ? shift.cashierName
                             : "كريم حسن"
-                          : shift.cashierName === "المدير" && restaurant.ownerName
+                          : shift.cashierName &&
+                            shift.cashierName !== "المدير" &&
+                            shift.cashierName !== restaurant.nameAr
+                          ? shift.cashierName
+                          : restaurant.ownerName && restaurant.ownerName !== restaurant.nameAr
                           ? restaurant.ownerName
-                          : shift.cashierName}
+                          : "المدير (المالك)"}
                       </strong>
                     </span>
                     <span className="md:hidden">
@@ -1486,10 +1490,16 @@ function CloudPOSInner() {
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
                   {mobileToolsOpen && (
-                    <div
-                      className="absolute left-0 top-full mt-2 w-52 rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
-                      onClick={() => setMobileToolsOpen(false)}
-                    >
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setMobileToolsOpen(false)}
+                        aria-hidden="true"
+                      />
+                      <div
+                        className="absolute left-0 top-full mt-2 w-52 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                        onClick={() => setMobileToolsOpen(false)}
+                      >
                       <button
                         type="button"
                         disabled={!shift.isOpen}
@@ -1544,7 +1554,8 @@ function CloudPOSInner() {
                         <Bike className="h-3.5 w-3.5" />
                         <span>{restaurant.deliveryPaused ? "تشغيل الدليفري" : "إيقاف الدليفري مؤقتاً"}</span>
                       </button>
-                    </div>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -1636,7 +1647,7 @@ function CloudPOSInner() {
                       />
                       <div
                         role="menu"
-                        className="absolute left-0 top-full mt-2 w-60 rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
+                        className="absolute left-0 top-full mt-2 w-60 max-w-[calc(100vw-24px)] rounded-2xl border border-white/15 bg-[#111520] p-2 shadow-2xl z-50 space-y-1 text-xs"
                       >
                         <div className="px-2 py-1">
                           <PwaInstallButton label="تثبيت الكاشير" />

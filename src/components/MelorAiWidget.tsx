@@ -42,8 +42,8 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 export function MelorAiWidget({
-  orbBottomClass = "bottom-6",
-  windowBottomClass = "bottom-28",
+  orbBottomClass = "bottom-3 sm:bottom-4",
+  windowBottomClass = "bottom-20 sm:bottom-24",
   context = "melor",
   activeSection,
   tenantSlug,
@@ -291,7 +291,7 @@ export function MelorAiWidget({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            className={`fixed ${windowBottomClass} ${isDashboard ? "right-3 lg:right-auto lg:left-4" : "left-4"} z-[85] w-[calc(100vw-2rem)] max-w-[370px] h-[440px] max-h-[72dvh] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
+            className={`fixed ${windowBottomClass} left-3 sm:left-4 z-[85] w-[calc(100vw-1.5rem)] max-w-[370px] h-[440px] max-h-[72dvh] rounded-3xl bg-slate-950/95 backdrop-blur-xl border border-white/20 border-t-white/35 text-zinc-100 flex flex-col shadow-[0_30px_80px_rgba(0,0,0,0.92),0_0_40px_rgba(245,158,11,0.12),inset_0_1px_0_rgba(255,255,255,0.2)] overflow-hidden`}
           >
             {/* Header with 3D Glowing Glass Logo */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-gradient-to-l from-white/[0.06] to-transparent">
@@ -521,7 +521,7 @@ export function MelorAiWidget({
         type="button"
         aria-label="اسأل ميلور"
         onClick={() => setOpen((v) => !v)}
-        className={`fixed ${orbBottomClass} ${isDashboard ? "right-3 lg:right-auto lg:left-4" : "left-4"} z-40 group flex flex-col items-center ${isDashboard ? "gap-1 lg:gap-1.5" : "gap-1.5"} focus:outline-none`}
+        className={`fixed ${orbBottomClass} left-3 sm:left-4 z-40 group flex flex-col items-center gap-1 sm:gap-1.5 focus:outline-none`}
       >
         <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:scale-105 group-active:scale-95">
           {/* Ambient Back Glow */}
@@ -530,26 +530,20 @@ export function MelorAiWidget({
           <span className="pointer-events-none absolute -inset-[2px] rounded-full bg-[conic-gradient(from_0deg,rgba(251,191,36,0.9),rgba(16,185,129,0.75),transparent_50%,rgba(251,191,36,0.9))] animate-[spin_5s_linear_infinite] opacity-85" />
           {/* Concave 3D Glass Sphere Body */}
           <div
-            className={`relative rounded-full bg-gradient-to-b from-[#06080C] via-[#10141F] to-[#1A2030] backdrop-blur-2xl border border-white/20 border-b-white/40 shadow-[inset_0_7px_14px_rgba(0,0,0,0.92),inset_0_-3px_8px_rgba(251,191,36,0.28),0_12px_28px_rgba(0,0,0,0.88)] flex items-center justify-center overflow-hidden ${
-              isDashboard ? "h-11 w-11 p-1.5 lg:h-14 lg:w-14 lg:p-2" : "h-14 w-14 p-2"
-            }`}
+            className="relative rounded-full bg-gradient-to-b from-[#06080C] via-[#10141F] to-[#1A2030] backdrop-blur-2xl border border-white/20 border-b-white/40 shadow-[inset_0_7px_14px_rgba(0,0,0,0.92),inset_0_-3px_8px_rgba(251,191,36,0.28),0_12px_28px_rgba(0,0,0,0.88)] flex items-center justify-center overflow-hidden h-11 w-11 p-1.5 sm:h-14 sm:w-14 sm:p-2"
           >
             {/* Curved Inner Glass Reflection */}
             <span className="pointer-events-none absolute inset-x-2 top-1 h-4 rounded-full bg-gradient-to-b from-white/25 to-transparent blur-[1px]" />
-            <SofraBrandLogo className={`relative ${isDashboard ? "h-7 w-7 lg:h-9 lg:w-9" : "h-9 w-9"}`} />
+            <SofraBrandLogo className="relative h-7 w-7 sm:h-9 sm:w-9" />
           </div>
           <span
-            className={`absolute -top-0.5 -right-0.5 flex items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-zinc-950 shadow-md ring-2 ring-zinc-950 ${
-              isDashboard ? "h-4 w-4 lg:h-5 lg:w-5" : "h-5 w-5"
-            }`}
+            className="absolute -top-0.5 -right-0.5 flex items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-zinc-950 shadow-md ring-2 ring-zinc-950 h-4 w-4 sm:h-5 sm:w-5"
           >
-            <Sparkles className={isDashboard ? "h-2.5 w-2.5 lg:h-3 lg:w-3" : "h-3 w-3"} />
+            <Sparkles className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
           </span>
         </div>
         <span
-          className={`rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 py-0.5 font-extrabold text-white shadow-lg ${
-            isDashboard ? "hidden lg:inline-flex px-2.5 text-[10px]" : "px-2.5 text-[10px]"
-          }`}
+          className="hidden sm:inline-flex rounded-full bg-[#0B0D13]/90 backdrop-blur-xl border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-lg"
         >
           اسأل ميلور
         </span>

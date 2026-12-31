@@ -164,7 +164,38 @@ export function AuthSubscriptionModal({
   fullPage = false,
 }: Props) {
   const router = useRouter();
-  const { restaurant, createNewRestaurant, switchRestaurantState } = useSofra();
+  const { restaurant, isAuthenticated, remoteSynced, createNewRestaurant, switchRestaurantState } = useSofra();
+  const [activeOwnerSession, setActiveOwnerSession] = useState<{
+    slug: string;
+    nameAr: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!fullPage || initialStep === "forgot") {
+      setActiveOwnerSession(null);
+      return;
+    }
+    try {
+      const storedSlug = localStorage.getItem("sofra_active_slug")?.trim() || "";
+      const storedRole = localStorage.getItem("sofra_session_role")?.trim() || "";
+      const effectiveSlug =
+        isAuthenticated && remoteSynced && restaurant.slug && restaurant.slug !== "nile-grill"
+          ? restaurant.slug
+          : storedSlug && storedSlug !== "nile-grill" && storedRole === "owner"
+            ? storedSlug
+            : "";
+      if (effectiveSlug) {
+        setActiveOwnerSession({
+          slug: effectiveSlug,
+          nameAr: restaurant.nameAr && restaurant.slug === effectiveSlug ? restaurant.nameAr : effectiveSlug,
+        });
+      } else {
+        setActiveOwnerSession(null);
+      }
+    } catch {
+      setActiveOwnerSession(null);
+    }
+  }, [fullPage, initialStep, isAuthenticated, remoteSynced, restaurant.slug, restaurant.nameAr]);
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [step, setStep] = useState<"form" | "otp" | "payment" | "forgot">(initialStep);
@@ -2125,9 +2156,23 @@ export function AuthSubscriptionModal({
     return (
       <div
         dir="rtl"
-        className="relative min-h-screen w-full flex flex-col bg-[#0B0D12] text-zinc-100 overflow-x-hidden"
+        className="relative min-h-screen w-full flex flex-col bg-[#070709] text-zinc-100 overflow-x-hidden"
       >
-        <header className="relative z-10 w-full border-b border-white/10 bg-[#11141B]/95 backdrop-blur-xl">
+        {/* Animated Subtle Ambient Grid & Soft Gold Glow (matches /) */}
+        <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+          <div
+            className="sofra-grid-drift absolute inset-0 opacity-[0.04]"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
+              backgroundSize: "48px 48px",
+            }}
+          />
+          <div className="absolute -top-44 right-1/4 h-[480px] w-[480px] rounded-full bg-amber-500/12 blur-[140px]" />
+          <div className="absolute bottom-0 -left-32 h-[380px] w-[380px] rounded-full bg-emerald-500/8 blur-[140px]" />
+        </div>
+
+        <header className="relative z-10 w-full border-b border-white/10 bg-[#0B0D12]/80 backdrop-blur-xl">
           <div className="mx-auto max-w-5xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <Link href="/" className="shrink-0">
               <SofraWordmark />
@@ -2143,7 +2188,57 @@ export function AuthSubscriptionModal({
         </header>
 
         <main className="relative z-10 flex-1 flex items-center justify-center px-3 sm:px-6 py-8 sm:py-12">
-          {cardBody}
+          {activeOwnerSession ? (
+            <div className="w-full max-w-md rounded-3xl border border-amber-400/25 bg-[#0E1016]/90 p-6 sm:p-8 text-center space-y-5 backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/35 bg-amber-500/15">
+                <CheckCircle2 className="h-6 w-6 text-amber-400" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-black text-white">
+                  لديك جلسة نشطة — الذهاب للوحة التحكم
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  أنت مسجل الدخول حالياً لحساب <strong className="text-amber-300">{activeOwnerSession.nameAr}</strong>
+                </p>
+              </div>
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => router.replace("/dashboard")}
+                  className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
+                >
+                  الذهاب للوحة التحكم
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      localStorage.removeItem("sofra_active_slug");
+                      localStorage.removeItem("sofra_active_tenant_slug");
+                      localStorage.removeItem("sofra_session_role");
+                      localStorage.removeItem("sofra_os_state_v1");
+                      localStorage.removeItem("sofra_google_user_v1");
+                      localStorage.removeItem("sofra_google_access_token");
+                      window.dispatchEvent(new CustomEvent("sofra:google-logout"));
+                      await fetch("/api/auth-restaurant", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "logout" }),
+                      }).catch(() => {});
+                    } catch {
+                      // ignore
+                    }
+                    setActiveOwnerSession(null);
+                  }}
+                  className="w-full rounded-2xl border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-zinc-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                >
+                  تسجيل الخروج والدخول بحساب آخر
+                </button>
+              </div>
+            </div>
+          ) : (
+            cardBody
+          )}
         </main>
       </div>
     );

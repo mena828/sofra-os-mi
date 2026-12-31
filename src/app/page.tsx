@@ -298,21 +298,7 @@ export default function LandingPage() {
       </div>
 
       {/* Floating Centered Glassmorphic Header */}
-      {activeSessionLink && (
-        <div className="relative z-50 mx-auto max-w-6xl px-3 pt-2.5 sm:px-6">
-          <div className="flex items-center justify-center">
-            <Link
-              href={activeSessionLink.href}
-              className="inline-flex items-center gap-2 rounded-full border border-amber-500/35 bg-amber-500/10 px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-amber-300 backdrop-blur-md hover:bg-amber-500/20 transition"
-            >
-              <LayoutDashboard className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-              <span>{isAr ? activeSessionLink.labelAr : activeSessionLink.labelEn}</span>
-              <ArrowUpLeft className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-            </Link>
-          </div>
-        </div>
-      )}
-      {!activeSessionLink && lastGuestMenu && !guestBannerDismissed && (
+      {lastGuestMenu && !guestBannerDismissed && (
         <div className="relative z-50 mx-auto max-w-6xl px-3 pt-2.5 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-100 backdrop-blur-md shadow-lg">
             <div className="flex items-center gap-2 min-w-0">
@@ -1490,8 +1476,8 @@ export default function LandingPage() {
 
       {/* Melor AI Floating Consultant */}
       <MelorAiWidget
-        orbBottomClass="bottom-20 sm:bottom-24"
-        windowBottomClass="bottom-36 sm:bottom-44"
+        orbBottomClass="bottom-3 sm:bottom-4"
+        windowBottomClass="bottom-20 sm:bottom-24"
       />
     </div>
   );
