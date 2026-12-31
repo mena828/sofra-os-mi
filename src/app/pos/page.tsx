@@ -17,6 +17,11 @@ import {
 } from "@/lib/shiftAnalytics";
 import { ThermalReceipt80mm } from "@/components/ThermalReceipt80mm";
 import { ScreenPinGate, StaffLogoutButton } from "@/components/ScreenPinGate";
+import { NumericPinKeypad } from "@/components/NumericPinKeypad";
+import {
+  readTerminalToken,
+  writeTempManagerElevation,
+} from "@/lib/terminalPairing";
 import { PwaInstallButton, readStaffLock, writeStaffLock } from "@/components/PwaInstallButton";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
 import { PosQuickOrderModal } from "@/components/PosQuickOrderModal";
@@ -237,6 +242,12 @@ function CloudPOSInner() {
   const [managerGateOpen, setManagerGateOpen] = useState(false);
   const [managerPassInput, setManagerPassInput] = useState("");
   const [managerPassError, setManagerPassError] = useState<string | null>(null);
+  const [managerGateStep, setManagerGateStep] = useState<"pin" | "otp">("pin");
+  const [managerOtpInput, setManagerOtpInput] = useState("");
+  const [managerOtpToken, setManagerOtpToken] = useState("");
+  const [managerOtpExpiresAt, setManagerOtpExpiresAt] = useState(0);
+  const [managerOtpMaskedEmail, setManagerOtpMaskedEmail] = useState("");
+  const [managerGateLoading, setManagerGateLoading] = useState(false);
 
   // Shift Gate & Handover State
   const [openShiftCashier, setOpenShiftCashier] = useState(() =>
@@ -1274,6 +1285,11 @@ function CloudPOSInner() {
           if (sec === "admin") {
             setManagerPassInput("");
             setManagerPassError(null);
+            setManagerGateStep("pin");
+            setManagerOtpInput("");
+            setManagerOtpToken("");
+            setManagerOtpExpiresAt(0);
+            setManagerOtpMaskedEmail("");
             setManagerGateOpen(true);
             return;
           }
@@ -4484,28 +4500,20 @@ function CloudPOSInner() {
                     className="w-full rounded-lg border border-amber-400/40 bg-zinc-950 px-3 py-2 text-center text-sm font-mono tracking-[0.4em] text-amber-300 focus:border-amber-400 focus:outline-none"
                   />
                   {configuredPin && (
-                    <div className="relative">
-                      <input
-                        type={showRejectPin ? "text" : "password"}
-                        name="manager_void_pin"
-                        autoComplete="new-password"
-                        inputMode="numeric"
-                        dir="ltr"
+                    <div className="pt-1">
+                      <NumericPinKeypad
                         value={rejectManagerPin}
-                        onChange={(e) => {
-                          setRejectManagerPin(e.target.value);
+                        onChange={(next) => {
+                          setRejectManagerPin(next);
                           setRejectPinError(null);
                         }}
-                        placeholder="أو رمز المدير الاحتياطي..."
-                        className="w-full rounded-lg border border-white/15 bg-zinc-950 pl-9 pr-3 py-1.5 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                        maxLength={6}
+                        minLength={4}
+                        masked
+                        accent="amber"
+                        label="أو رمز المدير الاحتياطي"
+                        enableKeyboard={false}
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowRejectPin((v) => !v)}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-amber-300"
-                      >
-                        {showRejectPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      </button>
                     </div>
                   )}
                 </div>
@@ -4761,16 +4769,18 @@ function CloudPOSInner() {
                   className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs text-white"
                 />
                 {!isDemoMode && (
-                  <input
-                    type="password"
-                    dir="ltr"
+                  <NumericPinKeypad
                     value={deleteExpensePin}
-                    onChange={(e) => {
-                      setDeleteExpensePin(e.target.value);
+                    onChange={(next) => {
+                      setDeleteExpensePin(next);
                       setDeleteExpenseError(null);
                     }}
-                    placeholder="باسورد المدير لاعتماد الحذف *"
-                    className="w-full rounded-xl border border-amber-400/40 bg-zinc-950 px-3 py-1.5 text-xs font-mono text-amber-300"
+                    maxLength={6}
+                    minLength={4}
+                    masked
+                    accent="rose"
+                    label="باسورد المدير لاعتماد الحذف *"
+                    enableKeyboard={false}
                   />
                 )}
                 {deleteExpenseError && (
@@ -5038,80 +5048,233 @@ function CloudPOSInner() {
         </div>
       )}
 
-      {/* Manager Password Gate Modal */}
-      {managerGateOpen && (
-        <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
-          onClick={() => setManagerGateOpen(false)}
-        >
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const expected = (restaurant.managerPasscode || "").trim();
-              if (!isDemoMode && managerPassInput.trim() === "202600") {
-                setManagerPassError("غير مسموح باستخدام الرمز التجريبي 202600 لمطعم حقيقي");
+      {/* Manager Password + Temporary Manager Mode (PIN + Gmail OTP on Paired Terminals) */}
+      {managerGateOpen && (() => {
+        const pairedTerm = readTerminalToken();
+        const isPairedNonDemo = Boolean(pairedTerm && !isDemoMode);
+
+        const handlePinSubmit = async () => {
+          const pin = managerPassInput.trim();
+          if (!pin) {
+            setManagerPassError("أدخل رمز المدير أولاً");
+            return;
+          }
+          if (!isDemoMode && pin === "202600") {
+            setManagerPassError("غير مسموح باستخدام الرمز التجريبي 202600 لمطعم حقيقي");
+            return;
+          }
+
+          if (isDemoMode) {
+            const expected = (restaurant.managerPasscode || "").trim();
+            const ok = expected ? await verifyManagerPin(pin, expected) : pin === "202600";
+            if (!ok) {
+              setManagerPassError("باسورد المدير التجريبي غير صحيح (202600)");
+              return;
+            }
+            writeTempManagerElevation(restaurant.slug, true);
+            writeStaffLock(null);
+            setManagerGateOpen(false);
+            router.replace("/dashboard?slug=nile-grill&demo=1");
+            return;
+          }
+
+          if (isPairedNonDemo && pairedTerm) {
+            setManagerGateLoading(true);
+            setManagerPassError(null);
+            try {
+              const res = await fetch("/api/terminal-pairing", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "request-manager-otp",
+                  slug: pairedTerm.slug,
+                  token: pairedTerm.token,
+                  managerPin: pin,
+                }),
+              });
+              const data = (await res.json().catch(() => null)) as {
+                ok?: boolean;
+                skipOtp?: boolean;
+                otpToken?: string;
+                expiresAt?: number;
+                maskedEmail?: string;
+                error?: string;
+              } | null;
+              if (!res.ok || !data?.ok) {
+                setManagerPassError(data?.error || "رمز المدير غير صحيح");
                 return;
               }
-              if (!isDemoMode && !expected) {
-                setManagerPassError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه");
-                return;
-              }
-              const ok = expected
-                ? await verifyManagerPin(managerPassInput, expected)
-                : isDemoMode
-                  ? managerPassInput.trim() === "202600"
-                  : false;
-              if (ok) {
-                writeStaffLock(null);
+              if (data.skipOtp) {
+                writeTempManagerElevation(pairedTerm.slug, false);
                 setManagerGateOpen(false);
-                router.push(`/dashboard${isDemoMode ? "?slug=nile-grill&demo=1" : ""}`);
-              } else {
-                setManagerPassError("باسورد المدير غير صحيح");
+                router.replace("/dashboard");
+                return;
               }
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl border border-amber-500/30 bg-gradient-to-br from-[#141720] to-[#0B0C10] p-6 space-y-4 shadow-2xl"
+              setManagerOtpToken(data.otpToken || "");
+              setManagerOtpExpiresAt(Number(data.expiresAt) || 0);
+              setManagerOtpMaskedEmail(data.maskedEmail || "");
+              setManagerOtpInput("");
+              setManagerGateStep("otp");
+            } catch {
+              setManagerPassError("تعذر الاتصال بالسيرفر — تأكد من الإنترنت وحاول مرة أخرى");
+            } finally {
+              setManagerGateLoading(false);
+            }
+            return;
+          }
+
+          // Owner session (non-paired device): verify Manager PIN directly via keypad
+          const expected = (restaurant.managerPasscode || "").trim();
+          if (!expected) {
+            setManagerPassError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه");
+            return;
+          }
+          const ok = await verifyManagerPin(pin, expected);
+          if (ok) {
+            writeStaffLock(null);
+            setManagerGateOpen(false);
+            router.push("/dashboard");
+          } else {
+            setManagerPassError("باسورد المدير غير صحيح");
+          }
+        };
+
+        const handleOtpSubmit = async () => {
+          if (!pairedTerm) return;
+          if (managerOtpInput.length !== 6) {
+            setManagerPassError("أدخل كود التأكيد المكون من 6 أرقام");
+            return;
+          }
+          setManagerGateLoading(true);
+          setManagerPassError(null);
+          try {
+            const res = await fetch("/api/terminal-pairing", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "verify-manager-elevation",
+                slug: pairedTerm.slug,
+                token: pairedTerm.token,
+                managerPin: managerPassInput.trim(),
+                otpCode: managerOtpInput,
+                otpToken: managerOtpToken,
+                expiresAt: managerOtpExpiresAt,
+              }),
+            });
+            const data = (await res.json().catch(() => null)) as {
+              ok?: boolean;
+              error?: string;
+            } | null;
+            if (!res.ok || !data?.ok) {
+              setManagerPassError(data?.error || "كود التأكيد غير صحيح");
+              return;
+            }
+            writeTempManagerElevation(pairedTerm.slug, false);
+            setManagerGateOpen(false);
+            router.replace("/dashboard");
+          } catch {
+            setManagerPassError("تعذر التحقق من الكود — تأكد من الإنترنت");
+          } finally {
+            setManagerGateLoading(false);
+          }
+        };
+
+        return (
+          <div
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            onClick={() => setManagerGateOpen(false)}
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Lock className="h-5 w-5 text-amber-400" />
-                <h3 className="text-base font-black text-white">دخول لوحة المدير</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setManagerGateOpen(false)}
-                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-xs text-zinc-400">
-              أدخل باسورد المدير للدخول إلى الحسابات وإعدادات المطعم من شاشة الكاشير.
-            </p>
-            <input
-              type="password"
-              dir="ltr"
-              autoFocus
-              value={managerPassInput}
-              onChange={(e) => {
-                setManagerPassInput(e.target.value);
-                setManagerPassError(null);
-              }}
-              placeholder={isDemoMode ? "باسورد المدير (الافتراضي: 202600)" : "أدخل باسورد المدير"}
-              className="w-full rounded-xl border border-white/15 bg-zinc-950 px-3.5 py-2.5 font-mono text-sm text-amber-400 focus:border-amber-500 focus:outline-none"
-            />
-            {managerPassError && (
-              <p className="text-xs font-bold text-rose-400">{managerPassError}</p>
-            )}
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-xs font-black text-zinc-950 hover:brightness-110 transition"
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-amber-500/30 bg-gradient-to-br from-[#141720] to-[#0B0C10] p-5 sm:p-6 space-y-4 shadow-2xl"
             >
-              فتح لوحة المدير
-            </button>
-          </form>
-        </div>
-      )}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-5 w-5 text-amber-400" />
+                  <h3 className="text-base font-black text-white">
+                    {managerGateStep === "otp"
+                      ? "تأكيد وضع المدير المؤقت"
+                      : isPairedNonDemo
+                      ? "وضع المدير المؤقت (5 دقائق)"
+                      : "دخول لوحة المدير"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManagerGateOpen(false)}
+                  className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {managerGateStep === "pin" ? (
+                <>
+                  <p className="text-xs text-zinc-400 leading-relaxed">
+                    {isPairedNonDemo
+                      ? "أدخل رمز المدير أولاً، وسيتم إرسال كود تأكيد من 6 أرقام إلى بريد صاحب المطعم لتفعيل وضع المدير المؤقت (5 دقائق)."
+                      : isDemoMode
+                      ? "أدخل باسورد المدير التجريبي (202600) للدخول إلى لوحة المدير."
+                      : "أدخل رمز المدير عبر لوحة الأرقام للدخول إلى الحسابات وإعدادات المطعم."}
+                  </p>
+                  <NumericPinKeypad
+                    value={managerPassInput}
+                    onChange={(next) => {
+                      setManagerPassInput(next);
+                      setManagerPassError(null);
+                    }}
+                    onSubmit={() => void handlePinSubmit()}
+                    maxLength={6}
+                    minLength={4}
+                    masked
+                    accent="amber"
+                    loading={managerGateLoading}
+                    submitLabel={isPairedNonDemo ? "التحقق وإرسال كود لبريد المدير" : "فتح لوحة المدير"}
+                    error={managerPassError}
+                  />
+                </>
+              ) : (
+                <>
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center space-y-1">
+                    <p className="text-xs font-black text-emerald-300">
+                      تم إرسال كود التأكيد إلى بريد المدير:
+                    </p>
+                    <p dir="ltr" className="font-mono text-xs font-bold text-white">
+                      {managerOtpMaskedEmail}
+                    </p>
+                  </div>
+                  <NumericPinKeypad
+                    value={managerOtpInput}
+                    onChange={(next) => {
+                      setManagerOtpInput(next);
+                      setManagerPassError(null);
+                    }}
+                    onSubmit={() => void handleOtpSubmit()}
+                    maxLength={6}
+                    minLength={6}
+                    masked={false}
+                    showSlots
+                    accent="emerald"
+                    loading={managerGateLoading}
+                    submitLabel="تفعيل وضع المدير المؤقت (5 دقائق)"
+                    error={managerPassError}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManagerGateStep("pin");
+                      setManagerPassError(null);
+                    }}
+                    className="w-full text-center text-[11px] font-bold text-zinc-400 hover:text-white transition"
+                  >
+                    ← الرجوع لإدخال رمز المدير
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       <PosAiMiniWidget
         restaurantSlug={restaurant.slug}
         restaurantName={restaurant.nameAr}

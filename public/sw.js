@@ -1,10 +1,11 @@
-const STATIC_CACHE = "sofraos-static-v11";
-const PAGE_CACHE = "sofraos-pages-v11";
+const STATIC_CACHE = "sofraos-static-v12";
+const PAGE_CACHE = "sofraos-pages-v12";
 const APP_SHELL_ROUTES = [
   "/",
   "/login",
   "/signup",
   "/forgot-password",
+  "/terminal",
   "/pos",
   "/kds",
   "/dashboard",

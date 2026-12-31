@@ -104,7 +104,7 @@ export function PwaInstallButton({
     }
 
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {

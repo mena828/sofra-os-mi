@@ -1028,7 +1028,14 @@ export default function LandingPage() {
                 : "Modern Dark, Classic Clean, or Street Fast Food controlled live from Owner Dashboard.",
             },
             {
-              icon: <Printer className="h-6 w-6 text-emerald-400" />,
+              icon: (
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center justify-center cursor-default"
+                >
+                  <Printer className="h-6 w-6 text-emerald-400" />
+                </Link>
+              ),
               title: isAr ? "وضع الطابعة فقط (بدون شاشة مطبخ)" : "Printer-Only Kitchen Mode",
               desc: isAr
                 ? "يطبع بون عميل بالأسعار + بون مطبخ بدون أسعار وبخط ضخم للملاحظات تلقائياً على طابعة 80mm."

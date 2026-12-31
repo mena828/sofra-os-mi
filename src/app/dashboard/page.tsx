@@ -19,6 +19,14 @@ import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MelorAiWidget } from "@/components/MelorAiWidget";
 import { OwnerAccountSecurityCard } from "@/components/OwnerAccountSecurityCard";
 import { QrStudioSection } from "@/components/QrStudioSection";
+import { TerminalPairingSection } from "@/components/dashboard/TerminalPairingSection";
+import {
+  clearTempManagerElevation,
+  getTerminalPrimaryScreen,
+  readTempManagerElevation,
+  readTerminalToken,
+  touchTempManagerElevation,
+} from "@/lib/terminalPairing";
 import { useSofra } from "@/lib/store";
 import { hashManagerPin, isHashedManagerPin } from "@/lib/pinSecurity";
 import {
@@ -265,15 +273,104 @@ export default function OwnerDashboardPage() {
     hydrated &&
     typeof window !== "undefined" &&
     Boolean(sessionStorage.getItem("sofra_impersonate_slug"));
+  const [tempManagerRemainingSec, setTempManagerRemainingSec] = useState<number>(0);
+  const [isTempManagerActive, setIsTempManagerActive] = useState<boolean>(false);
+  const [pairedTerminalOnDevice, setPairedTerminalOnDevice] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!hydrated || typeof window === "undefined") return;
+    const term = readTerminalToken();
+    setPairedTerminalOnDevice(Boolean(term && !isExplicitDemoUrl));
+
+    const checkElevation = () => {
+      const elev = readTempManagerElevation();
+      const targetSlug = (term?.slug || restaurant.slug || "").trim().toLowerCase();
+      if (elev && (!targetSlug || elev.slug === targetSlug || (isExplicitDemoUrl && elev.isDemo))) {
+        setIsTempManagerActive(true);
+        const rem = Math.max(0, Math.floor((elev.expiresAt - Date.now()) / 1000));
+        setTempManagerRemainingSec(rem);
+        return true;
+      }
+      setIsTempManagerActive(false);
+      setTempManagerRemainingSec(0);
+      return false;
+    };
+
+    checkElevation();
+
+    const onActivity = () => {
+      if (readTempManagerElevation()) {
+        touchTempManagerElevation();
+      }
+    };
+    const onPopState = () => {
+      if (readTerminalToken() && !readTempManagerElevation()) {
+        const t = readTerminalToken();
+        if (t) {
+          router.replace(`/${getTerminalPrimaryScreen(t)}?slug=${encodeURIComponent(t.slug)}&access=pin`);
+        }
+      }
+    };
+
+    const timer = setInterval(() => {
+      const elev = readTempManagerElevation();
+      if (elev) {
+        setIsTempManagerActive(true);
+        setTempManagerRemainingSec(Math.max(0, Math.floor((elev.expiresAt - Date.now()) / 1000)));
+      } else if (isTempManagerActive) {
+        setIsTempManagerActive(false);
+        setTempManagerRemainingSec(0);
+        const t = readTerminalToken();
+        if (t && !isExplicitDemoUrl) {
+          router.replace(`/${getTerminalPrimaryScreen(t)}?slug=${encodeURIComponent(t.slug)}&access=pin`);
+        } else if (isExplicitDemoUrl) {
+          router.replace("/pos?slug=nile-grill&demo=1");
+        }
+      }
+    }, 1000);
+
+    window.addEventListener("pointerdown", onActivity, { passive: true });
+    window.addEventListener("keydown", onActivity, { passive: true });
+    window.addEventListener("scroll", onActivity, { passive: true });
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("scroll", onActivity);
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [hydrated, isExplicitDemoUrl, restaurant.slug, isTempManagerActive, router]);
+
+  const exitTempManagerMode = () => {
+    clearTempManagerElevation();
+    setIsTempManagerActive(false);
+    setTempManagerRemainingSec(0);
+    const term = readTerminalToken();
+    if (term && !isExplicitDemoUrl) {
+      router.replace(`/${getTerminalPrimaryScreen(term)}?slug=${encodeURIComponent(term.slug)}&access=pin`);
+      return;
+    }
+    router.replace(isExplicitDemoUrl ? "/pos?slug=nile-grill&demo=1" : "/pos");
+  };
+
   const isAuthorizedDashboard =
-    isExplicitDemoUrl || isAuthenticated || hasVerifiedImpersonation;
+    isExplicitDemoUrl ||
+    isTempManagerActive ||
+    hasVerifiedImpersonation ||
+    (isAuthenticated && !pairedTerminalOnDevice);
 
   useEffect(() => {
     if (!hydrated || !remoteSynced) return;
     if (!isAuthorizedDashboard) {
-      router.replace("/login");
+      const term = readTerminalToken();
+      if (term && !isExplicitDemoUrl) {
+        router.replace(`/${getTerminalPrimaryScreen(term)}?slug=${encodeURIComponent(term.slug)}&access=pin`);
+      } else {
+        router.replace("/login");
+      }
     }
-  }, [hydrated, remoteSynced, isAuthorizedDashboard, router]);
+  }, [hydrated, remoteSynced, isAuthorizedDashboard, isExplicitDemoUrl, router]);
 
   const handleOwnerLogout = async () => {
     if (typeof window !== "undefined") {
@@ -1362,6 +1459,32 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
         role="owner"
         directNotice={restaurant.directNotice}
       />
+      {isTempManagerActive && (
+        <div
+          dir="rtl"
+          className="no-print sticky top-0 z-40 border-b border-amber-400/40 bg-amber-500/15 backdrop-blur-xl px-4 py-2"
+        >
+          <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-black text-amber-200">
+              <ShieldCheck className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>
+                وضع المدير المؤقت نشط — إغلاق تلقائي بعد{" "}
+                <span dir="ltr" className="font-mono text-white">
+                  {String(Math.floor(tempManagerRemainingSec / 60)).padStart(2, "0")}:
+                  {String(tempManagerRemainingSec % 60).padStart(2, "0")}
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={exitTempManagerMode}
+              className="rounded-xl bg-amber-400 px-3.5 py-1.5 text-[11px] font-black text-zinc-950 hover:brightness-110 transition cursor-pointer"
+            >
+              إغلاق وضع المدير والعودة للكاشير
+            </button>
+          </div>
+        </div>
+      )}
       {/* Executive Glass Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D13]/90 backdrop-blur-2xl px-3 py-2.5 sm:px-5 no-print">
         <div className="mx-auto max-w-[1600px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
@@ -5703,6 +5826,14 @@ Keep the layout clean, premium, and completely free of generic AI clutter.`;
           {/* 6. STAFF ACCOUNTS & PIN-PROTECTED DEVICE LINKS (REDESIGNED) */}
           {activeTab === "staff" && (
             <div className="space-y-6">
+              {/* Branch-Locked Terminal Pairing (/terminal) */}
+              <TerminalPairingSection
+                slug={restaurant.slug}
+                plan={restaurant.plan}
+                isDemoMode={isDemoMode}
+                baseUrl={baseUrl}
+              />
+
               {/* Direct Screen Links with 4-Digit PIN */}
               <div className="rounded-2xl border border-white/10 border-t-white/20 bg-[#0E1117] p-6 space-y-5">
                 <div>

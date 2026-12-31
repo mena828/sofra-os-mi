@@ -14,7 +14,11 @@ import {
   hashPassword,
   sanitizeTenantState,
   verifySessionToken,
+  verifyTerminalToken,
 } from "@/lib/security";
+import { sendCorporateWelcomeEmail } from "@/lib/welcomeEmail";
+import { PairedTerminalRecord } from "@/lib/terminalPairing";
+import { formatPlanDisplayName } from "@/lib/types";
 import { isAuthorizedSuperAdmin } from "@/lib/adminAuth";
 import { sendWebPushToSubscriptions } from "@/lib/webPush";
 import {
@@ -451,12 +455,25 @@ export async function GET(req: Request) {
   const serverVer = Number((remote.state as TenantSyncState)?.restaurant?.sessionVersion) || 1;
   const isOwner = verifySessionToken(cookieHeader, slug, serverVer);
   const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
+  const rawTermToken = req.headers.get("x-sofra-terminal-token");
+  const verifiedTerm = !isOwner && !isAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
+  const pairedList = Array.isArray((remote.state as { pairedTerminals?: PairedTerminalRecord[] })?.pairedTerminals)
+    ? ((remote.state as { pairedTerminals?: PairedTerminalRecord[] }).pairedTerminals as PairedTerminalRecord[])
+    : [];
+  const isActiveTerminal = Boolean(
+    verifiedTerm && pairedList.some((t) => t.id === verifiedTerm.terminalId && !t.revoked)
+  );
   return NextResponse.json({
     configured: true,
     found: true,
     changed: true,
-    authenticated: isOwner || isAdmin,
-    state: sanitizeTenantState(remote.state as Record<string, unknown>, isOwner || isAdmin),
+    authenticated: isOwner || isAdmin || isActiveTerminal,
+    isPairedTerminal: isActiveTerminal,
+    state: sanitizeTenantState(
+      remote.state as Record<string, unknown>,
+      isOwner || isAdmin,
+      isActiveTerminal
+    ),
     updatedAt: remote.updatedAt,
   });
 }
@@ -549,6 +566,8 @@ export async function POST(req: Request) {
     const cookieHeader = req.headers.get("cookie");
     const isOwner = verifySessionToken(cookieHeader, slug);
     const isAdmin = isOwner ? false : await isAuthorizedSuperAdmin(cookieHeader);
+    const rawTermToken = req.headers.get("x-sofra-terminal-token");
+    const verifiedTermHeader = !isOwner && !isAdmin ? verifyTerminalToken(rawTermToken, slug) : null;
     const isAuthenticated = isOwner || isAdmin;
 
     if (action === "register_session") {
@@ -806,6 +825,14 @@ export async function POST(req: Request) {
       const ok = await upsertTenantState(slug, newTenantState);
       const res = NextResponse.json({ configured: true, ok });
       if (ok) {
+        if (normalizedOwnerEmail && slug !== "nile-grill") {
+          void sendCorporateWelcomeEmail({
+            to: normalizedOwnerEmail,
+            restaurantName: String(newTenantState.restaurant?.nameAr || slug),
+            slug,
+            planLabel: formatPlanDisplayName(String(newTenantState.restaurant?.plan || "free"), true),
+          });
+        }
         res.cookies.set("sofra_session", createSessionToken(slug), {
           httpOnly: true,
           sameSite: "lax",
@@ -817,8 +844,17 @@ export async function POST(req: Request) {
       return res;
     }
 
+    // Check whether caller is an active, non-revoked paired terminal for this exact slug
+    const existingPairedList = Array.isArray((existing.state as { pairedTerminals?: PairedTerminalRecord[] }).pairedTerminals)
+      ? ((existing.state as { pairedTerminals?: PairedTerminalRecord[] }).pairedTerminals as PairedTerminalRecord[])
+      : [];
+    const isActivePairedTerminal = Boolean(
+      verifiedTermHeader &&
+        existingPairedList.some((t) => t.id === verifiedTermHeader.terminalId && !t.revoked)
+    );
+
     // Case 2: Unauthenticated / Public Customer Caller (QR menu /m/[slug])
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !isActivePairedTerminal) {
       if (hasProtectedFieldTampering(existing.state, incoming)) {
         return NextResponse.json(
           { ok: false, error: "غير مصرح بتعديل بيانات المطعم أو المنيو بدون تسجيل دخول" },
@@ -963,7 +999,7 @@ export async function POST(req: Request) {
     }
 
     // Enforce server-side device/session revocation (401) for real non-demo tenants
-    if (!isAdmin) {
+    if (!isAdmin && !isActivePairedTerminal) {
       const devId = deviceSessionId || req.headers.get("x-sofra-device-id") || "";
       const rawVer = clientSessionVersion ?? Number(req.headers.get("x-sofra-session-version") || "0");
       const serverVer = Number((existing.state.restaurant as { sessionVersion?: number } | undefined)?.sessionVersion) || 1;
@@ -1144,6 +1180,12 @@ export async function POST(req: Request) {
         ...(Array.isArray((existing.state as { deviceSessions?: unknown[] }).deviceSessions) &&
         !Array.isArray((incoming as { deviceSessions?: unknown[] }).deviceSessions)
           ? { deviceSessions: (existing.state as { deviceSessions?: unknown[] }).deviceSessions }
+          : {}),
+        ...(Array.isArray((existing.state as { terminalPairingCodes?: unknown[] }).terminalPairingCodes)
+          ? { terminalPairingCodes: (existing.state as { terminalPairingCodes?: unknown[] }).terminalPairingCodes }
+          : {}),
+        ...(Array.isArray((existing.state as { pairedTerminals?: unknown[] }).pairedTerminals)
+          ? { pairedTerminals: (existing.state as { pairedTerminals?: unknown[] }).pairedTerminals }
           : {}),
       };
     }

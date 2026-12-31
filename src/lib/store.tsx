@@ -24,6 +24,7 @@ import {
   WaiterCallReason,
 } from "./types";
 import { clearLastGuestMenu } from "./guestMenuGuard";
+import { readTerminalToken } from "./terminalPairing";
 import {
   buildFreshDemoOrders,
   DEFAULT_CATEGORIES,
@@ -446,6 +447,13 @@ export function rotateDeviceSessionId(): string {
   return created;
 }
 
+function getTerminalAuthHeaders(slug?: string): Record<string, string> {
+  const term = readTerminalToken();
+  if (!term) return {};
+  if (slug && term.slug !== slug.trim().toLowerCase()) return {};
+  return { "x-sofra-terminal-token": term.token };
+}
+
 function getOrCreateDeviceSessionId(): string {
   if (typeof window === "undefined") return "ssr";
   try {
@@ -483,6 +491,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined" ? window.location.pathname.match(/^\/m\/([^/]+)/) : null;
     const urlMenuSlug = pathSlugMatch ? decodeURIComponent(pathSlugMatch[1]).trim().toLowerCase() : "";
     const explicitUrlSlug = tenantParam || slugParam || demoParam || urlMenuSlug;
+    const savedTerminal = !urlMenuSlug && demoParam !== DEFAULT_RESTAURANT.slug ? readTerminalToken() : null;
     let savedActiveSlug = "";
     try {
       const s = localStorage.getItem("sofra_active_slug")?.trim().toLowerCase() || "";
@@ -490,7 +499,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    let activeSlug = explicitUrlSlug || savedActiveSlug;
+    let activeSlug = savedTerminal?.slug || explicitUrlSlug || savedActiveSlug;
     let localParsed: PersistedState | null = null;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -593,13 +602,16 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    fetch(`/api/tenant-sync?slug=${encodeURIComponent(activeSlug)}`, { cache: "no-store" })
+    fetch(`/api/tenant-sync?slug=${encodeURIComponent(activeSlug)}`, {
+      cache: "no-store",
+      headers: getTerminalAuthHeaders(activeSlug),
+    })
       .then((r) => r.json())
       .then((remote) => {
         if (remote?.found && remote?.state?.restaurant) {
           lastRemoteUpdatedRef.current = remote.updatedAt || "";
           const authed = Boolean(remote.authenticated);
-          setIsAuthenticated(authed);
+          setIsAuthenticated(authed && !remote.isPairedTerminal);
           setState(remote.state);
           try {
             if (remote.state.restaurant.slug !== "nile-grill" && !urlMenuSlug) {
@@ -1069,6 +1081,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
                 "Content-Type": "application/json",
                 "x-sofra-device-id": devId,
                 "x-sofra-session-version": String(curVer),
+                ...getTerminalAuthHeaders(next.restaurant.slug),
               },
               body: JSON.stringify({
                 slug: next.restaurant.slug,
@@ -1129,7 +1142,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
           try {
             const checkRes = await fetch(
               `/api/tenant-sync?slug=${encodeURIComponent(entry.slug)}`,
-              { cache: "no-store" }
+              { cache: "no-store", headers: getTerminalAuthHeaders(entry.slug) }
             );
             if (checkRes.ok) {
               const remote = (await checkRes.json().catch(() => null)) as
@@ -1146,7 +1159,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
 
         const res = await fetch("/api/tenant-sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...getTerminalAuthHeaders(entry.slug),
+          },
           body: JSON.stringify({
             slug: entry.slug,
             state: payloadState,
@@ -2118,7 +2134,9 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch("/api/tenant-sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({ slug: patch.slug, state: createdState }),
         });
         const data = await res.json().catch(() => ({}));
@@ -2145,7 +2163,7 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch(
         `/api/tenant-sync?slug=${encodeURIComponent(state.restaurant.slug)}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers: getTerminalAuthHeaders(state.restaurant.slug) }
       );
       const remote = await res.json();
       if (remote?.found && remote?.state?.restaurant) {
@@ -2322,7 +2340,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch("/api/tenant-sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...getTerminalAuthHeaders(state.restaurant.slug),
+          },
           body: JSON.stringify({
             slug: state.restaurant.slug,
             action: "send_cashier_message",
@@ -2361,7 +2382,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       if (isDemoRestaurant(state.restaurant)) return;
       await fetch("/api/tenant-sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...getTerminalAuthHeaders(state.restaurant.slug),
+        },
         body: JSON.stringify({
           slug: state.restaurant.slug,
           action: "ack_cashier_message",
@@ -2389,7 +2413,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch("/api/tenant-sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...getTerminalAuthHeaders(state.restaurant.slug),
+          },
           body: JSON.stringify({
             slug: state.restaurant.slug,
             action: "register_session",
@@ -2423,7 +2450,10 @@ export function SofraProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch("/api/tenant-sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...getTerminalAuthHeaders(state.restaurant.slug),
+          },
           body: JSON.stringify({
             slug: state.restaurant.slug,
             action: "revoke_session",

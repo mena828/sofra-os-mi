@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { sendSofraEmail } from "@/lib/mailer";
+import { sendCorporateWelcomeEmail } from "@/lib/welcomeEmail";
+import { formatPlanDisplayName } from "@/lib/types";
 import { checkDuplicateOwner, findTenantByEmailOrSlug, insertSecurityEvent, upsertTenantState } from "@/lib/supabaseRest";
 import { createSessionToken, hashPassword, sanitizeTenantState, verifyPassword, verifySessionToken } from "@/lib/security";
 import { RestaurantConfig } from "@/lib/types";
@@ -464,6 +466,28 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "رمز الدخول غير صحيح" }, { status: 401 });
       }
       return NextResponse.json({ ok: true, slug: match.slug, screen });
+    }
+
+    if (body.action === "send-welcome-email") {
+      const targetSlug = String((body as { slug?: string }).slug || "").trim().toLowerCase();
+      if (!targetSlug || targetSlug === "nile-grill" || targetSlug === ADMIN_ROW_SLUG) {
+        return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
+      }
+      if (!verifySessionToken(req.headers.get("cookie"), targetSlug)) {
+        return NextResponse.json({ ok: false, error: "غير مصرح" }, { status: 401 });
+      }
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(targetSlug);
+      const ownerEmail = match?.state?.restaurant?.ownerEmail?.trim().toLowerCase() || "";
+      if (!match?.state?.restaurant || !ownerEmail) {
+        return NextResponse.json({ ok: false, error: "لا يوجد بريد إلكتروني للمطعم" }, { status: 404 });
+      }
+      void sendCorporateWelcomeEmail({
+        to: ownerEmail,
+        restaurantName: match.state.restaurant.nameAr || targetSlug,
+        slug: match.slug,
+        planLabel: formatPlanDisplayName(match.state.restaurant.plan, true),
+      });
+      return NextResponse.json({ ok: true });
     }
 
     if (body.action === "logout") {

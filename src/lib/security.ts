@@ -142,20 +142,90 @@ export function verifyAdminSessionToken(cookieHeader: string | null, expectedUse
 }
 
 /**
+ * Create a signed HMAC token for a branch-locked paired terminal (/terminal -> /pos, /kds, /queue).
+ */
+export function createTerminalToken(
+  slug: string,
+  terminalId: string,
+  allowedScreens: string[]
+): string {
+  const cleanSlug = slug.trim().toLowerCase();
+  const cleanId = terminalId.trim();
+  const screens = allowedScreens
+    .filter((s) => s === "pos" || s === "kds" || s === "queue")
+    .join(",");
+  const iat = Date.now();
+  const payload = `term|${cleanSlug}|${cleanId}|${screens}|${iat}`;
+  const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
+  return Buffer.from(`${payload}|${sig}`).toString("base64url");
+}
+
+export interface VerifiedTerminalPayload {
+  slug: string;
+  terminalId: string;
+  allowedScreens: Array<"pos" | "kds" | "queue">;
+  iat: number;
+}
+
+export function verifyTerminalToken(
+  rawToken: string | null | undefined,
+  expectedSlug?: string
+): VerifiedTerminalPayload | null {
+  const token = (rawToken || "").trim();
+  if (!token) return null;
+  try {
+    const decoded = Buffer.from(token, "base64url").toString("utf8");
+    const parts = decoded.split("|");
+    if (parts.length !== 6) return null;
+    const [kind, slug, terminalId, screensRaw, iatStr, sig] = parts;
+    if (kind !== "term" || !slug || !terminalId || !screensRaw || !iatStr || !sig) {
+      return null;
+    }
+    if (expectedSlug && slug !== expectedSlug.trim().toLowerCase()) {
+      return null;
+    }
+    const payload = `term|${slug}|${terminalId}|${screensRaw}|${iatStr}`;
+    const expectedSig = crypto
+      .createHmac("sha256", getSecret())
+      .update(payload)
+      .digest("hex");
+    if (
+      sig.length !== expectedSig.length ||
+      !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+    ) {
+      return null;
+    }
+    const allowedScreens = screensRaw
+      .split(",")
+      .filter((s): s is "pos" | "kds" | "queue" => s === "pos" || s === "kds" || s === "queue");
+    if (allowedScreens.length === 0) return null;
+    return { slug, terminalId, allowedScreens, iat: Number(iatStr) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Strip sensitive credentials before returning tenant state over public GET sync.
  * When `isOwnerOrAdmin` is false, also strips PII (ownerEmail, ownerPhone, PINs).
  */
 export function sanitizeTenantState<T extends Record<string, unknown>>(
   state: T,
-  isOwnerOrAdmin = false
+  isOwnerOrAdmin = false,
+  isPairedTerminal = false
 ): T {
   if (!state || typeof state !== "object") return state;
   const clone = { ...state } as Record<string, unknown>;
-  // Never leak one-time approval code hashes or owner account OTP hashes to any client
+  // Never leak one-time approval code hashes, pairing code hashes, or owner account OTP hashes to any client
   delete clone.posApprovalCodes;
   delete clone.ownerAccountOtp;
+  delete clone.terminalPairingCodes;
   if (!isOwnerOrAdmin) {
     delete clone.pushSubscriptions;
+  }
+  if (!isOwnerOrAdmin && isPairedTerminal) {
+    // Do not expose list of all paired terminals or owner secrets to a single terminal device
+    delete clone.pairedTerminals;
   }
   if (clone.restaurant && typeof clone.restaurant === "object") {
     const rest = { ...(clone.restaurant as Record<string, unknown>) };
@@ -163,8 +233,10 @@ export function sanitizeTenantState<T extends Record<string, unknown>>(
     if (!isOwnerOrAdmin) {
       delete rest.ownerEmail;
       delete rest.ownerPhone;
-      delete rest.managerPasscode;
-      delete rest.screenPins;
+      if (!isPairedTerminal) {
+        delete rest.managerPasscode;
+        delete rest.screenPins;
+      }
     }
     clone.restaurant = rest;
   }

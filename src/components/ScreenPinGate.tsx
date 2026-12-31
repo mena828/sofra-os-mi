@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSofra } from "@/lib/store";
 import { SofraBrandLogo } from "@/components/SofraWordmark";
+import { NumericPinKeypad } from "@/components/NumericPinKeypad";
 import {
   JUST_LOGGED_IN_KEY,
   PostLoginInstallBanner,
@@ -12,7 +13,13 @@ import {
   readStaffLock,
   writeStaffLock,
 } from "@/components/PwaInstallButton";
-import { Lock, LogOut, ShieldCheck } from "lucide-react";
+import {
+  clearTerminalToken,
+  getTerminalPrimaryScreen,
+  readTerminalToken,
+  TerminalTokenState,
+} from "@/lib/terminalPairing";
+import { LogOut, ShieldCheck, Unplug, X } from "lucide-react";
 
 interface Props {
   screenKey: "pos" | "kds" | "queue";
@@ -24,23 +31,50 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   const pathname = usePathname() || `/${screenKey}`;
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requiresPin = searchParams.get("access") === "pin";
+  const requiresPinParam = searchParams.get("access") === "pin";
   const urlSlug = searchParams.get("slug")?.trim().toLowerCase() || "";
   const urlDemo = searchParams.get("demo") === "1";
   const { restaurant, remoteSynced, isAuthenticated } = useSofra();
-  const effectiveSlug = urlSlug || restaurant.slug;
+  const [terminalState, setTerminalState] = useState<TerminalTokenState | null>(null);
+  const [terminalChecked, setTerminalChecked] = useState(false);
+
+  useEffect(() => {
+    setTerminalState(readTerminalToken());
+    setTerminalChecked(true);
+  }, []);
+
   const isDemoMode = urlDemo || urlSlug === "nile-grill";
+  const isPairedForThisDevice = Boolean(terminalState && !isDemoMode);
+  const requiresPin = requiresPinParam || isPairedForThisDevice;
+  const effectiveSlug = isPairedForThisDevice
+    ? terminalState!.slug
+    : urlSlug || restaurant.slug;
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  // Strict Staff Lock-In: prevent switching to another screen if locked as staff
+  // Strict Terminal Branch Lock-In: block other restaurants or disallowed screens
   useEffect(() => {
+    if (!terminalChecked || !terminalState || isDemoMode) return;
+    if (urlSlug && urlSlug !== terminalState.slug) {
+      router.replace(`/${getTerminalPrimaryScreen(terminalState)}?slug=${encodeURIComponent(terminalState.slug)}&access=pin`);
+      return;
+    }
+    if (!terminalState.allowedScreens.includes(screenKey)) {
+      const primary = getTerminalPrimaryScreen(terminalState);
+      router.replace(`/${primary}?slug=${encodeURIComponent(terminalState.slug)}&access=pin`);
+      return;
+    }
+  }, [terminalChecked, terminalState, isDemoMode, urlSlug, screenKey, router]);
+
+  // Strict Staff Lock-In: prevent switching to another screen if locked as staff (non-terminal mode)
+  useEffect(() => {
+    if (isPairedForThisDevice) return;
     const lock = readStaffLock();
     if (lock && lock.screen !== screenKey) {
       router.replace(buildLockedStaffPath(lock));
     }
-  }, [screenKey, router]);
+  }, [screenKey, router, isPairedForThisDevice]);
 
   const demoFallbackPin = screenKey === "kds" ? "3344" : screenKey === "queue" ? "5566" : "1122";
   const rawPin = (restaurant.screenPins?.[screenKey] || "").trim();
@@ -52,7 +86,7 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
   // Restore saved PIN session if slug + PIN still match; auto-invalidate if owner changed PIN or slug
   useEffect(() => {
     if (!requiresPin) return;
-    if (urlSlug && restaurant.slug !== urlSlug && !isDemoMode) {
+    if (urlSlug && restaurant.slug !== urlSlug && !isDemoMode && !isPairedForThisDevice) {
       setUnlocked(false);
       return;
     }
@@ -78,15 +112,16 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
     } catch {
       setUnlocked(false);
     }
-  }, [requiresPin, isDemoMode, storageKey, effectiveSlug, urlSlug, restaurant.slug, expectedPin, screenKey]);
+  }, [requiresPin, isDemoMode, isPairedForThisDevice, storageKey, effectiveSlug, urlSlug, restaurant.slug, expectedPin, screenKey]);
 
   useEffect(() => {
-    if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin) {
+    if (!terminalChecked) return;
+    if (remoteSynced && !isDemoMode && !isAuthenticated && !requiresPin && !isPairedForThisDevice) {
       router.replace("/login");
     }
-  }, [remoteSynced, isDemoMode, isAuthenticated, requiresPin, router]);
+  }, [terminalChecked, remoteSynced, isDemoMode, isAuthenticated, requiresPin, isPairedForThisDevice, router]);
 
-  if (!remoteSynced && !isDemoMode && !requiresPin) {
+  if ((!remoteSynced || !terminalChecked) && !isDemoMode && !requiresPinParam) {
     return (
       <div className="min-h-screen bg-[#0B0D12] text-zinc-300 flex items-center justify-center p-4" dir="rtl">
         <div className="text-center space-y-2">
@@ -105,19 +140,25 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
           <div className="space-y-1.5">
             <h1 className="text-lg font-black text-white">{screenTitle}</h1>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              هذه الشاشة مخصصة لطاقم مطعم مسجل الدخول. يرجى تسجيل الدخول بحساب مطعمك أو تجربة النسخة التجريبية.
+              هذه الشاشة مخصصة لطاقم مطعم مسجل الدخول. يرجى تسجيل الدخول بحساب مطعمك أو ربط المحطة من /terminal أو تجربة النسخة التجريبية.
             </p>
           </div>
           <div className="space-y-2.5 text-xs font-black">
             <Link
-              href="/login"
+              href="/terminal"
               className="block w-full rounded-xl bg-amber-500 py-3 text-zinc-950 hover:brightness-110 transition"
+            >
+              ربط محطة جديدة (/terminal)
+            </Link>
+            <Link
+              href="/login"
+              className="block w-full rounded-xl border border-white/15 bg-white/5 py-3 text-zinc-200 hover:bg-white/10 transition"
             >
               تسجيل الدخول لحساب مطعمك
             </Link>
             <Link
               href={`${pathname}?slug=nile-grill&demo=1`}
-              className="block w-full rounded-xl border border-white/15 bg-white/5 py-3 text-zinc-200 hover:bg-white/10 transition"
+              className="block w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 text-zinc-300 hover:bg-white/10 transition"
             >
               تجريب {screenTitle} (نايل جريل الديمو)
             </Link>
@@ -136,15 +177,14 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
     );
   }
 
-  const handleUnlock = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleUnlock = () => {
     const entered = pinInput.trim();
     if (!isDemoMode && entered === "202600") {
       setError("غير مسموح باستخدام الرمز التجريبي لمطعم حقيقي");
       return;
     }
     if (!isDemoMode && !expectedPin) {
-      setError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير من Google لتعيينه");
+      setError("لم يتم تعيين رمز دخول لهذا المطعم بعد — ادخل بحساب المدير لتعيينه");
       return;
     }
     if (entered && entered === expectedPin) {
@@ -162,13 +202,14 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
       }
     } else {
       setError("رمز الـ PIN غير صحيح — تأكد من الرمز المعتمد من صاحب المطعم");
+      setPinInput("");
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-6 sm:p-8 text-center space-y-5 shadow-2xl">
-        <SofraBrandLogo className="mx-auto h-16 w-16" />
+    <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-4" dir="rtl">
+      <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111318] p-6 sm:p-7 text-center space-y-5 shadow-2xl">
+        <SofraBrandLogo className="mx-auto h-14 w-14" />
         <div>
           <h1 className="text-lg font-black text-white">{screenTitle}</h1>
           <p className="text-xs text-zinc-400 mt-1">
@@ -176,39 +217,150 @@ function PinGateInner({ screenKey, screenTitle, children }: Props) {
           </p>
         </div>
 
-        <form onSubmit={handleUnlock} className="space-y-3">
-          <div className="relative">
-            <Lock className="absolute right-3 top-3 h-4 w-4 text-zinc-500" />
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                setError(null);
-              }}
-              placeholder="••••"
-              className="w-full rounded-xl border border-white/15 bg-zinc-950 py-2.5 px-10 text-center text-xl font-mono font-black tracking-[0.4em] text-amber-400 focus:border-amber-500 focus:outline-none"
-            />
-          </div>
-          {error && (
-            <p className="text-xs font-bold text-rose-400">{error}</p>
-          )}
-          <button
-            type="submit"
-            className="w-full rounded-xl bg-amber-500 py-3 text-sm font-black text-zinc-950 hover:brightness-110 transition"
-          >
-            فتح الشاشة الآن
-          </button>
-        </form>
+        <NumericPinKeypad
+          value={pinInput}
+          onChange={(next) => {
+            setPinInput(next);
+            setError(null);
+          }}
+          onSubmit={handleUnlock}
+          maxLength={6}
+          minLength={4}
+          masked
+          accent="amber"
+          submitLabel="فتح الشاشة الآن"
+          error={error}
+        />
 
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 pt-2 border-t border-white/10">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span>مربوط تلقائياً بحساب {restaurant.nameAr}</span>
+        <div className="flex flex-col items-center gap-2 pt-2 border-t border-white/10">
+          <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+            <span>مربوط تلقائياً بحساب {restaurant.nameAr}</span>
+          </div>
+          {isPairedForThisDevice && terminalState && (
+            <UnpairDeviceButton
+              slug={terminalState.slug}
+              token={terminalState.token}
+              className="mt-1"
+            />
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+export function UnpairDeviceButton({
+  slug,
+  token,
+  className = "",
+}: {
+  slug: string;
+  token: string;
+  className?: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const handleUnpair = async () => {
+    if (!pin.trim()) {
+      setErr("أدخل رمز المدير أولاً");
+      return;
+    }
+    setLoading(true);
+    setErr(null);
+    try {
+      const res = await fetch("/api/terminal-pairing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "unpair-verify",
+          slug,
+          token,
+          managerPin: pin.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !data?.ok) {
+        setErr(data?.error || "رمز المدير غير صحيح");
+        return;
+      }
+      clearTerminalToken();
+      writeStaffLock(null);
+      setOpen(false);
+      router.replace("/terminal");
+    } catch {
+      setErr("تعذر التحقق من رمز المدير — تأكد من الاتصال");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setPin("");
+          setErr(null);
+          setOpen(true);
+        }}
+        title="فصل الجهاز (إلغاء ربط المحطة) — يتطلب رمز المدير"
+        className={`inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-black text-rose-300 hover:bg-rose-500/20 transition shrink-0 cursor-pointer ${className}`}
+      >
+        <Unplug className="h-3.5 w-3.5" />
+        <span>فصل الجهاز (إلغاء ربط المحطة)</span>
+      </button>
+
+      {open && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-rose-500/35 bg-[#111318] p-5 space-y-4 shadow-2xl text-right"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Unplug className="h-5 w-5 text-rose-400" />
+                <h3 className="text-sm font-black text-white">فصل الجهاز (إلغاء ربط المحطة)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-lg bg-white/10 p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              أدخل <strong className="text-white">رمز المدير (Manager PIN)</strong> لإلغاء ربط هذا الجهاز والعودة إلى صفحة{" "}
+              <span dir="ltr" className="font-mono text-amber-300">/terminal</span>.
+            </p>
+            <NumericPinKeypad
+              value={pin}
+              onChange={(next) => {
+                setPin(next);
+                setErr(null);
+              }}
+              onSubmit={() => void handleUnpair()}
+              maxLength={6}
+              minLength={4}
+              masked
+              accent="rose"
+              loading={loading}
+              submitLabel="تأكيد فصل الجهاز"
+              error={err}
+            />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -221,21 +373,37 @@ export function StaffLogoutButton({
 }) {
   const router = useRouter();
   const [locked, setLocked] = useState(false);
+  const [terminalState, setTerminalState] = useState<TerminalTokenState | null>(null);
 
   useEffect(() => {
     setLocked(Boolean(readStaffLock()));
+    setTerminalState(readTerminalToken());
   }, []);
 
-  if (!locked) return null;
+  if (!locked && !terminalState) return null;
 
-  const handleLogout = () => {
-    writeStaffLock(null);
+  const handleShiftLock = () => {
+    // Keep terminal paired — 1-click lock back to employee PIN keypad!
     try {
       localStorage.removeItem("sofra_pin_session_pos");
       localStorage.removeItem("sofra_pin_session_kds");
       localStorage.removeItem("sofra_pin_session_queue");
-      localStorage.removeItem("sofra_session_role");
       sessionStorage.removeItem(JUST_LOGGED_IN_KEY);
+    } catch {
+      // ignore
+    }
+    if (terminalState && !isDemoMode) {
+      const target = `/${getTerminalPrimaryScreen(terminalState)}?slug=${encodeURIComponent(terminalState.slug)}&access=pin`;
+      if (typeof window !== "undefined") {
+        window.location.assign(target);
+      } else {
+        router.replace(target);
+      }
+      return;
+    }
+    writeStaffLock(null);
+    try {
+      localStorage.removeItem("sofra_session_role");
       if (!isDemoMode) {
         window.dispatchEvent(new Event("sofra:google-logout"));
       }
@@ -246,15 +414,24 @@ export function StaffLogoutButton({
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleLogout}
-      title="تسجيل خروج الموظف وإلغاء قفل الشاشة"
-      className={`inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-black text-rose-300 hover:bg-rose-500/25 transition shrink-0 ${className}`}
-    >
-      <LogOut className="h-3.5 w-3.5" />
-      <span>تسجيل خروج</span>
-    </button>
+    <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
+      <button
+        type="button"
+        onClick={handleShiftLock}
+        title={
+          terminalState && !isDemoMode
+            ? "خروج الموظف وقفل الشاشة على لوحة الـ PIN لتبديل الوردية"
+            : "تسجيل خروج الموظف وإلغاء قفل الشاشة"
+        }
+        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-500/25 transition shrink-0 cursor-pointer"
+      >
+        <LogOut className="h-3.5 w-3.5" />
+        <span>{terminalState && !isDemoMode ? "خروج الموظف (تبديل الوردية)" : "تسجيل خروج"}</span>
+      </button>
+      {terminalState && !isDemoMode && (
+        <UnpairDeviceButton slug={terminalState.slug} token={terminalState.token} />
+      )}
+    </div>
   );
 }
 
