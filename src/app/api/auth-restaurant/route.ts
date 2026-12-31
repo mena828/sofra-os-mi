@@ -341,6 +341,29 @@ export async function POST(req: Request) {
       });
     }
 
+    if (body.action === "mint-mobile-token") {
+      const targetSlug = String((body as { slug?: string }).slug || "").trim().toLowerCase();
+      if (!targetSlug || targetSlug === ADMIN_ROW_SLUG) {
+        return NextResponse.json({ ok: false, error: "معرف المطعم غير صالح" }, { status: 400 });
+      }
+      const match = await findTenantByEmailOrSlug<TenantPersisted>(targetSlug);
+      if (!match || match.slug === ADMIN_ROW_SLUG || !match.state?.restaurant) {
+        return NextResponse.json({ ok: false, error: "الحساب غير موجود" }, { status: 404 });
+      }
+      const serverVer = Number(match.state.restaurant.sessionVersion) || 1;
+      if (!verifySessionFromRequest(req, match.slug, serverVer)) {
+        return NextResponse.json({ ok: false, error: "غير مصرح — يرجى تسجيل الدخول أولاً" }, { status: 401 });
+      }
+      const token = createSessionToken(match.slug, serverVer);
+      return NextResponse.json({
+        ok: true,
+        slug: match.slug,
+        sessionToken: token,
+        restaurantName: match.state.restaurant.nameAr || match.slug,
+        ownerEmail: match.state.restaurant.ownerEmail || "",
+      });
+    }
+
     if (body.action === "change-owner-credentials") {
       const slug = String((body as { slug?: string }).slug || "").trim();
       if (!slug || !verifySessionFromRequest(req, slug)) {

@@ -144,6 +144,40 @@ const TAKEN_SLUGS = new Set([
   "el-hati",
 ]);
 
+function sanitizeMobileRedirect(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const proto = parsed.protocol.toLowerCase();
+    if (proto === "sofraowner:" || proto === "exp:" || proto === "exps:") {
+      return trimmed;
+    }
+    if (proto === "http:" || proto === "https:") {
+      const host = parsed.hostname.toLowerCase();
+      if (host === "localhost" || host === "127.0.0.1") {
+        return trimmed;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function buildMobileRedirectUrl(
+  baseUri: string,
+  params: { token: string; slug: string; name?: string; email?: string }
+): string {
+  const url = new URL(baseUri);
+  url.searchParams.set("token", params.token);
+  url.searchParams.set("slug", params.slug);
+  if (params.name) url.searchParams.set("name", params.name);
+  if (params.email) url.searchParams.set("email", params.email);
+  return url.toString();
+}
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -152,6 +186,7 @@ interface Props {
   initialPlan?: PlanTier;
   initialBilling?: "monthly" | "yearly";
   fullPage?: boolean;
+  mobileRedirect?: string;
 }
 
 export function AuthSubscriptionModal({
@@ -162,9 +197,51 @@ export function AuthSubscriptionModal({
   initialPlan = "growth",
   initialBilling = "monthly",
   fullPage = false,
+  mobileRedirect: mobileRedirectProp,
 }: Props) {
   const router = useRouter();
   const { restaurant, isAuthenticated, remoteSynced, createNewRestaurant, switchRestaurantState } = useSofra();
+  const [storedMobileRedirect, setStoredMobileRedirect] = useState<string | null>(() => {
+    const fromProp = sanitizeMobileRedirect(mobileRedirectProp);
+    if (fromProp) return fromProp;
+    if (typeof window === "undefined") return null;
+    try {
+      const qs = new URLSearchParams(window.location.search).get("mobile_redirect");
+      return sanitizeMobileRedirect(qs);
+    } catch {
+      return null;
+    }
+  });
+  const safeMobileRedirect = useMemo(
+    () => sanitizeMobileRedirect(mobileRedirectProp) || storedMobileRedirect,
+    [mobileRedirectProp, storedMobileRedirect]
+  );
+  const safeMobileRedirectRef = React.useRef<string | null>(safeMobileRedirect);
+  safeMobileRedirectRef.current = safeMobileRedirect;
+  const [mobileUnregisteredEmail, setMobileUnregisteredEmail] = useState<string | null>(null);
+  const [mobileHandingOffUrl, setMobileHandingOffUrl] = useState<string | null>(null);
+  const [mobileHandoffBusy, setMobileHandoffBusy] = useState(false);
+
+  const performMobileHandoff = React.useCallback(
+    (payload: { token: string; slug: string; name?: string; email?: string }) => {
+      const targetBase = safeMobileRedirectRef.current || safeMobileRedirect;
+      if (!targetBase) return false;
+      try {
+        sessionStorage.removeItem("sofra_auth_draft");
+        sessionStorage.removeItem("sofra_switching_account");
+      } catch {
+        // ignore
+      }
+      const targetUrl = buildMobileRedirectUrl(targetBase, payload);
+      setMobileHandingOffUrl(targetUrl);
+      if (typeof window !== "undefined") {
+        window.location.href = targetUrl;
+      }
+      return true;
+    },
+    [safeMobileRedirect]
+  );
+
   const [activeOwnerSession, setActiveOwnerSession] = useState<{
     slug: string;
     nameAr: string;
@@ -258,6 +335,30 @@ export function AuthSubscriptionModal({
             // ignore
           }
           setActiveOwnerSession({ slug: confirmedSlug, nameAr: confirmedName });
+          if (safeMobileRedirect && !mobileUnregisteredEmail) {
+            setMobileHandoffBusy(true);
+            fetch("/api/auth-restaurant", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "mint-mobile-token", slug: confirmedSlug }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((minted) => {
+                if (cancelled) return;
+                if (minted?.ok && minted?.sessionToken && minted?.slug) {
+                  performMobileHandoff({
+                    token: String(minted.sessionToken),
+                    slug: String(minted.slug),
+                    name: String(minted.restaurantName || confirmedName),
+                    email: String(minted.ownerEmail || ""),
+                  });
+                }
+              })
+              .catch(() => {})
+              .finally(() => {
+                if (!cancelled) setMobileHandoffBusy(false);
+              });
+          }
         } else {
           clearStaleOwnerKeys();
           setActiveOwnerSession(null);
@@ -279,6 +380,9 @@ export function AuthSubscriptionModal({
     isAuthenticated,
     remoteSynced,
     restaurant.slug,
+    safeMobileRedirect,
+    mobileUnregisteredEmail,
+    performMobileHandoff,
   ]);
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
@@ -365,7 +469,13 @@ export function AuthSubscriptionModal({
         try {
           sessionStorage.setItem(
             "sofra_auth_draft",
-            JSON.stringify({ mode: "login", plan, billing, autoGoogleLogin: true })
+            JSON.stringify({
+              mode: "login",
+              plan,
+              billing,
+              autoGoogleLogin: true,
+              ...(safeMobileRedirect ? { mobileRedirect: safeMobileRedirect } : {}),
+            })
           );
         } catch {
           // ignore
@@ -379,6 +489,7 @@ export function AuthSubscriptionModal({
 
       setGoogleLoading(true);
       setFormError(null);
+      setMobileUnregisteredEmail(null);
       try {
         const res = await fetch("/api/auth-restaurant", {
           method: "POST",
@@ -387,6 +498,15 @@ export function AuthSubscriptionModal({
         });
         const data = await res.json();
         if (res.ok && data.ok && data.state) {
+          if (safeMobileRedirectRef.current && data.sessionToken && data.slug) {
+            performMobileHandoff({
+              token: String(data.sessionToken),
+              slug: String(data.slug),
+              name: String(data.restaurantName || data.state.restaurant?.nameAr || data.slug),
+              email: String(data.ownerEmail || data.state.restaurant?.ownerEmail || ""),
+            });
+            return;
+          }
           clearLastGuestMenu();
           rotateDeviceSessionId();
           switchRestaurantState(data.state);
@@ -420,7 +540,13 @@ export function AuthSubscriptionModal({
             try {
               sessionStorage.setItem(
                 "sofra_auth_draft",
-                JSON.stringify({ mode: "login", plan, billing, autoGoogleLogin: true })
+                JSON.stringify({
+                  mode: "login",
+                  plan,
+                  billing,
+                  autoGoogleLogin: true,
+                  ...(safeMobileRedirect ? { mobileRedirect: safeMobileRedirect } : {}),
+                })
               );
             } catch {
               // ignore
@@ -433,6 +559,11 @@ export function AuthSubscriptionModal({
           }
         }
         if (res.status === 404 && data.notRegistered) {
+          if (safeMobileRedirectRef.current) {
+            setMobileUnregisteredEmail(String(data.email || "Google"));
+            setFormError(null);
+            return;
+          }
           if (data.email) setEmail(data.email);
           setMode("register");
           setFormError(
@@ -447,7 +578,15 @@ export function AuthSubscriptionModal({
         setGoogleLoading(false);
       }
     },
-    [billing, googleSession?.token, navigateToDashboard, plan, switchRestaurantState]
+    [
+      billing,
+      googleSession?.token,
+      navigateToDashboard,
+      performMobileHandoff,
+      plan,
+      safeMobileRedirect,
+      switchRestaurantState,
+    ]
   );
 
   const handleGoogleLoginRef = React.useRef(handleGoogleOwnerLogin);
@@ -528,6 +667,7 @@ export function AuthSubscriptionModal({
             phone?: string;
             password?: string;
             autoGoogleLogin?: boolean;
+            mobileRedirect?: string;
           };
           if (draft.mode) {
             effectiveMode = draft.mode;
@@ -539,6 +679,11 @@ export function AuthSubscriptionModal({
           if (draft.city) setCity(draft.city);
           if (draft.phone) setPhone(draft.phone);
           if (draft.password) setPassword(draft.password);
+          const restoredMobile = sanitizeMobileRedirect(draft.mobileRedirect);
+          if (restoredMobile) {
+            safeMobileRedirectRef.current = restoredMobile;
+            setStoredMobileRedirect(restoredMobile);
+          }
           autoLoginAfterRestore = Boolean(draft.autoGoogleLogin);
           sessionStorage.removeItem("sofra_auth_draft");
         }
@@ -721,6 +866,15 @@ export function AuthSubscriptionModal({
         const data = await res.json();
         if (!res.ok || !data.ok || !data.state) {
           setFormError(data.error || "البريد الإلكتروني أو كلمة المرور غير صحيحة");
+          return;
+        }
+        if (safeMobileRedirect && data.sessionToken && data.slug) {
+          performMobileHandoff({
+            token: String(data.sessionToken),
+            slug: String(data.slug),
+            name: String(data.restaurantName || data.state.restaurant?.nameAr || data.slug),
+            email: String(data.ownerEmail || data.state.restaurant?.ownerEmail || email.trim()),
+          });
           return;
         }
         rotateDeviceSessionId();
@@ -2258,27 +2412,121 @@ export function AuthSubscriptionModal({
         </header>
 
         <main className="relative z-10 flex-1 flex items-center justify-center px-3 sm:px-6 py-8 sm:py-12">
-          {activeOwnerSession ? (
+          {mobileUnregisteredEmail ? (
+            <div className="w-full max-w-md rounded-3xl border border-amber-400/30 bg-[#0E1016]/95 p-6 sm:p-8 text-center space-y-5 backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.75)]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/35 bg-amber-500/15">
+                <AlertCircle className="h-7 w-7 text-amber-400" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-lg font-black text-white">
+                  هذا الحساب غير مسجّل بمطعم على SofraOS — أنشئ حسابك من الموقع أولاً
+                </h2>
+                <p className="text-xs font-mono text-zinc-400" dir="ltr">
+                  {mobileUnregisteredEmail}
+                </p>
+              </div>
+              <div className="space-y-2.5 pt-1">
+                <Link
+                  href="/signup"
+                  className="block w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+                >
+                  إنشاء حساب مطعمك على الموقع
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem("sofra_google_user_v1");
+                      localStorage.removeItem("sofra_google_access_token");
+                    } catch {
+                      // ignore
+                    }
+                    setGoogleSession(null);
+                    setMobileUnregisteredEmail(null);
+                  }}
+                  className="w-full rounded-2xl border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-zinc-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                >
+                  تجربة حساب Google آخر
+                </button>
+              </div>
+            </div>
+          ) : mobileHandingOffUrl ? (
+            <div className="w-full max-w-md rounded-3xl border border-emerald-400/30 bg-[#0E1016]/95 p-6 sm:p-8 text-center space-y-5 backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.75)]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15">
+                <CheckCircle2 className="h-7 w-7 text-emerald-400" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-black text-white">
+                  تم تسجيل الدخول بنجاح ✓
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  جاري تحويلك تلقائياً إلى تطبيق سُفرة المالك...
+                </p>
+              </div>
+              <a
+                href={mobileHandingOffUrl}
+                className="block w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition"
+              >
+                فتح التطبيق الآن
+              </a>
+            </div>
+          ) : activeOwnerSession ? (
             <div className="w-full max-w-md rounded-3xl border border-amber-400/25 bg-[#0E1016]/90 p-6 sm:p-8 text-center space-y-5 backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)]">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/35 bg-amber-500/15">
                 <CheckCircle2 className="h-6 w-6 text-amber-400" />
               </div>
               <div className="space-y-1.5">
                 <h2 className="text-lg font-black text-white">
-                  لديك جلسة نشطة — الذهاب للوحة التحكم
+                  {safeMobileRedirect
+                    ? "جاري ربط حسابك بتطبيق سُفرة المالك"
+                    : "لديك جلسة نشطة — الذهاب للوحة التحكم"}
                 </h2>
                 <p className="text-xs text-zinc-400">
                   أنت مسجل الدخول حالياً لحساب <strong className="text-amber-300">{activeOwnerSession.nameAr}</strong>
                 </p>
               </div>
               <div className="space-y-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => navigateToDashboard(activeOwnerSession.slug)}
-                  className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
-                >
-                  الذهاب للوحة التحكم
-                </button>
+                {safeMobileRedirect ? (
+                  <button
+                    type="button"
+                    disabled={mobileHandoffBusy}
+                    onClick={async () => {
+                      setMobileHandoffBusy(true);
+                      try {
+                        const r = await fetch("/api/auth-restaurant", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "mint-mobile-token",
+                            slug: activeOwnerSession.slug,
+                          }),
+                        });
+                        const minted = await r.json().catch(() => null);
+                        if (minted?.ok && minted?.sessionToken && minted?.slug) {
+                          performMobileHandoff({
+                            token: String(minted.sessionToken),
+                            slug: String(minted.slug),
+                            name: String(minted.restaurantName || activeOwnerSession.nameAr),
+                            email: String(minted.ownerEmail || ""),
+                          });
+                        }
+                      } finally {
+                        setMobileHandoffBusy(false);
+                      }
+                    }}
+                    className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {mobileHandoffBusy ? "جاري التحويل..." : "المتابعة إلى تطبيق سُفرة المالك"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigateToDashboard(activeOwnerSession.slug)}
+                    className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3 text-sm font-black text-zinc-950 shadow-lg hover:brightness-110 transition cursor-pointer"
+                  >
+                    الذهاب للوحة التحكم
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {

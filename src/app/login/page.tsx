@@ -1,11 +1,13 @@
 "use client";
 
-import React from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AuthSubscriptionModal } from "@/components/AuthSubscriptionModal";
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const mobileRedirect = searchParams.get("mobile_redirect") || undefined;
   return (
     <AuthSubscriptionModal
       isOpen={true}
@@ -13,6 +15,19 @@ export default function LoginPage() {
       initialMode="login"
       initialPlan="growth"
       fullPage={true}
+      mobileRedirect={mobileRedirect}
     />
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen w-full bg-[#070709]" />
+      }
+    >
+      <LoginPageContent />
+    </Suspense>
   );
 }
